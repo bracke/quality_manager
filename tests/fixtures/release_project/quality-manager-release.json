@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "project": "quality_manager_release_fixture.gpr",
+  "artifacts": [
+    {"kind": "executable", "path": "bin/release-fixture-artifact"},
+    {"kind": "distributable", "path": "output/release-metadata"}
+  ],
+  "proof_units": [
+    {"source": "src/quality_manager_release_fixture.adb", "report": "obj/gnatprove/quality_manager_release_fixture.spark"}
+  ]
+}

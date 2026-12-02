@@ -45,8 +45,15 @@ The initial implementation accepts the
 profile.
 .TP
 .B release-qualify ID
-Run a fresh release assessment and journaled build, test, proof, coverage, and
+Qualify or recover the selected candidate using its existing qualification attempt.
+Run release assessment and journaled build, test, proof, coverage, and
 source-identity gates for the candidate.
+With --dry-run, report a read-only preflight against existing coordinator storage.
+.TP
+.B release-retry ID TOKEN
+Authorize a new bounded qualification attempt after a failed terminal outcome.
+Reusing TOKEN selects the same attempt. An active attempt must be recovered first.
+Requires dry_run = false and does not approve remediation publication or integration.
 .TP
 .B release-export ID OUTPUT
 Verify and export a qualified evidence bundle.

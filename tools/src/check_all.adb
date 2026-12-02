@@ -119,6 +119,9 @@ begin
    Require_File ("tests/quality_manager_tests.gpr");
    Require_File ("schemas/approval-decision-v1.schema.json");
    Require_File ("schemas/release-evidence-v1.schema.json");
+   Require_File ("schemas/release-evidence-v2.schema.json");
+   Require_File ("schemas/release-inventory-v1.schema.json");
+   Require_File ("quality-manager-release.json");
    Require_File ("schemas/release-signature-v1.schema.json");
    Require_File ("schemas/release-sbom-v1.schema.json");
    Require_File ("docs/release-checklist.md");

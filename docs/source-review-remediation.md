@@ -45,3 +45,149 @@ identity. Published remediation work must pass the complete native, Improve, reg
 
 Release requires `alr test`, forced validation, applicable GNATprove, GNATdoc, and at least 90% complete production
 line coverage. No finding changes authorization policy or permits a coding agent to certify its own result.
+
+## Follow-up review of `1e66d9f` — N-01 through N-06
+
+Release workspaces now use 256 bits of OS entropy and Hostkit's atomic private-directory creation. A synced ownership
+marker binds the operation, full path, filesystem identity, and directory generation. Cleanup checks privacy and the
+marker immediately before Hostkit's descriptor-anchored, no-follow recursive deletion. Predictable old paths are
+never cleaned or reused. A crash may leave a private directory behind; its marker must be validated before cleanup.
+
+Qualification creates two independent Git clones without local hardlinks and checks out the requested candidate
+commit in each. Builds, tests, and proof run there. The original project must be pristine, including untracked and
+ignored entries, before assessments and after qualification. Source manifests compare every original file against
+both copies after execution, including authored files in `obj`, `bin`, or `lib`. Unsupported links, submodule content
+that cannot be reconstructed, and mismatched source fail closed. Use a fresh checkout for release qualification.
+
+`dry_run = true` opens existing coordinator storage read-only and performs a release preflight. It reads the candidate
+and release inventory and reports the expected operations. It does not initialize storage, acquire a lease, invoke an
+upstream adapter, build, test, prove, remediate, or persist evidence. A missing database or release remains an error.
+
+The Git argument vector in candidate observation is local to each invocation. A two-cycle regression makes the first
+replacement candidate fail its local gates, then checks that the next observation reaches the explicit pending-new-
+candidate result. The fixture rejects any accumulated `rev-parse` arguments. This exercises repeated observation;
+multiple successful consecutive remediation generations remain an additional integration qualification case.
+
+Every candidate must commit `quality-manager-release.json`, conforming to `schemas/release-inventory-v1.schema.json`.
+It selects the GPR project, required artifact files, artifact categories, and applicable proof units and report paths.
+Generated sources, libraries, executables, and distributables are compared by relative path and SHA-256 regardless
+of directory. Only explicitly declared intermediate files are omitted. Missing required files, duplicates, unsafe
+paths, unknown schemas, and an empty required artifact set are errors. Release creation includes the inventory digest
+in its configuration identity; local-check evidence records the inventory, source, and both artifact digests.
+
+Applicable proof removes previous declared reports in the private copy and invokes GNATprove with the declared
+project and unit inventory. Fresh per-unit `.spark` JSON must report completed proof, no skipped analysis or assumed
+pragmas, fully analyzed SPARK entities, and discharged flow/proof obligations. Every expected unit needs its own
+report, and the aggregate obligation count must be positive. Empty reports, zero obligations, incomplete analysis,
+unproved checks, and unknown completion/proof states fail. The supported JSON shape is the installed FSF GNATprove
+15 toolchain's per-unit report; future incompatible formats require an adapter update. A successful invocation
+without conforming proof evidence returns a compatibility error, including when its cached result is replayed.
+
+At this stage the qualification operation domain and cached local-check contract were version 2. Earlier evidence must be
+requalified. Cached checks must match the candidate, source, configuration, proof applicability, and coverage input.
+That stage changed no approval requirement or exported release-evidence schema. The fourth-review changes below
+subsequently replace descriptive remediation reference strings with independently resolved provenance.
+
+### Local validation of N-01–N-06 on 2 December 2026
+
+- `alr exec -- gnatls --version`: GNATLS 15.2.0 from the selected `gnat_native=15.2.1` package.
+- `QUALITY_MANAGER_WARNINGS_AS_ERRORS=true alr build --validation -- -f`: passed.
+- `QUALITY_MANAGER_COVERAGE=true QUALITY_MANAGER_WARNINGS_AS_ERRORS=true alr test`: 27/27 AUnit cases passed.
+- Fresh GCC 15.2.0 gcov JSON, after removing prior counters: 8,365/9,285 executable production lines (90.09%).
+  The inventory includes `main` and production package/spec/subunit lines, deduplicated by source path and line;
+  dependency, test, and generated binder code are outside production scope. Defensive paths remain included.
+- `alr exec -- gnatprove -P quality_manager.gpr --mode=prove --level=2 --checks-as-errors=on --warnings=error
+  --report=all -u quality_manager-journal.adb`: passed. A temporary Ada driver also confirmed that the new validator
+  accepts the actual per-unit Journal report from this toolchain, rather than only fixture JSON.
+- `alr exec -- gnatdoc -P quality_manager.gpr` and `git diff --check`: passed.
+
+The test runner accepts an optional AUnit name prefix, for example `./bin/quality_manager_tests 'release'` from
+`tests/`. Normal `alr test` still runs the entire suite. Generated coverage, documentation, and temporary driver
+artifacts are not part of this source change; `coverage/gcov-summary.txt` remains the historical stabilization record.
+No live model-backed end-to-end release qualification was rerun for that stage. The full crash-after-native-completion
+case remains additional integration work. The fourth-review changes below implement resolved remediation references.
+
+## Fourth review — N-07 through N-10
+
+These corrections extend the local N-01–N-06 changes above. They are working-tree changes; the GitHub revision
+`1e66d9f` has not been replaced by this local work.
+
+### N-07 — Candidate generations and qualification attempts
+
+The immutable candidate identity is separate from its bounded qualification-attempt sequence. The operation identity
+domain is version 3 and length-frames the release ID, candidate generation, phase, and positive attempt number.
+Each attempt has an append-only authorization record bound to the complete candidate identity, and a separate durable
+outcome. Normal qualification and recovery adopt the existing attempt and its phase journals. They do not silently
+advance to another attempt after failure or an interruption.
+Evidence envelopes and chunks also include the attempt number, so partially persisted output from a failed attempt
+cannot collide with a successful retry. A current qualified-attempt projection selects the exported bundle while
+the previous output remains immutable. Repeating candidate creation preserves its existing generation and status.
+
+`release-retry ID TOKEN`, with `dry_run = false`, records an explicit operator authorization for a new attempt after
+a failed terminal outcome. Repeating the token selects its existing attempt; an active attempt must be reconciled
+first. There are at most sixteen attempts per generation, and qualified candidates cannot be retried. Tokens do not
+authorize Improve publication, native model execution, or integration. The coordinator lease still fences configured
+qualification and retry commands. Failed check records, journals, and earlier measurements remain intact.
+The CLI `--dry-run` flag explicitly selects release preflight even when configuration enables real qualification;
+unsupported combinations such as `release-retry --dry-run` are rejected before execution.
+
+### N-08 — Assessment measurement origins
+
+Both assessments must match the candidate project, source, policy, and toolchain. Release coverage and proof
+applicability come from the final assessment. The bundle separately records the initial assessment ID and the coverage
+and proof-applicability inputs used for local checks. If proof becomes applicable only after local checks, qualification
+rejects the evidence as stale rather than claim that proof ran. Release evidence schema version 2 defines these fields
+and the qualification-attempt number. Version 1 bundles require requalification.
+An assessment ID cannot name contradictory local and final measurements. The exported `assessment_id` names final
+coverage and proof applicability; `initial_assessment_id` names the separately retained local-check input values.
+
+### N-09 — Resolved remediation history
+
+Creation and generation changes persist immutable candidate source snapshots. Each generation after the first needs
+a verified remediation edge from its preceding snapshot. The resolver binds actual work IDs, exact dispatch/task
+mappings, approval content and policy fingerprints, native attempt identities, committed publication/execution/
+integration/assessment/verification journals, and successful independent verification with zero regressions. Native
+execution history includes earlier attempts as well as the candidate-producing attempt.
+
+Reference records contain actual durable entity keys, record kinds, and SHA-256 integrity digests over length-framed
+logical record content. The bundle exports the resolved candidate lineage and these real references. Cached success
+and export re-resolve every reference and compare its content digest; missing approvals or altered verification records
+are integrity errors, not apparently complete audit categories. Lineage collection is capped at 128 generations and
+2,048 references. An older generation without enough historical evidence remains blocked.
+
+### N-10 — Bounded inventories
+
+The release inventory has an optional `limits` object, with bounded defaults even when it is omitted. Defaults are
+64 path components, 100,000 inventory entries (directories included), 8 MiB accumulated relative-path bytes, 16 MiB
+canonical manifest accounting, and 1 GiB total streamed file bytes per inventory pass. The schema declares hard upper
+bounds; depth cannot exceed 256. Duplicate declaration checks use ordered sets.
+
+Source traversal, optional source-copy preparation, and explicit artifact hashing enforce the same policy budgets
+before accumulating more entries or hashing more bytes. Exceeding a budget clears the partial digest and returns
+`Resource_Limit` / `qm.release.inventory-limit`. Local qualification stops further build/test/proof collection, cleans
+owned workspaces, records a failed outcome, and cannot report reproducibility success. Tests cover every budget and
+qualification with a committed inventory whose file-count budget is too small.
+
+These changes do not constitute a new unattended-production qualification. The live model-backed, multi-generation
+and crash-after-native-completion scenarios still require independent integration evidence.
+
+### Local validation of N-01–N-10 on 2 December 2026
+
+- `QUALITY_MANAGER_COVERAGE=true QUALITY_MANAGER_WARNINGS_AS_ERRORS=true alr test`: 27/27 AUnit cases passed,
+  with no failed assertions or unexpected errors. The existing release cases now include environmental failure and
+  explicit retry, preserved partial evidence, recovery after completed qualification phases, multiple native execution
+  attempts, consecutive remediation cycles, measurement origins, corrupt provenance, and inventory exhaustion.
+- After removing previous counters, matching gcov JSON reports 8,901/9,880 executable production lines (90.09%).
+  The scope includes `main` and production package/spec/subunit lines, deduplicated by source path and line;
+  dependency, test, and generated binder code are outside production scope. Defensive paths remain included.
+- `QUALITY_MANAGER_WARNINGS_AS_ERRORS=true alr build --validation -- -f`: passed.
+- `alr exec -- gnatprove -P quality_manager.gpr --mode=prove --level=2 --checks-as-errors=on --warnings=error
+  --report=all -u quality_manager-journal.adb`: passed.
+- `alr exec -- gnatdoc -P quality_manager.gpr`: passed.
+- `alr exec -- gprbuild -P tools/quality_manager_tools.gpr` and `tools/bin/check_all`: passed. This static checklist
+  reads the historical checked-in coverage summary; it does not certify fresh source coverage or a live release.
+- JSON parsing of the new schemas and inventory files, and `git diff --check`: passed.
+
+The selected package remains `gnat_native=15.2.1`, whose GNATLS and gcov report 15.2.0. Generated validation artifacts
+remain outside this source change. The historical `coverage/gcov-summary.txt` was not replaced. These results validate
+the local implementation and fixtures; no new commit, push, or live model-backed release qualification was performed.

@@ -8,16 +8,17 @@ procedure Qualify_With_Remediation
    Git_Executable      : String;
    Maximum_Cycles      : Positive;
    Decision            : out Qualification_Decision;
-   Result              : out Operation_Result) is
+   Result              : out Operation_Result;
+   Qualification_Attempt : Natural := 0) is
    Candidate  : Quality_Manager.Storage.Schema.Release;
    Evidence   : Quality_Manager.Verification.Assessment_Evidence;
    Response   : Quality_Manager.Integrations.JSON_CLI.Response;
-   Arguments  : Quality_Manager.Integrations.Processes.String_Vectors.Vector;
    Commit     : Unbounded_String;
    Selector   : Unbounded_String;
    Cycle      : Natural := 0;
 
    procedure Observe_New_Candidate is
+      Arguments : Quality_Manager.Integrations.Processes.String_Vectors.Vector;
    begin
       Load_Release (Item, Release_Id, Candidate, Result);
       if Result.Kind /= Success then
@@ -63,7 +64,7 @@ procedure Qualify_With_Remediation
 begin
    Decision := (others => <>);
    Qualify_With_Tools
-     (Item, Quality, Release_Id, Alire_Executable, Git_Executable, Decision, Result);
+     (Item, Quality, Release_Id, Alire_Executable, Git_Executable, Decision, Result, Qualification_Attempt);
    while Result.Kind = Negative_Result and then Cycle < Maximum_Cycles loop
       Cycle := Cycle + 1;
       Load_Release (Item, Release_Id, Candidate, Result);

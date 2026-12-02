@@ -16,6 +16,7 @@ package Quality_Manager.Results is
       Temporarily_Unavailable,
       Execution_Error,
       Integrity_Error,
+      Resource_Limit,
       Interrupted);
    --  Result Kind values.
    --  @enum Success Success.
@@ -29,6 +30,7 @@ package Quality_Manager.Results is
    --  @enum Temporarily_Unavailable Temporarily Unavailable.
    --  @enum Execution_Error Execution Error.
    --  @enum Integrity_Error Integrity Error.
+   --  @enum Resource_Limit An explicit inventory or retry budget was exhausted.
    --  @enum Interrupted Interrupted.
 
    Maximum_Diagnostic_Length : constant := 2_048;

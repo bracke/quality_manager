@@ -9,6 +9,9 @@ with AUnit.Assertions; use AUnit.Assertions;
 with AUnit.Test_Caller;
 with Interfaces;
 with Hostkit.FS;
+with Jsonlib.Documents;
+with Jsonlib.Errors;
+with Jsonlib.Parsers;
 
 with Quality_Manager.CLI;
 with Quality_Manager.Approvals;
@@ -30,6 +33,7 @@ with Quality_Manager.Reporting;
 with Quality_Manager.Recovery;
 with Quality_Manager.Releases;
 with Quality_Manager.Release_Artifacts;
+with Quality_Manager.Release_Policy;
 with Quality_Manager.Reproducibility;
 with Quality_Manager.Results;
 with Quality_Manager.Scheduler;
@@ -143,6 +147,7 @@ package body Quality_Manager_Test_Suite is
    procedure Test_Authorization_Policies (Item : in out Fixture) is separate;
 
    procedure Test_Release_Qualification (Item : in out Fixture) is separate;
+   procedure Test_Release_Safety (Item : in out Fixture) is separate;
 
    procedure Test_Release_Artifacts (Item : in out Fixture) is separate;
 
@@ -174,6 +179,7 @@ package body Quality_Manager_Test_Suite is
       Result.Add_Test (Caller.Create ("campaign workflow", Test_Campaign_Workflow'Access));
       Result.Add_Test (Caller.Create ("authorization policies", Test_Authorization_Policies'Access));
       Result.Add_Test (Caller.Create ("release qualification", Test_Release_Qualification'Access));
+      Result.Add_Test (Caller.Create ("release execution safety", Test_Release_Safety'Access));
       Result.Add_Test (Caller.Create ("signed release artifacts", Test_Release_Artifacts'Access));
       return Result;
    end Suite;

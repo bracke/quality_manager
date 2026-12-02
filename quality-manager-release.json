@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "project": "quality_manager.gpr",
+  "limits": {
+    "maximum_depth": 64,
+    "maximum_files": 100000,
+    "maximum_path_bytes": 8388608,
+    "maximum_manifest_bytes": 16777216,
+    "maximum_hash_bytes": 1073741824
+  },
+  "artifacts": [{"kind": "executable", "path": "bin/quality-manager"}],
+  "proof_units": [
+    {"source": "src/quality_manager-journal.adb", "report": "obj/gnatprove/quality_manager-journal.spark"}
+  ]
+}

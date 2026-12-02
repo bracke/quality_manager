@@ -50,6 +50,7 @@ procedure Test_Release_Qualification (Item : in out Fixture) is
    Mutation_Source : constant String :=
      Release_Fixture & "/src/quality_manager-review-mutation.adb";
    Integrated_Marker : constant String := "/tmp/qm-adapter-project-integrated";
+   Native_Retry_Marker : constant String := Release_Fixture & "/qm_release_retry_three.fixture";
 
    procedure Touch (Path : String) is
       File : Ada.Text_IO.File_Type;
@@ -85,10 +86,15 @@ procedure Test_Release_Qualification (Item : in out Fixture) is
          Generation => 1, Final_Assessment => 1, Coverage_Basis_Points => 9_000,
          State => Quality_Manager.Model.Verified);
       Quality_Manager.Storage.Records.Save (Store, Candidate, Result);
+      Quality_Manager.Storage.Put_Current
+        (Store, (Internal_Id => 1, Kind => Quality_Manager.Storage.Release_Record,
+                 Entity_Key => To_Unbounded_String ("release-qualified-attempt:" & To_String (Corrupt_Id) & ":1"),
+                 State => To_Unbounded_String ("CURRENT"), Payload => To_Unbounded_String ("1"),
+                 Terminal => False, Generation => 1), Result);
       Evidence :=
         (Internal_Id => 1, Kind => Quality_Manager.Storage.Release_Record,
          Entity_Key => To_Unbounded_String
-           ("release-evidence:" & To_String (Corrupt_Id) & ":1"),
+           ("release-evidence:" & To_String (Corrupt_Id) & ":1:1"),
          State => To_Unbounded_String ("QUALIFIED"),
          Payload => To_Unbounded_String (Payload), Terminal => True, Generation => 1);
       Quality_Manager.Storage.Put (Store, Evidence, Result);
@@ -117,16 +123,21 @@ procedure Test_Release_Qualification (Item : in out Fixture) is
          Generation => 1, Final_Assessment => 1, Coverage_Basis_Points => 9_000,
          State => Quality_Manager.Model.Verified);
       Quality_Manager.Storage.Records.Save (Store, Candidate, Result);
+      Quality_Manager.Storage.Put_Current
+        (Store, (Internal_Id => 1, Kind => Quality_Manager.Storage.Release_Record,
+                 Entity_Key => To_Unbounded_String ("release-qualified-attempt:" & To_String (Corrupt_Id) & ":1"),
+                 State => To_Unbounded_String ("CURRENT"), Payload => To_Unbounded_String ("1"),
+                 Terminal => False, Generation => 1), Result);
       Evidence :=
         (Internal_Id => 1, Kind => Quality_Manager.Storage.Release_Record,
          Entity_Key => To_Unbounded_String
-           ("release-evidence-chunk:" & To_String (Corrupt_Id) & ":1:1"),
+           ("release-evidence-chunk:" & To_String (Corrupt_Id) & ":1:1:1"),
          State => To_Unbounded_String ("CHUNK"),
          Payload => To_Unbounded_String ("{""schema_version"":1}"),
          Terminal => True, Generation => 1);
       Quality_Manager.Storage.Put (Store, Evidence, Result);
       Evidence.Entity_Key := To_Unbounded_String
-        ("release-evidence:" & To_String (Corrupt_Id) & ":1");
+        ("release-evidence:" & To_String (Corrupt_Id) & ":1:1");
       Evidence.State := To_Unbounded_String ("QUALIFIED");
       Evidence.Payload := To_Unbounded_String ("digest=wrong" & ASCII.LF & "chunks=1");
       Quality_Manager.Storage.Put (Store, Evidence, Result);
@@ -147,6 +158,8 @@ procedure Test_Release_Qualification (Item : in out Fixture) is
       Delete_If_Present (Extra_Project);
       Delete_If_Present (Mutation_Source);
       Delete_If_Present (Integrated_Marker);
+      Delete_If_Present (Native_Retry_Marker);
+      Delete_If_Present ("/tmp/qm-adapter-retry-three");
    end Cleanup;
 begin
    Cleanup;
@@ -174,46 +187,41 @@ begin
            "uninitialized release checks fail closed");
    Quality_Manager.Releases.Initialize (Context, Store'Unchecked_Access);
    declare
-      Workspace : constant String := "/tmp/quality-manager-release-repro-test";
+      Workspace, Other_Workspace : Unbounded_String;
       Special_Source : constant String := "/tmp/quality-manager-release-special-source";
-      Special_Workspace : constant String := "/tmp/quality-manager-release-special-target";
+      Special_Workspace : Unbounded_String;
       Digest : Unbounded_String;
-      Count  : Natural;
       Local  : Quality_Manager.Results.Operation_Result;
       Created : Boolean;
    begin
-      Quality_Manager.Reproducibility.Remove_Workspace (Workspace, Local);
-      Assert (Local.Kind = Quality_Manager.Results.Success,
-              "stale clean release workspace is absent");
       Quality_Manager.Reproducibility.Prepare_Clean_Workspace
-        (Release_Fixture, Workspace, Local);
+        (Release_Fixture, 900, Workspace, Local);
       Assert
         (Local.Kind = Quality_Manager.Results.Success,
          "clean release workspace is independently prepared: " & Quality_Manager.Results.Message (Local));
       Quality_Manager.Reproducibility.Prepare_Clean_Workspace
-        (Release_Fixture, Workspace, Local);
-      Assert (Local.Kind = Quality_Manager.Results.Not_Ready,
-              "an existing clean workspace is never reused implicitly");
-      Quality_Manager.Reproducibility.Manifest (Workspace, False, Digest, Count, Local);
+        (Release_Fixture, 900, Other_Workspace, Local);
+      Assert (Local.Kind = Quality_Manager.Results.Success and then Workspace /= Other_Workspace,
+              "each clean workspace is privately and independently allocated");
+      Quality_Manager.Reproducibility.Remove_Workspace (To_String (Other_Workspace), 900, Local);
+      Quality_Manager.Reproducibility.Source_Manifest
+        (Release_Fixture, To_String (Workspace) & "/tree", Digest, Local);
       Assert
         (Local.Kind = Quality_Manager.Results.Success and then Length (Digest) = 64,
          "clean release source has a deterministic manifest: " & Quality_Manager.Results.Message (Local));
-      Quality_Manager.Reproducibility.Remove_Workspace (Workspace, Local);
+      Quality_Manager.Reproducibility.Remove_Workspace (To_String (Workspace), 900, Local);
       Assert (Local.Kind = Quality_Manager.Results.Success, "clean release workspace is removed");
       Quality_Manager.Reproducibility.Prepare_Clean_Workspace
-        ("/tmp/no-such-release-source", Workspace, Local);
+        ("/tmp/no-such-release-source", 900, Workspace, Local);
       Assert (Local.Kind = Quality_Manager.Results.Not_Found,
               "a missing release source cannot create a clean workspace");
-      Quality_Manager.Reproducibility.Manifest
-        ("/tmp/no-such-release-source", False, Digest, Count, Local);
+      Quality_Manager.Reproducibility.Source_Manifest
+        ("/tmp/no-such-release-source", "/tmp/no-such-release-source", Digest, Local);
       Assert (Local.Kind = Quality_Manager.Results.Integrity_Error,
               "a missing release source cannot produce a manifest");
-      Quality_Manager.Reproducibility.Remove_Workspace ("/tmp/not-a-release-workspace", Local);
+      Quality_Manager.Reproducibility.Remove_Workspace ("/tmp/not-a-release-workspace", 900, Local);
       Assert (Local.Kind = Quality_Manager.Results.Invalid_Request,
               "workspace cleanup rejects paths outside its exact namespace");
-      if Ada.Directories.Exists (Special_Workspace) then
-         Ada.Directories.Delete_Tree (Special_Workspace);
-      end if;
       if Ada.Directories.Exists (Special_Source) then
          Created := Hostkit.FS.Delete_File (Special_Source & "/unsupported");
          Created := Hostkit.FS.Delete_File (Special_Source & "/nested/unsupported") or else Created;
@@ -226,11 +234,11 @@ begin
       Created := Hostkit.FS.Create_FIFO (Special_Source & "/nested/unsupported", 8#600#);
       Assert (Created, "special-file release fixture is created");
       Quality_Manager.Reproducibility.Prepare_Clean_Workspace
-        (Special_Source, Special_Workspace, Local);
+        (Special_Source, 900, Special_Workspace, Local);
       Assert (Local.Kind = Quality_Manager.Results.Invalid_Request,
               "clean workspace creation rejects special source files");
-      Quality_Manager.Reproducibility.Manifest
-        (Special_Source, False, Digest, Count, Local);
+      Quality_Manager.Reproducibility.Source_Manifest
+        (Special_Source, Special_Source, Digest, Local);
       Assert (Local.Kind = Quality_Manager.Results.Integrity_Error,
               "source manifests reject special source files");
       Created := Hostkit.FS.Delete_File (Special_Source & "/nested/unsupported");
@@ -238,27 +246,23 @@ begin
       if Ada.Directories.Exists (Special_Source) then
          Created := Hostkit.FS.Delete_Empty_Directory (Special_Source) or else Created;
       end if;
-      if Ada.Directories.Exists (Special_Workspace) then
-         Ada.Directories.Delete_Tree (Special_Workspace);
-      end if;
+      Quality_Manager.Reproducibility.Remove_Workspace (To_String (Special_Workspace), 900, Local);
       Ada.Directories.Create_Directory (Special_Source);
       Created := Hostkit.FS.Create_Link
         (Release_Fixture & "/alire.toml", Special_Source & "/unsupported-link");
       Assert (Created, "symbolic-link release fixture is created");
       Quality_Manager.Reproducibility.Prepare_Clean_Workspace
-        (Special_Source, Special_Workspace, Local);
+        (Special_Source, 900, Special_Workspace, Local);
       Assert (Local.Kind = Quality_Manager.Results.Invalid_Request,
               "clean workspace creation rejects symbolic links");
-      Quality_Manager.Reproducibility.Manifest
-        (Special_Source, False, Digest, Count, Local);
+      Quality_Manager.Reproducibility.Source_Manifest
+        (Special_Source, Special_Source, Digest, Local);
       Assert (Local.Kind = Quality_Manager.Results.Integrity_Error,
               "source manifests reject symbolic links");
       Created := Hostkit.FS.Delete_Link (Special_Source & "/unsupported-link");
       Created := Hostkit.FS.Delete_Empty_Directory (Special_Source) or else Created;
       Assert (Created, "symbolic-link release fixture is removed");
-      if Ada.Directories.Exists (Special_Workspace) then
-         Ada.Directories.Delete_Tree (Special_Workspace);
-      end if;
+      Quality_Manager.Reproducibility.Remove_Workspace (To_String (Special_Workspace), 900, Local);
    end;
    declare
       Wrong_Kind : constant Quality_Manager.Storage.Stored_Entity :=
@@ -374,7 +378,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Entity_Key => To_Unbounded_String ("release-checks:300"),
       State => To_Unbounded_String ("OBSERVED"),
       Payload => To_Unbounded_String
-        ("{""candidate_commit"":""commit-2"",""source_fingerprint"":""source-2""," &
+        ("{""checks_contract_version"":2,""candidate_commit"":""commit-2"",""source_fingerprint"":""source-2""," &
          """release_config_digest"":""release-config-1"",""clean_build"":true," &
          """reproducible_build"":true,""source_unchanged"":true,""git_clean"":true," &
          """aunit_passed"":true,""proof_applicable"":false," &
@@ -504,16 +508,21 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
      (Context, 307, Release_Fixture, "fixture-commit", "source-2", "release-config-1", 9_000,
       True, Tool_Fixture, Tool_Fixture, Actual_Checks, Result);
    Assert
-     (Result.Kind = Quality_Manager.Results.Negative_Result
+     (Result.Kind = Quality_Manager.Results.Incompatible_Contract
       and then not Actual_Checks.GNATprove_Passed,
       "applicable proof without a valid proof report is rejected");
    Delete_If_Present (Proof_Marker);
+   Quality_Manager.Releases.Run_Local_Checks_With_Tools
+     (Context, 307, Release_Fixture, "fixture-commit", "source-2", "release-config-1", 9_000,
+      True, Tool_Fixture, Tool_Fixture, Actual_Checks, Result);
+   Assert (Result.Kind = Quality_Manager.Results.Incompatible_Contract,
+           "replaying incompatible proof evidence preserves the compatibility failure");
    Touch (Empty_Proof_Marker);
    Quality_Manager.Releases.Run_Local_Checks_With_Tools
      (Context, 309, Release_Fixture, "fixture-commit", "source-2", "release-config-1", 9_000,
       True, Tool_Fixture, Tool_Fixture, Actual_Checks, Result);
    Assert
-     (Result.Kind = Quality_Manager.Results.Negative_Result
+     (Result.Kind = Quality_Manager.Results.Incompatible_Contract
       and then not Actual_Checks.GNATprove_Passed,
       "an empty proof report cannot satisfy an applicable release proof gate");
    Delete_If_Present (Empty_Proof_Marker);
@@ -522,9 +531,8 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
      (Context, 310, Release_Fixture, "fixture-commit", "source-2", "release-config-1", 9_000,
       True, Tool_Fixture, Tool_Fixture, Actual_Checks, Result);
    Assert
-     (Result.Kind = Quality_Manager.Results.Negative_Result
-      and then not Actual_Checks.GNATprove_Passed,
-      "ambiguous proof project selection cannot satisfy the release proof gate");
+     (Result.Kind = Quality_Manager.Results.Success and then Actual_Checks.GNATprove_Passed,
+      "explicit proof inventory resolves project selection even when another GPR is present");
    Delete_If_Present (Extra_Project);
    Quality_Manager.Releases.Run_Local_Checks_With_Tools
      (Context, 308, "/tmp/no-such-release-source", "fixture-commit", "source-2",
@@ -602,7 +610,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Quality_Manager.Scheduler.Configure (Scheduler, Store'Unchecked_Access, 1, 1);
       Quality_Manager.Maintenance.Initialize
         (Maintenance_Item, Store'Unchecked_Access, Scheduler'Unchecked_Access,
-         Release_Quality, Planner, Runner, 60, 2);
+         Release_Quality, Planner, Runner, 60, 3);
       Quality_Manager.Releases.Qualify_With_Remediation
         (Context, Maintenance_Item, Release_Quality, "missing-release",
          Tool_Fixture, Tool_Fixture, 1, Decision, Result);
@@ -628,6 +636,12 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          "release-config-remediation", Remediation_Id, Result);
       Assert (Result.Kind = Quality_Manager.Results.Success,
               "failing release candidate is persisted before remediation");
+      Touch (Native_Retry_Marker);
+      Quality_Manager.Releases.Qualify_With_Remediation
+        (Context, Maintenance_Item, Release_Quality, To_String (Remediation_Id),
+         Tool_Fixture, Tool_Fixture, 2, Decision, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Authorization_Required,
+              "failed native attempts remain pending without inventing a new candidate");
       Quality_Manager.Releases.Qualify_With_Remediation
         (Context, Maintenance_Item, Release_Quality, To_String (Remediation_Id),
          Tool_Fixture, Tool_Fixture, 2, Decision, Result);
@@ -647,6 +661,69 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
            (To_String (Candidate.Payload), """source_digest"":""integrated-source""") > 0,
          "release remediation creates and qualifies an exact new candidate generation");
       Quality_Manager.Scheduler.Shutdown (Scheduler);
+      for Corrupt in Boolean loop
+         declare
+            Copy_Store : aliased Quality_Manager.Storage.Store;
+            Copy_Context : Quality_Manager.Releases.Context;
+            Workspace : Unbounded_String;
+            Records : Quality_Manager.Storage.Entity_Vectors.Vector;
+            Target : Quality_Manager.Storage.Stored_Entity;
+            Omitted : Boolean := False;
+         begin
+            Quality_Manager.Reproducibility.Prepare_Clean_Workspace
+              (Release_Fixture, 999, Workspace, Result, Copy_Source => False);
+            Assert (Result.Kind = Quality_Manager.Results.Success, "private provenance fault-injection workspace");
+            Quality_Manager.Storage.Open (Copy_Store, To_String (Workspace) & "/fault.db", True, Result);
+            Quality_Manager.Releases.Initialize (Copy_Context, Copy_Store'Unchecked_Access);
+            Quality_Manager.Storage.List
+              (Store, Quality_Manager.Storage.Release_Record, Records, 100_000, Result);
+            for Record_Item of Records loop
+               if Ada.Strings.Fixed.Index (To_String (Record_Item.Entity_Key), To_String (Remediation_Id)) > 0 then
+                  Quality_Manager.Storage.Put (Copy_Store, Record_Item, Result);
+                  Assert (Result.Kind = Quality_Manager.Results.Success, "release lineage copied for fault injection");
+                  if To_String (Record_Item.State) = "REFERENCE" then
+                     declare
+                        Document : Jsonlib.Documents.Document;
+                        Error : Jsonlib.Errors.Error_Info;
+                     begin
+                        Jsonlib.Parsers.Parse (To_String (Record_Item.Payload), Document, Error);
+                        Assert (not Jsonlib.Errors.Failed (Error), "lineage reference is structured JSON");
+                        Quality_Manager.Storage.Read
+                          (Store, Document.As_String (Document.Member (Document.Root, "key")), Target, Result);
+                        Assert (Result.Kind = Quality_Manager.Results.Success,
+                                "lineage resolves a real durable record");
+                        if not Corrupt and then Target.Kind = Quality_Manager.Storage.Approval_Record then
+                           Omitted := True;
+                        else
+                           if Corrupt and then Target.Kind = Quality_Manager.Storage.Verification_Record then
+                              Append (Target.Payload, ASCII.LF);
+                              Omitted := True;
+                           end if;
+                           Quality_Manager.Storage.Put (Copy_Store, Target, Result);
+                           Assert (Result.Kind = Quality_Manager.Results.Success,
+                                   "audit record copied for fault injection");
+                        end if;
+                     end;
+                  end if;
+               end if;
+            end loop;
+            Assert (Omitted, "required audit evidence was removed or corrupted");
+            Quality_Manager.Releases.Export_Evidence
+              (Copy_Context, To_String (Remediation_Id), To_String (Workspace) & "/rejected.json", Result);
+            Assert (Result.Kind = Quality_Manager.Results.Integrity_Error
+                    and then not Ada.Directories.Exists (To_String (Workspace) & "/rejected.json"),
+                    "export rejects a missing approval or corrupt verification record");
+            Quality_Manager.Releases.Qualify_With_Tools
+              (Copy_Context, Release_Quality, To_String (Remediation_Id), Tool_Fixture, Tool_Fixture,
+               Decision, Result);
+            Assert (Result.Kind = Quality_Manager.Results.Integrity_Error and then not Decision.Qualified,
+                    "cached qualification revalidates the complete remediation chain");
+            Quality_Manager.Storage.Close (Copy_Store, Result);
+            Quality_Manager.Reproducibility.Remove_Workspace (To_String (Workspace), 999, Result);
+         end;
+      end loop;
+      Delete_If_Present (Native_Retry_Marker);
+      Delete_If_Present ("/tmp/qm-adapter-retry-three");
       Delete_If_Present (Integrated_Marker);
    end;
    declare
@@ -688,6 +765,31 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          Tool_Fixture, Tool_Fixture, 1, Decision, Result);
       Assert (Result.Kind = Quality_Manager.Results.Authorization_Required,
               "release remediation stops when exact authorization is unavailable");
+      declare
+         Approval : constant Quality_Manager.Storage.Schema.Approval :=
+           (Approval_Id => To_Unbounded_String ("approval-release-two-cycles"), Project => Blocked_Project,
+            Plan_Id => To_Unbounded_String ("PLAN-001"), Plan_Revision => 1,
+            Content_Digest => To_Unbounded_String
+              ("plan-content-sha256-v2:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            Authorized_Action => To_Unbounded_String ("publish"), Policy_Digest => To_Unbounded_String ("policy"),
+            Approver => To_Unbounded_String ("quality-manager-test"), Created_At => 1, Expires_At => 4_102_444_800);
+      begin
+         Quality_Manager.Storage.Records.Save (Blocked_Store, Approval, Result);
+         Quality_Manager.Releases.Create
+           (Blocked_Release, Blocked_Project, "fixture-commit", "candidate-source", "policy", "toolchain",
+            "release-config-two-cycles", Blocked_Id, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success,
+                 "two-cycle candidate starts with fresh assessment intent");
+         Quality_Manager.Releases.Qualify_With_Remediation
+           (Blocked_Release, Blocked_Maintenance, Blocked_Quality, To_String (Blocked_Id),
+            "/bin/false", Tool_Fixture, 2, Decision, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Authorization_Required
+                 and then Quality_Manager.Results.Diagnostic_Strings.To_String (Result.Upstream_Code) =
+                   "qm.release.remediation-pending",
+                 "two remediation cycles issue an exact Git query on every candidate observation: "
+                 & Quality_Manager.Results.Result_Kind'Image (Result.Kind) & " "
+                 & Quality_Manager.Results.Message (Result));
+      end;
       Quality_Manager.Scheduler.Shutdown (Blocked_Scheduler);
       Quality_Manager.Storage.Close (Blocked_Store, Result);
       if Ada.Directories.Exists (Blocked_Path) then

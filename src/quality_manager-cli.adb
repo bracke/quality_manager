@@ -29,6 +29,7 @@ package body Quality_Manager.CLI is
       (To_Unbounded_String ("campaign-reconcile"), Campaign_Reconcile_Command),
       (To_Unbounded_String ("release-create"), Release_Create_Command),
       (To_Unbounded_String ("release-qualify"), Release_Qualify_Command),
+      (To_Unbounded_String ("release-retry"), Release_Retry_Command),
       (To_Unbounded_String ("release-export"), Release_Export_Command),
       (To_Unbounded_String ("release-keygen"), Release_Keygen_Command),
       (To_Unbounded_String ("release-sign"), Release_Sign_Command),
@@ -67,6 +68,7 @@ package body Quality_Manager.CLI is
       & "  campaign-start|campaign-pause|campaign-resume|campaign-reconcile ID" & ASCII.LF
       & "  release-create PROJECT PROFILE" & ASCII.LF
       & "  release-qualify ID" & ASCII.LF
+      & "  release-retry ID AUTHORIZATION-TOKEN" & ASCII.LF
       & "  release-export ID OUTPUT" & ASCII.LF
       & "  release-keygen PRIVATE_KEY PUBLIC_KEY" & ASCII.LF
       & "  release-sign ARTIFACT PRIVATE_KEY" & ASCII.LF
@@ -251,6 +253,11 @@ package body Quality_Manager.CLI is
          if Item.Once and then Item.Command /= Daemon_Command then
             Fail ("--once is valid only with daemon", "qm.cli.option-scope");
             return;
+         elsif Item.Dry_Run and then Item.Command not in
+           Maintenance_Command | Daemon_Command | Release_Qualify_Command
+         then
+            Fail ("--dry-run requires maintenance, daemon, or release-qualify", "qm.cli.option-scope");
+            return;
          elsif Length (Item.Project_Selector) > 0
            and then Item.Command not in Maintenance_Command | Daemon_Command
          then
@@ -263,6 +270,7 @@ package body Quality_Manager.CLI is
                   | Campaign_Resume_Command | Campaign_Reconcile_Command | Release_Qualify_Command
                   | Approve_Command | Reject_Command => 1,
                when Release_Create_Command | Release_Export_Command | Release_Keygen_Command
+                  | Release_Retry_Command
                   | Release_Sign_Command | Release_Verify_Command | Release_SBOM_Command
                   | Reconcile_Assessment_Command => 2,
                when others => 0);

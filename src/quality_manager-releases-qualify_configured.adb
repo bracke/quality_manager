@@ -2,7 +2,9 @@ separate (Quality_Manager.Releases)
 procedure Qualify_Configured
   (Release_Id      : String;
    Config_Path     : String;
-   Config_Required : Boolean) is
+   Config_Required : Boolean;
+   Retry_Authorization : String := "";
+   Dry_Run : Boolean := False) is
    Settings : Quality_Manager.Config.Settings;
    Store    : aliased Quality_Manager.Storage.Store;
    Item     : Context;
@@ -18,6 +20,7 @@ procedure Qualify_Configured
          (Database.UUIDs.UUID_To_String (Database.UUIDs.Generate_UUID));
    Lease_Generation : Interfaces.Unsigned_64 := 0;
    Lease_Held : Boolean := False;
+   Attempt : Positive;
 
    function Unix_Now return Interfaces.Unsigned_64 is
       Value : constant Long_Long_Integer := Long_Long_Integer
@@ -54,6 +57,7 @@ begin
    else
       Quality_Manager.Config.Load (Config_Path, Config_Required, Settings, Result);
    end if;
+   if Dry_Run then Settings.Dry_Run := True; end if;
    if Result.Kind = Success and then Length (Settings.Quality_Database) = 0 then
       Result := Make_Result
         (Invalid_Request, "release qualification requires an Ada Quality database",
@@ -61,7 +65,21 @@ begin
    end if;
    if Result.Kind = Success then
       Quality_Manager.Storage.Open
-        (Store, To_String (Settings.Coordinator_Database), True, Result);
+        (Store, To_String (Settings.Coordinator_Database), not Settings.Dry_Run, Result);
+   end if;
+   if Result.Kind = Success and then Settings.Dry_Run then
+      if Retry_Authorization /= "" then
+         raise Release_Error with "release retry requires dry_run = false";
+      end if;
+      Initialize (Item, Store'Unchecked_Access);
+      Preflight (Item, Release_Id, Result);
+      Quality_Manager.Storage.Close (Store, Close_Result);
+      if Result.Kind /= Success then
+         raise Release_Error with Message (Result);
+      elsif Close_Result.Kind /= Success then
+         raise Release_Error with Message (Close_Result);
+      end if;
+      return;
    end if;
    if Result.Kind = Success then
       declare
@@ -83,6 +101,9 @@ begin
    end if;
    if Result.Kind = Success then
       Initialize (Item, Store'Unchecked_Access);
+      Begin_Qualification_Attempt (Item, Release_Id, Retry_Authorization, Attempt, Result);
+   end if;
+   if Result.Kind = Success then
       Quality_Manager.Scheduler.Initialize (Scheduler);
       Quality_Manager.Scheduler.Configure
         (Scheduler, Store'Unchecked_Access, Settings.Assessment_Workers, Settings.Agent_Workers);
@@ -99,15 +120,11 @@ begin
          Quality, Planner, Runner, Settings.Maximum_Task_Seconds, Settings.Remediation_Attempts);
       Quality_Manager.Maintenance.Configure_Coordinator_Lease
         (Maintenance_Item, Lease_Owner, Lease_Generation, Settings.Maximum_Task_Seconds + 300);
-      if Settings.Dry_Run then
-         Qualify_With_Tools (Item, Quality, Release_Id, "alr", "git", Decision, Result);
-      else
-         Qualify_With_Remediation
+      Qualify_With_Remediation
            (Item, Maintenance_Item, Quality, Release_Id, "alr", "git",
-            Settings.Remediation_Attempts, Decision, Result);
-         Lease_Generation :=
-           Quality_Manager.Maintenance.Coordinator_Lease_Generation (Maintenance_Item);
-      end if;
+            Settings.Remediation_Attempts, Decision, Result, Qualification_Attempt => Attempt);
+      Lease_Generation :=
+        Quality_Manager.Maintenance.Coordinator_Lease_Generation (Maintenance_Item);
    end if;
    Release_Coordinator;
    Close_Resources;

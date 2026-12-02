@@ -167,14 +167,18 @@ procedure Create_Configured
    end Read_Commit;
 
    procedure Create_Release is
+      Inventory : Quality_Manager.Release_Policy.Inventory;
    begin
+      Quality_Manager.Release_Policy.Load (To_String (Project.Canonical_Path), Inventory, Result);
+      if Result.Kind /= Success then return; end if;
       Initialize (Item, Store'Unchecked_Access);
       Create
         (Item, Project, To_String (Commit), To_String (Source),
          To_String (Policy), To_String (Toolchain),
          Quality_Manager.Identities.Canonical_Digest
            ([Quality_Manager.Identities.Text_Value ("release-config"),
-             Quality_Manager.Identities.Text_Value (Profile)]),
+             Quality_Manager.Identities.Text_Value (Profile),
+             Quality_Manager.Identities.Text_Value (To_String (Inventory.Digest))]),
          Release_Id, Result);
    end Create_Release;
 begin

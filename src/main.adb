@@ -229,11 +229,15 @@ procedure Main is
          when Quality_Manager.CLI.Release_Qualify_Command =>
             Quality_Manager.Releases.Qualify_Configured
               (To_String (Options.Primary_Value),
-               To_String (Options.Config_Path), Options.Config_Explicit);
+               To_String (Options.Config_Path), Options.Config_Explicit, Dry_Run => Options.Dry_Run);
          when Quality_Manager.CLI.Release_Export_Command =>
             Quality_Manager.Releases.Export_Evidence_Configured
               (To_String (Options.Primary_Value), To_String (Options.Secondary_Value),
                To_String (Options.Config_Path), Options.Config_Explicit);
+         when Quality_Manager.CLI.Release_Retry_Command =>
+            Quality_Manager.Releases.Qualify_Configured
+              (To_String (Options.Primary_Value), To_String (Options.Config_Path), Options.Config_Explicit,
+               Retry_Authorization => To_String (Options.Secondary_Value));
          when others =>
             null;
       end case;
@@ -243,6 +247,7 @@ procedure Main is
            (Ada.Text_IO.Standard_Error, Ada.Exceptions.Exception_Message (Error));
          Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
    end Run_Release_Command;
+
 
    procedure Run_Release_Artifact_Command is
    begin
@@ -340,6 +345,7 @@ begin
          end if;
       when Quality_Manager.CLI.Release_Create_Command
          | Quality_Manager.CLI.Release_Qualify_Command
+         | Quality_Manager.CLI.Release_Retry_Command
          | Quality_Manager.CLI.Release_Export_Command =>
          Run_Release_Command;
       when Quality_Manager.CLI.Release_Keygen_Command

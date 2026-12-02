@@ -2,6 +2,14 @@
 
 Run from a clean checkout on Linux with the pinned sibling repositories.
 
+The project must contain a committed `quality-manager-release.json` artifact and proof-unit inventory. Start from
+a pristine checkout with no untracked or ignored entries; qualification builds two private checkouts. Release
+dry-run only reports preflight information from existing coordinator storage. Evidence produced before the local
+check contract version 2 must be regenerated.
+Qualification operation identities now include an authorized attempt number. Use
+`release-retry ID TOKEN` after repairing a failed environment; do not change the
+candidate generation just to retry its checks. Evidence exports use schema version 2.
+
 - Confirm alr exec -- gnatls --version reports the validated GNAT 15.2 toolchain.
 - Run QUALITY_MANAGER_WARNINGS_AS_ERRORS=true alr test.
 - Run QUALITY_MANAGER_WARNINGS_AS_ERRORS=true alr build --validation -- -f.
@@ -15,14 +23,17 @@ Run from a clean checkout on Linux with the pinned sibling repositories.
   exported evidence digest.
 - Confirm qualification used two independently prepared clean workspaces,
   compared artifact manifests, and revalidated source/Git identity afterward.
-- For applicable proof, archive the selected project, proof options, analyzed
-  unit inventory, and proved-obligation summary.
+- For applicable proof, archive the selected project, proof options, declared
+  unit inventory, and fresh per-unit `.spark` JSON with discharged obligation counts.
 - Generate the CycloneDX SBOM, sign the evidence and SBOM with the release key,
   and verify both detached signatures with the archived public key.
 - Restore the coordinator database and optional `.fts` companion on an
   isolated host and complete the disaster-recovery drill.
 - Exercise termination at each journal boundary and competing coordinator
   leases; confirm no duplicate upstream operation.
+- Check that retrying an unchanged candidate preserves the original failed attempt,
+  that assessment measurements name their origins, and that corrupt or missing
+  remediation evidence prevents export. Exercise each inventory budget.
 - Confirm manifests contain only source, schemas, documentation, completion,
   and license files; generated databases, reports, objects, and coverage data
   must remain absent.

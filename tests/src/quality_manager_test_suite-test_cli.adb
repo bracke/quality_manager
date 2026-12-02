@@ -64,6 +64,25 @@ begin
       "release creation retains its exact operands");
 
    Args.Clear;
+   Args.Append ("release-retry");
+   Args.Append ("release-id");
+   Args.Append ("operator:repair-tool:1");
+   Quality_Manager.CLI.Parse (Args, Options, Result);
+   Assert (Result.Kind = Quality_Manager.Results.Success
+           and then Options.Command = Quality_Manager.CLI.Release_Retry_Command
+           and then To_String (Options.Secondary_Value) = "operator:repair-tool:1",
+           "release retry requires an explicit authorization token");
+   Args.Append ("--dry-run");
+   Quality_Manager.CLI.Parse (Args, Options, Result);
+   Assert (Result.Kind = Quality_Manager.Results.Invalid_Request, "release retry cannot ignore a dry-run request");
+   Args.Clear;
+   Args.Append ("release-qualify");
+   Args.Append ("release-id");
+   Args.Append ("--dry-run");
+   Quality_Manager.CLI.Parse (Args, Options, Result);
+   Assert (Result.Kind = Quality_Manager.Results.Success and then Options.Dry_Run,
+           "release qualification supports an explicit read-only preflight flag");
+   Args.Clear;
    Args.Append ("reconcile-assessment");
    Args.Append ("123");
    Args.Append ("4");

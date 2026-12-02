@@ -63,6 +63,21 @@ the authorized maintenance dispatcher to remediate and requalify a failing
 candidate within its configured budget. Evidence is stored in bounded chunks and exports
 are accepted only after the canonical SHA-256 bundle digest is revalidated.
 
+Release candidates must commit an explicit `quality-manager-release.json` inventory
+of the GPR project, required artifacts, and applicable proof units. Qualification
+requires a pristine working tree, including ignored and untracked files, and runs
+builds, tests, and proof in two private checkouts of the candidate commit. With
+`dry_run = true`, release qualification reports a read-only preflight against
+existing coordinator storage. See `schemas/release-inventory-v1.schema.json`.
+The CLI `--dry-run` flag also forces this preflight for `release-qualify`.
+
+After repairing a failed qualification environment, use `release-retry ID TOKEN`
+with a new operator authorization token. Normal qualification and recovery reuse
+the existing attempt; retries retain the previous failure and cannot replace an
+active attempt. Retry authorization covers qualification only. Exported evidence
+uses `schemas/release-evidence-v2.schema.json`, identifies the measurement origins,
+and resolves the durable remediation chain before qualification or export.
+
 Phase 10 exposes read-only status, queue, approval, history, event, and recovery
 views in terminal, JSON, and Markdown formats. Administrative `approve` and
 `reject` commands import a versioned decision record conforming to
@@ -77,10 +92,10 @@ Release exports can be accompanied by deterministic CycloneDX SBOMs and detached
 state. Deployment units, backup/restore instructions, and a repeatable recovery exercise are documented in
 `deploy/systemd/`, `docs/operations.md`, and `docs/disaster-recovery-drill.md`.
 
-Phase 11 stabilization passes the 26-test AUnit suite, warnings-as-errors
+The previous Phase 11 stabilization record reports the 26-test AUnit suite, warnings-as-errors
 validation, and all 33 release-profile indicators. Real maintenance, campaign,
 and release-qualification records are complete. The exact committed candidate
-is qualified by a 33-indicator assessment and an integrity-checked evidence bundle.
-Full-scope production coverage is 8,070/8,963 lines (90.04%), which passes the
-stabilization threshold. See `docs/release-checklist.md` and
+was qualified by a 33-indicator assessment and an integrity-checked evidence bundle.
+Its production coverage was 8,070/8,963 lines (90.04%). These historical results do
+not qualify subsequent changes. See `docs/release-checklist.md` and
 `docs/implementation-status.md`.

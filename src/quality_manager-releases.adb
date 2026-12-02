@@ -1,3 +1,5 @@
+with Ada.Text_IO;
+with Ada.Exceptions;
 with Ada.Streams;
 with Ada.Streams.Stream_IO;
 with Ada.Calendar;
@@ -9,6 +11,7 @@ with Ada.Strings.UTF_Encoding.Wide_Wide_Strings;
 with Database.UUIDs;
 with Interfaces;
 with Hostkit;
+with Hostkit.FS;
 with Hostkit.Process;
 with Jsonlib.Documents;
 with Jsonlib.Errors;
@@ -21,10 +24,13 @@ with Quality_Manager.Integrations.Processes;
 with Quality_Manager.Integrations.Runner;
 with Quality_Manager.Model;
 with Quality_Manager.Reproducibility;
+with Quality_Manager.Release_Policy;
 with Quality_Manager.Journal;
 with Quality_Manager.Storage;
 with Quality_Manager.Storage.Records;
 with Quality_Manager.Storage.Schema;
+with Quality_Manager.Storage.Decoding;
+with Quality_Manager.Dispatch;
 
 package body Quality_Manager.Releases is
    use type Jsonlib.Documents.Value_Kind;
@@ -37,6 +43,8 @@ package body Quality_Manager.Releases is
    use type Quality_Manager.Storage.Record_Kind;
    use Quality_Manager.Results;
 
+   type Text_Array is array (Positive range <>) of Unbounded_String;
+
    function Q (Value : String) return String is
      ('"' & Jsonlib.Serializers.Escape (Value) & '"');
 
@@ -45,16 +53,87 @@ package body Quality_Manager.Releases is
 
    function B (Value : Boolean) return String is (if Value then "true" else "false");
 
+   function Matches_Candidate
+     (Evidence : Verification.Assessment_Evidence; Candidate : Storage.Schema.Release) return Boolean is
+     (Evidence.Completed and then Evidence.Complete and then Evidence.Assessment_Id > 0
+      and then Evidence.Project_Id = Candidate.Project.Quality_Project_Id
+      and then Evidence.Project_Path = Candidate.Project.Canonical_Path
+      and then Evidence.Source_Fingerprint = Candidate.Source_Digest
+      and then Evidence.Policy_Fingerprint = Candidate.Policy_Digest
+      and then Evidence.Toolchain_Fingerprint = Candidate.Toolchain);
+
+   function Record_Digest (Value : Storage.Stored_Entity) return String is
+     (Identities.Canonical_Digest
+       ([Identities.Text_Value (To_String (Value.Entity_Key)), Identities.Text_Value (Value.Kind'Image),
+         Identities.Text_Value (To_String (Value.State)), Identities.Text_Value (To_String (Value.Payload)),
+         Identities.Text_Value (B (Value.Terminal)), Identities.Number_Value (Value.Generation)]));
+
+   function Source_Key (Release_Id : String; Generation : Positive) return String is
+     ("release-source:" & Release_Id & ":" & N (Generation));
+
+   function Candidate_Digest (Candidate : Storage.Schema.Release) return String is
+     (Identities.Canonical_Digest
+       ([Identities.Text_Value (To_String (Candidate.Candidate_Commit)),
+         Identities.Text_Value (To_String (Candidate.Source_Digest)),
+         Identities.Text_Value (To_String (Candidate.Policy_Digest)),
+         Identities.Text_Value (To_String (Candidate.Toolchain)),
+         Identities.Text_Value (To_String (Candidate.Release_Config)),
+         Identities.Text_Value (To_String (Candidate.Project.Quality_Database_Id)),
+         Identities.Number_Value (Interfaces.Unsigned_64 (Candidate.Project.Quality_Project_Id)),
+         Identities.Text_Value (To_String (Candidate.Project.Canonical_Path))]));
+
+   procedure Save_Source (Item : in out Context; Candidate : Storage.Schema.Release; Result : out Operation_Result) is
+      Value : constant Storage.Stored_Entity :=
+        (Internal_Id => 1, Kind => Storage.Release_Record,
+         Entity_Key => To_Unbounded_String (Source_Key (To_String (Candidate.Release_Id), Candidate.Generation)),
+         State => To_Unbounded_String ("CANDIDATE"),
+         Payload => To_Unbounded_String
+           ("{""commit"":" & Q (To_String (Candidate.Candidate_Commit))
+            & ",""source"":" & Q (To_String (Candidate.Source_Digest))
+            & ",""policy"":" & Q (To_String (Candidate.Policy_Digest))
+            & ",""toolchain"":" & Q (To_String (Candidate.Toolchain))
+            & ",""config"":" & Q (To_String (Candidate.Release_Config)) & "}"),
+         Terminal => True, Generation => 1);
+   begin
+      Storage.Put (Item.Database.all, Value, Result);
+   end Save_Source;
+
    Evidence_Chunk_Size : constant Positive := 400;
 
-   function Evidence_Key (Release_Id : String; Generation : Positive) return String is
-     ("release-evidence:" & Release_Id & ":" & N (Generation));
+   function Evidence_Key (Release_Id : String; Generation : Positive; Attempt : Positive := 1) return String is
+     ("release-evidence:" & Release_Id & ":" & N (Generation) & ":" & N (Attempt));
 
    function Evidence_Chunk_Key
      (Release_Id : String;
       Generation : Positive;
-      Chunk      : Positive) return String is
-     ("release-evidence-chunk:" & Release_Id & ":" & N (Generation) & ":" & N (Chunk));
+      Chunk      : Positive;
+      Attempt    : Positive := 1) return String is
+     ("release-evidence-chunk:" & Release_Id & ":" & N (Generation) & ":" & N (Attempt) & ":" & N (Chunk));
+
+   function Qualified_Attempt_Key (Release_Id : String; Generation : Positive) return String is
+     ("release-qualified-attempt:" & Release_Id & ":" & N (Generation));
+
+   procedure Read_Qualified_Attempt
+     (Item : in out Context; Candidate : Storage.Schema.Release; Attempt : out Positive;
+      Result : out Operation_Result) is
+      Value : Storage.Stored_Entity;
+   begin
+      Attempt := 1;
+      Storage.Read
+        (Item.Database.all, Qualified_Attempt_Key (To_String (Candidate.Release_Id), Candidate.Generation),
+         Value, Result);
+      if Result.Kind /= Success then return; end if;
+      if Value.Kind /= Storage.Release_Record or else To_String (Value.State) /= "CURRENT" or else Value.Terminal then
+         Result := Make_Result
+           (Integrity_Error, "qualified attempt projection is invalid", "qm.release.qualified-attempt");
+         return;
+      end if;
+      Attempt := Positive'Value (To_String (Value.Payload));
+      if Attempt > 16 then raise Constraint_Error; end if;
+   exception
+      when Constraint_Error =>
+         Result := Make_Result (Integrity_Error, "qualified attempt number is invalid", "qm.release.qualified-attempt");
+   end Read_Qualified_Attempt;
 
    function Check_Failure_Message
      (Checks          : Check_Results;
@@ -76,12 +155,14 @@ package body Quality_Manager.Releases is
    function Qualification_Operation
      (Release_Id : String;
       Generation : Positive;
-      Purpose    : String) return Quality_Manager.Identities.Operation_Id is
+      Purpose    : String;
+      Attempt    : Positive := 1) return Quality_Manager.Identities.Operation_Id is
       Digest : constant String := Quality_Manager.Identities.Canonical_Digest
-        ([Quality_Manager.Identities.Text_Value ("release-qualification-v1"),
+        ([Quality_Manager.Identities.Text_Value ("release-qualification-v3"),
           Quality_Manager.Identities.Text_Value (Purpose),
           Quality_Manager.Identities.Text_Value (Release_Id),
-          Quality_Manager.Identities.Number_Value (Interfaces.Unsigned_64 (Generation))]);
+          Quality_Manager.Identities.Number_Value (Interfaces.Unsigned_64 (Generation)),
+          Quality_Manager.Identities.Number_Value (Interfaces.Unsigned_64 (Attempt))]);
       Value : Interfaces.Unsigned_64 := 0;
    begin
       for Element of Digest (Digest'First .. Digest'First + 15) loop
@@ -155,6 +236,33 @@ package body Quality_Manager.Releases is
          Result := Make_Result (Success);
       end if;
    end Execute_Simple;
+
+   procedure Validate_Committed_Source
+     (Git_Executable, Project_Path, Candidate_Commit : String;
+      Result : out Operation_Result) is
+      Arguments : Quality_Manager.Integrations.Processes.String_Vectors.Vector;
+      Output : Unbounded_String;
+   begin
+      Arguments.Append (To_Unbounded_String ("rev-parse"));
+      Arguments.Append (To_Unbounded_String ("HEAD"));
+      Execute_Simple (Git_Executable, Arguments, Project_Path, Output, Result);
+      if Result.Kind /= Success then return; end if;
+      if Output /= To_Unbounded_String (Candidate_Commit) then
+         Result := Make_Result (Stale_Evidence, "release HEAD differs from candidate", "qm.release.commit");
+         return;
+      end if;
+      Arguments.Clear;
+      Arguments.Append (To_Unbounded_String ("status"));
+      Arguments.Append (To_Unbounded_String ("--porcelain"));
+      Arguments.Append (To_Unbounded_String ("--untracked-files=all"));
+      Arguments.Append (To_Unbounded_String ("--ignored=matching"));
+      Execute_Simple (Git_Executable, Arguments, Project_Path, Output, Result);
+      if Result.Kind = Success and then Length (Output) /= 0 then
+         Result := Make_Result
+           (Stale_Evidence, "release requires a pristine committed tree, including ignored and untracked files",
+            "qm.release.uncommitted-source");
+      end if;
+   end Validate_Committed_Source;
 
    function JSON_Natural (Document, Name : String) return Natural is
       Prefix : constant String := Character'Val (34) & Name & Character'Val (34) & ":";
@@ -293,6 +401,24 @@ package body Quality_Manager.Releases is
       Result := Make_Result (Success);
    end Load_Release;
 
+   procedure Preflight (Item : in out Context; Release_Id : String; Result : out Operation_Result) is
+      Candidate : Quality_Manager.Storage.Schema.Release;
+      Inventory : Quality_Manager.Release_Policy.Inventory;
+   begin
+      Load_Release (Item, Release_Id, Candidate, Result);
+      if Result.Kind /= Success then return; end if;
+      Quality_Manager.Release_Policy.Load (To_String (Candidate.Project.Canonical_Path), Inventory, Result);
+      if Result.Kind /= Success then return; end if;
+      Ada.Text_IO.Put_Line ("Release preflight: " & Release_Id & " generation " & N (Candidate.Generation));
+      Ada.Text_IO.Put_Line ("Candidate: " & To_String (Candidate.Candidate_Commit));
+      Ada.Text_IO.Put_Line ("Policy: " & To_String (Candidate.Policy_Digest));
+      Ada.Text_IO.Put_Line ("Inventory: " & To_String (Inventory.Digest));
+      Ada.Text_IO.Put_Line
+        ("Would validate committed source, assess release policy, build two private source copies, compare "
+         & N (Natural (Inventory.Artifacts.Length)) & " inventory entries, run tests and applicable proof for "
+         & N (Natural (Inventory.Units.Length)) & " units, reassess, and persist qualification evidence.");
+   end Preflight;
+
    procedure Create
      (Item                  : in out Context;
       Project               : Quality_Manager.Identities.Project_Key;
@@ -327,6 +453,17 @@ package body Quality_Manager.Releases is
              Quality_Manager.Identities.Text_Value (Toolchain_Fingerprint),
              Quality_Manager.Identities.Text_Value (Release_Config_Digest)]));
       declare
+         Existing : Storage.Schema.Release;
+      begin
+         Load_Release (Item, To_String (Release_Id), Existing, Result);
+         if Result.Kind = Success then
+            --  Repeating creation preserves qualification and later candidate generations.
+            return;
+         elsif Result.Kind /= Not_Found then
+            return;
+         end if;
+      end;
+      declare
          Candidate : constant Quality_Manager.Storage.Schema.Release :=
            (Release_Id => Release_Id, Project => Project,
             Candidate_Commit => To_Unbounded_String (Candidate_Commit),
@@ -337,7 +474,10 @@ package body Quality_Manager.Releases is
             Generation => 1, Final_Assessment => 0, Coverage_Basis_Points => 0,
             State => Quality_Manager.Model.Discovered);
       begin
-         Quality_Manager.Storage.Records.Save (Item.Database.all, Candidate, Result);
+         Save_Source (Item, Candidate, Result);
+         if Result.Kind = Success then
+            Quality_Manager.Storage.Records.Save (Item.Database.all, Candidate, Result);
+         end if;
       end;
    end Create;
 
@@ -362,6 +502,8 @@ package body Quality_Manager.Releases is
            (Invalid_Request, "new candidate generation requires a new exact source", "qm.release.generation");
          return;
       end if;
+      Save_Source (Item, Candidate, Result);
+      if Result.Kind /= Success then return; end if;
       Candidate.Generation := Candidate.Generation + 1;
       Candidate.Candidate_Commit := To_Unbounded_String (Candidate_Commit);
       Candidate.Source_Digest := To_Unbounded_String (Source_Fingerprint);
@@ -371,7 +513,10 @@ package body Quality_Manager.Releases is
       Candidate.Final_Assessment := 0;
       Candidate.Coverage_Basis_Points := 0;
       Candidate.State := Quality_Manager.Model.Discovered;
-      Quality_Manager.Storage.Records.Save (Item.Database.all, Candidate, Result);
+      Save_Source (Item, Candidate, Result);
+      if Result.Kind = Success then
+         Quality_Manager.Storage.Records.Save (Item.Database.all, Candidate, Result);
+      end if;
    exception
       when Constraint_Error =>
          Result := Make_Result (Integrity_Error, "release generation exhausted", "qm.release.generation");
@@ -414,6 +559,11 @@ package body Quality_Manager.Releases is
       Checks                : out Check_Results;
       Result                : out Operation_Result) is separate;
 
+   procedure Resolve_Provenance
+     (Item : in out Context; Candidate : Storage.Schema.Release;
+      References : out Evidence_References; Chain : out Unbounded_String;
+      Create_Missing : Boolean; Result : out Operation_Result) is separate;
+
    procedure Evaluate
      (Item       : in out Context;
       Release_Id : String;
@@ -421,7 +571,22 @@ package body Quality_Manager.Releases is
       Checks     : Check_Results;
       References : Evidence_References;
       Decision   : out Qualification_Decision;
-      Result     : out Operation_Result) is separate;
+      Result     : out Operation_Result;
+      Initial_Assessment_Id : Natural := 0;
+      Qualification_Attempt : Positive := 1) is separate;
+
+   function Attempt_Key (Release_Id : String; Generation, Attempt : Positive) return String is
+     ("release-attempt:" & Release_Id & ":" & N (Generation) & ":" & N (Attempt));
+
+   procedure Begin_Qualification_Attempt
+     (Item : in out Context; Release_Id, Authorization : String; Attempt : out Positive;
+      Result : out Operation_Result) is separate;
+
+   procedure Perform_Qualification
+     (Item : in out Context; Quality : Quality_Manager.Integrations.Quality.Adapter;
+      Release_Id, Alire_Executable, Git_Executable : String;
+      Decision : out Qualification_Decision; Result : out Operation_Result;
+      Attempt : Positive) is separate;
 
    procedure Qualify_With_Tools
      (Item             : in out Context;
@@ -430,7 +595,8 @@ package body Quality_Manager.Releases is
       Alire_Executable : String;
       Git_Executable   : String;
       Decision         : out Qualification_Decision;
-      Result           : out Operation_Result) is separate;
+      Result           : out Operation_Result;
+      Qualification_Attempt : Natural := 0) is separate;
 
    procedure Qualify_With_Remediation
      (Item                : in out Context;
@@ -441,7 +607,8 @@ package body Quality_Manager.Releases is
       Git_Executable      : String;
       Maximum_Cycles      : Positive;
       Decision            : out Qualification_Decision;
-      Result              : out Operation_Result) is separate;
+      Result              : out Operation_Result;
+      Qualification_Attempt : Natural := 0) is separate;
 
    procedure Invalidate_If_Changed
      (Item                 : in out Context;
@@ -510,7 +677,9 @@ package body Quality_Manager.Releases is
    procedure Qualify_Configured
      (Release_Id      : String;
       Config_Path     : String;
-      Config_Required : Boolean) is separate;
+      Config_Required : Boolean;
+      Retry_Authorization : String := "";
+      Dry_Run : Boolean := False) is separate;
 
    procedure Export_Evidence (Release_Id : String; Output_Path : String) is
    begin

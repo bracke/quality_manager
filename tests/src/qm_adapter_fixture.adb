@@ -374,6 +374,28 @@ procedure QM_Adapter_Fixture is
 
       procedure Handle_Commands
         (Text : String; Done : out Boolean) is
+         procedure Copy (Source, Target : String) is
+            Search : Ada.Directories.Search_Type;
+            Entry_Item : Ada.Directories.Directory_Entry_Type;
+            use type Ada.Directories.File_Kind;
+         begin
+            Ada.Directories.Create_Directory (Target);
+            Ada.Directories.Start_Search (Search, Source, "*", [others => True]);
+            while Ada.Directories.More_Entries (Search) loop
+               Ada.Directories.Get_Next_Entry (Search, Entry_Item);
+               declare
+                  Name : constant String := Ada.Directories.Simple_Name (Entry_Item);
+               begin
+                  if Name in "." | ".." | ".git" then null;
+                  elsif Ada.Directories.Kind (Entry_Item) = Ada.Directories.Directory then
+                     Copy (Ada.Directories.Full_Name (Entry_Item), Target & "/" & Name);
+                  else
+                     Ada.Directories.Copy_File (Ada.Directories.Full_Name (Entry_Item), Target & "/" & Name);
+                  end if;
+               end;
+            end loop;
+            Ada.Directories.End_Search (Search);
+         end Copy;
       begin
          Done := False;
          if Ada.Strings.Fixed.Index (Text, "doctor ") = 1 then
@@ -387,7 +409,17 @@ procedure QM_Adapter_Fixture is
                then "fixture-commit-remediated" else "fixture-commit");
             Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);
             Done := True; return;
-         elsif Text = "status --porcelain --untracked-files=no" then
+         elsif Ada.Strings.Fixed.Index (Text, "rev-parse ") = 1 then
+            Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
+            Done := True; return;
+         elsif Text = "status --porcelain --untracked-files=all --ignored=matching" then
+            Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);
+            Done := True; return;
+         elsif Ada.Strings.Fixed.Index (Text, "clone --quiet --no-hardlinks --no-checkout --no-local -- ") = 1 then
+            Copy (Ada.Command_Line.Argument (7), Ada.Command_Line.Argument (8));
+            Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);
+            Done := True; return;
+         elsif Ada.Strings.Fixed.Index (Text, "checkout --quiet --detach ") = 1 then
             Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);
             Done := True; return;
          elsif Text = "build --validation -- -f" then
@@ -405,6 +437,18 @@ procedure QM_Adapter_Fixture is
                    then Ada.Directories.Current_Directory else "deterministic-artifact"));
                Ada.Text_IO.Close (Artifact);
             end;
+            Ada.Directories.Create_Path (Ada.Directories.Current_Directory & "/output");
+            declare
+               Artifact : Ada.Text_IO.File_Type;
+            begin
+               Ada.Text_IO.Create (Artifact, Ada.Text_IO.Out_File,
+                 Ada.Directories.Current_Directory & "/output/release-metadata");
+               Ada.Text_IO.Put (Artifact,
+                 (if Ada.Directories.Exists
+                    (Ada.Directories.Current_Directory & "/qm_nondeterministic_output.fixture")
+                  then Ada.Directories.Current_Directory else "deterministic-metadata"));
+               Ada.Text_IO.Close (Artifact);
+            end;
             Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);
             Done := True; return;
          elsif Text = "test" then
@@ -416,7 +460,7 @@ procedure QM_Adapter_Fixture is
                begin
                   Ada.Text_IO.Create
                     (Mutation, Ada.Text_IO.Out_File,
-                     Ada.Directories.Current_Directory & "/src/quality_manager-review-mutation.adb");
+                     Ada.Directories.Current_Directory & "/src/quality_manager_release_fixture.adb");
                   Ada.Text_IO.Put_Line (Mutation, "procedure Quality_Manager.Review_Mutation is null;");
                   Ada.Text_IO.Close (Mutation);
                end;
@@ -434,7 +478,7 @@ procedure QM_Adapter_Fixture is
                begin
                   Ada.Text_IO.Create
                     (Report, Ada.Text_IO.Out_File,
-                     Ada.Directories.Current_Directory & "/obj/gnatprove/gnatprove.out");
+                     Ada.Directories.Current_Directory & "/obj/gnatprove/quality_manager_release_fixture.spark");
                   Ada.Text_IO.Close (Report);
                end;
             elsif not Ada.Directories.Exists
@@ -447,10 +491,15 @@ procedure QM_Adapter_Fixture is
                begin
                   Ada.Text_IO.Create
                     (Report, Ada.Text_IO.Out_File,
-                     Ada.Directories.Current_Directory & "/obj/gnatprove/gnatprove.out");
-                  Ada.Text_IO.Put_Line (Report, "Summary of SPARK analysis");
-                  Ada.Text_IO.Put_Line (Report, "Analyzed 1 unit");
-                  Ada.Text_IO.Put_Line (Report, "fixture and proved (1 check)");
+                     Ada.Directories.Current_Directory & "/obj/gnatprove/quality_manager_release_fixture.spark");
+                  Ada.Text_IO.Put_Line (Report,
+                    "{""progress"":""PROGRESS_PROOF"",""stop_reason"":""STOP_REASON_NONE""," &
+                    """pragma_assume"":[],""skip_flow_proof"":[],""skip_proof"":[]," &
+                    """entities"":{"" 1"":{""name"":""Fixture"",""sloc"":[" &
+                    "{""file"":""quality_manager_release_fixture.adb""}]}}," &
+                    """spark"":{"" 1"":""all""},""proof"":[],""flow"":[{""severity"":""info""," &
+                    """rule"":""SUBPROGRAM_TERMINATION"",""how_proved"":""flow""," &
+                    """file"":""quality_manager_release_fixture.adb""}]}");
                   Ada.Text_IO.Close (Report);
                end;
             end if;
@@ -591,7 +640,9 @@ procedure QM_Adapter_Fixture is
                Forced_Cancelled : constant Boolean := Both (Project_Path = "/cancelled", Is_Execute);
                Forced_Failed : constant Boolean := Both (Project_Path = "/failed", Is_Execute);
                Retry_Number : constant Natural :=
-                 (if Project_Path = "/retry-three" and then not Is_Inspect
+                 (if (Project_Path = "/retry-three"
+                      or else Ada.Directories.Exists (Project_Path & "/qm_release_retry_three.fixture"))
+                    and then not Is_Inspect
                   then Retry_Attempt (Operation, Is_Execute) else 0);
                Retry_Failed : constant Boolean := Retry_Number in 1 .. 2;
                Forced_Integrated : constant Boolean := Both (Project_Path = "/integrated", Is_Execute);

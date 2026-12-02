@@ -119,7 +119,9 @@ package Quality_Manager.Releases is
       Checks     : Check_Results;
       References : Evidence_References;
       Decision   : out Qualification_Decision;
-      Result     : out Quality_Manager.Results.Operation_Result);
+      Result     : out Quality_Manager.Results.Operation_Result;
+      Initial_Assessment_Id : Natural := 0;
+      Qualification_Attempt : Positive := 1);
    --  Perform Evaluate.
    --  @param Item Item.
    --  @param Release_Id Release Id.
@@ -136,7 +138,8 @@ package Quality_Manager.Releases is
       Alire_Executable : String;
       Git_Executable   : String;
       Decision         : out Qualification_Decision;
-      Result           : out Quality_Manager.Results.Operation_Result);
+      Result           : out Quality_Manager.Results.Operation_Result;
+      Qualification_Attempt : Natural := 0);
    --  Perform Qualify With Tools.
    --  @param Item Item.
    --  @param Quality Quality.
@@ -155,8 +158,14 @@ package Quality_Manager.Releases is
       Git_Executable      : String;
       Maximum_Cycles      : Positive;
       Decision            : out Qualification_Decision;
-      Result              : out Quality_Manager.Results.Operation_Result);
+      Result              : out Quality_Manager.Results.Operation_Result;
+      Qualification_Attempt : Natural := 0);
    --  Qualify, dispatching already-authorized remediation through the shared maintenance engine.
+
+   procedure Begin_Qualification_Attempt
+     (Item : in out Context; Release_Id, Authorization : String; Attempt : out Positive;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Empty authorization selects the existing attempt; a new explicit token authorizes a bounded retry.
 
    procedure Run_Local_Checks
      (Item                  : in out Context;
@@ -254,7 +263,9 @@ package Quality_Manager.Releases is
    procedure Qualify_Configured
      (Release_Id      : String;
       Config_Path     : String;
-      Config_Required : Boolean);
+      Config_Required : Boolean;
+      Retry_Authorization : String := "";
+      Dry_Run : Boolean := False);
    --  Perform Qualify Configured.
    --  @param Release_Id Release Id.
    --  @param Config_Path Config Path.

@@ -29,6 +29,7 @@ package Quality_Manager.CLI is
       Campaign_Reconcile_Command,
       Release_Create_Command,
       Release_Qualify_Command,
+      Release_Retry_Command,
       Release_Export_Command,
       Release_Keygen_Command,
       Release_Sign_Command,
@@ -56,6 +57,7 @@ package Quality_Manager.CLI is
    --  @enum Campaign_Reconcile_Command Campaign Reconcile Command.
    --  @enum Release_Create_Command Release Create Command.
    --  @enum Release_Qualify_Command Release Qualify Command.
+   --  @enum Release_Retry_Command Authorize a new qualification attempt using an operator token.
    --  @enum Release_Export_Command Release Export Command.
    --  @enum Release_Keygen_Command Generate a detached-signing keypair.
    --  @enum Release_Sign_Command Sign a release artifact.
