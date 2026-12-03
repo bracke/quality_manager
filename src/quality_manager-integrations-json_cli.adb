@@ -110,13 +110,13 @@ package body Quality_Manager.Integrations.JSON_CLI is
          Exit_Status => Process.Exit_Status,
          Document => Process.Standard_Output,
          Diagnostics => Process.Error_Output);
-      if not Process.Started then
+      if Process.Cancelled then
+         Result.Status := Make_Result (Interrupted, "process cancelled", "qm.process.cancelled");
+         return;
+      elsif not Process.Started then
          return;
       elsif Process.Output_Exceeded then
          Result.Status := Make_Result (Execution_Error, "process output limit exceeded", "qm.process.output-limit");
-         return;
-      elsif Process.Cancelled then
-         Result.Status := Make_Result (Interrupted, "process cancelled", "qm.process.cancelled");
          return;
       elsif Process.Timed_Out then
          Result.Status := Make_Result (Temporarily_Unavailable, "process deadline exceeded", "qm.process.timeout");

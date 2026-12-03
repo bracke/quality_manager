@@ -13,6 +13,10 @@ procedure Qualify_With_Tools
    Qualified_Attempt : Positive;
 begin
    Decision := (others => <>);
+   if not Integrations.Processes.Fence_Allows_Execution then
+      Result := Make_Result (Interrupted, "release coordinator ownership lost", "qm.release.lease-lost");
+      return;
+   end if;
    Load_Release (Item, Release_Id, Candidate, Result);
    if Result.Kind /= Success then return; end if;
    Begin_Qualification_Attempt (Item, Release_Id, "", Attempt, Result);
@@ -61,6 +65,11 @@ begin
       return;
    elsif Result.Kind /= Not_Found then return; end if;
    Perform_Qualification (Item, Quality, Release_Id, Alire_Executable, Git_Executable, Decision, Outcome, Attempt);
+   if not Integrations.Processes.Fence_Allows_Execution then
+      Decision.Qualified := False;
+      Result := Make_Result (Interrupted, "release coordinator ownership lost", "qm.release.lease-lost");
+      return;
+   end if;
    if Outcome.Kind in Not_Ready | Authorization_Required | Interrupted then
       Result := Outcome;
       return;

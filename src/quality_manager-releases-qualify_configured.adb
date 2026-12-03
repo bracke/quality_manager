@@ -118,13 +118,11 @@ begin
       Quality_Manager.Maintenance.Initialize
         (Maintenance_Item, Store'Unchecked_Access, Scheduler'Unchecked_Access,
          Quality, Planner, Runner, Settings.Maximum_Task_Seconds, Settings.Remediation_Attempts);
-      Quality_Manager.Maintenance.Configure_Coordinator_Lease
-        (Maintenance_Item, Lease_Owner, Lease_Generation, Settings.Maximum_Task_Seconds + 300);
       Qualify_With_Remediation
            (Item, Maintenance_Item, Quality, Release_Id, "alr", "git",
-            Settings.Remediation_Attempts, Decision, Result, Qualification_Attempt => Attempt);
-      Lease_Generation :=
-        Quality_Manager.Maintenance.Coordinator_Lease_Generation (Maintenance_Item);
+            Settings.Remediation_Attempts, Decision, Result, Qualification_Attempt => Attempt,
+            Lease_Owner => Lease_Owner, Lease_Generation => Lease_Generation,
+            Lease_Seconds => Settings.Maximum_Task_Seconds + 300);
    end if;
    Release_Coordinator;
    Close_Resources;

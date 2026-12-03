@@ -109,8 +109,7 @@ case remains additional integration work. The fourth-review changes below implem
 
 ## Fourth review — N-07 through N-10
 
-These corrections extend the local N-01–N-06 changes above. They are working-tree changes; the GitHub revision
-`1e66d9f` has not been replaced by this local work.
+These corrections extend the N-01–N-06 changes above. They were subsequently published in commit `596510c4`.
 
 ### N-07 — Candidate generations and qualification attempts
 
@@ -190,4 +189,79 @@ and crash-after-native-completion scenarios still require independent integratio
 
 The selected package remains `gnat_native=15.2.1`, whose GNATLS and gcov report 15.2.0. Generated validation artifacts
 remain outside this source change. The historical `coverage/gcov-summary.txt` was not replaced. These results validate
-the local implementation and fixtures; no new commit, push, or live model-backed release qualification was performed.
+the local implementation and fixtures. At that validation checkpoint no new commit, push, or live model-backed
+release qualification had been performed; the changes were subsequently published in `596510c4`.
+
+## Targeted correctness review of 596510c4
+
+### Coordinator lease lifetime and fencing
+
+Configured qualification now attaches an Ada heartbeat task to the entire `Qualify_With_Remediation` scope,
+including both assessments, both builds, tests, proof, candidate observation, and maintenance remediation.
+Renewal extends the current ownership epoch without changing its fencing generation. It validates the owner,
+generation, and expiration in a transaction and never reacquires an expired lease. A protected GNAT semaphore
+serializes access to each database handle, including heartbeat reads and foreground transactions, and releases
+through controlled finalization on early returns and exceptions. It holds no lock across external work.
+Expiration is checked again
+after obtaining the database write lock, so waiting for storage cannot revive expired ownership.
+
+The existing process adapter has a task-local fencing check. Synchronous calls through Ada Quality, Improve,
+model_runner, and the local command adapter validate the durable lease before launch and while waiting.
+A failed renewal or validation is sticky for that scope. Running process groups are cancelled and reaped;
+subsequent commands cannot launch. Qualification checkpoints also check ownership before finalizing evidence.
+Interrupted assessments and native operations retain their existing journals for adoption or explicit intervention;
+the stale process cannot issue new operations to resolve them. Cleanup joins the heartbeat before closing storage
+and restores the previous task-local check on both normal and exceptional exits.
+
+### Journaled candidate observation
+
+Candidate observation uses `Verification.Establish_Assessment` instead of directly invoking Ada Quality.
+A durable descriptor binds the pending observation to the candidate digest, observed Git commit, qualification
+attempt, and remediation cycle. Its assessment operation length-frames the release ID, generation, attempt,
+and stored cycle. The commit is rechecked after assessment before advancing the candidate generation.
+Recovery skips an already completed maintenance cycle and preserves the stored cycle identity, even when the
+invocation's local cycle counter restarts. A known assessment run is read and adopted. An interrupted invocation
+without a durable run enters `Needs_Intervention`; it cannot silently execute another assessment.
+
+### Complete workspace inventories
+
+Source manifests now enumerate each root independently and compare complete source-input inventories.
+Every original file remains covered, including authored files under build directories. Newly added Ada, GPR,
+and C/C++ inputs are included even under `obj/` and `alire/`; an added input is exempt from source comparison
+only when explicitly declared as a required `generated_source` artifact. Those artifacts are hashed in each
+independent build. Exact declared non-source outputs and proof reports may be added. Other non-source files
+under `obj/` and `alire/` are exempt only for known object, binder-index, and diagnostic suffixes;
+unknown suffixes, scripts, and configuration remain covered. Undeclared additions elsewhere affect the digest.
+All directory entries still consume the inventory budgets and symbolic links remain rejected.
+
+Local-check contract version 3 and qualification operation/attempt contract version 4 prevent old evidence
+from bypassing these checks. Earlier attempt records require a release with a new configuration identity.
+The exported evidence schema remains version 2. This patch changes neither Improve approval requirements
+nor the independent verifier's authority.
+
+### Local validation of the targeted corrections on 2 December 2026
+
+- `QUALITY_MANAGER_COVERAGE=true QUALITY_MANAGER_WARNINGS_AS_ERRORS=true alr test`: 27/27 AUnit cases passed,
+  with no failed assertions, unexpected errors, or profiling errors. Existing suites cover the three regressions.
+- The lease fixture runs four-second build commands under a two-second lease. A competing Ada task cannot acquire
+  the active lease; deliberately replacing its fencing generation cancels the first build, prevents the second,
+  and preserves the active qualification attempt without a terminal outcome. Boundary cases reject expired,
+  missing, malformed, and stale lease renewals. Storage access uses GNAT's protected semaphore throughout.
+- Durable checkpoint fixtures reconstruct observation before candidate-generation persistence, with either a
+  committed assessment run or an ambiguous invocation. Replay adopts the known run without a new check, or
+  records `Needs_Intervention`. These are persisted-state failure injections, not live coordinator termination.
+- A successful build adding an undeclared Ada unit fails source integrity. Declaring that unit as a generated
+  source permits it and compares its artifact. Independent inventory cases also detect added Ada units and scripts
+  under `obj/`, and deletion of original source, while permitting known compiler intermediates.
+- Fresh matching gcov JSON after deleting previous production/test counters: 9,079/10,078 executable production
+  lines (90.09%). Scope includes `main` and production package/spec/subunit lines, deduplicated by source path and
+  line. Dependency, test, and generated binder code are outside production scope; defensive paths remain included.
+- `QUALITY_MANAGER_WARNINGS_AS_ERRORS=true alr build --validation -- -f`: passed.
+- `alr exec -- gnatprove -P quality_manager.gpr --mode=prove --level=2 --checks-as-errors=on --warnings=error
+  --report=all -u quality_manager-journal.adb`: passed.
+- `alr exec -- gnatdoc -P quality_manager.gpr`: passed with the supported semaphore implementation.
+- `tools/bin/check_all` and `git diff --check`: passed. The static checklist still reads the historical checked-in
+  coverage record; the fresh measurement is recorded above. Generated validation artifacts remain untracked.
+
+No live model-backed end-to-end release qualification was rerun. These local corrections do not certify unattended
+production release readiness. They remain working-tree changes on top of `596510c4` at this validation checkpoint.

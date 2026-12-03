@@ -51,6 +51,7 @@ procedure Test_Release_Qualification (Item : in out Fixture) is
      Release_Fixture & "/src/quality_manager-review-mutation.adb";
    Integrated_Marker : constant String := "/tmp/qm-adapter-project-integrated";
    Native_Retry_Marker : constant String := Release_Fixture & "/qm_release_retry_three.fixture";
+   No_Assessment_Marker : constant String := Release_Fixture & "/qm_forbid_new_assessment.fixture";
 
    procedure Touch (Path : String) is
       File : Ada.Text_IO.File_Type;
@@ -159,6 +160,7 @@ procedure Test_Release_Qualification (Item : in out Fixture) is
       Delete_If_Present (Mutation_Source);
       Delete_If_Present (Integrated_Marker);
       Delete_If_Present (Native_Retry_Marker);
+      Delete_If_Present (No_Assessment_Marker);
       Delete_If_Present ("/tmp/qm-adapter-retry-three");
    end Cleanup;
 begin
@@ -378,7 +380,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Entity_Key => To_Unbounded_String ("release-checks:300"),
       State => To_Unbounded_String ("OBSERVED"),
       Payload => To_Unbounded_String
-        ("{""checks_contract_version"":2,""candidate_commit"":""commit-2"",""source_fingerprint"":""source-2""," &
+        ("{""checks_contract_version"":3,""candidate_commit"":""commit-2"",""source_fingerprint"":""source-2""," &
          """release_config_digest"":""release-config-1"",""clean_build"":true," &
          """reproducible_build"":true,""source_unchanged"":true,""git_clean"":true," &
          """aunit_passed"":true,""proof_applicable"":false," &
@@ -599,6 +601,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Remediation_Id  : Unbounded_String;
       Approval        : Quality_Manager.Storage.Schema.Approval;
       Candidate       : Quality_Manager.Storage.Stored_Entity;
+      Initial_Head : Quality_Manager.Storage.Stored_Entity;
    begin
       Delete_If_Present (Integrated_Marker);
       Quality_Manager.Integrations.Quality.Initialize
@@ -636,6 +639,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          "release-config-remediation", Remediation_Id, Result);
       Assert (Result.Kind = Quality_Manager.Results.Success,
               "failing release candidate is persisted before remediation");
+      Quality_Manager.Storage.Read (Store, "release:" & To_String (Remediation_Id), Initial_Head, Result);
       Touch (Native_Retry_Marker);
       Quality_Manager.Releases.Qualify_With_Remediation
         (Context, Maintenance_Item, Release_Quality, To_String (Remediation_Id),
@@ -660,6 +664,103 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          and then Ada.Strings.Fixed.Index
            (To_String (Candidate.Payload), """source_digest"":""integrated-source""") > 0,
          "release remediation creates and qualifies an exact new candidate generation");
+      for Ambiguous in Boolean loop
+         declare
+            Copy_Store : aliased Quality_Manager.Storage.Store;
+            Copy_Context : Quality_Manager.Releases.Context;
+            Copy_Queue : aliased Quality_Manager.Scheduler.Scheduler_Type;
+            Copy_Maintenance : Quality_Manager.Maintenance.Context;
+            Workspace, Observation_Key : Unbounded_String;
+            Records : Quality_Manager.Storage.Entity_Vectors.Vector;
+            Intent : constant String := Quality_Manager.Identities.Canonical_Digest
+              ([Quality_Manager.Identities.Text_Value ("authoritative-assessment-v1"),
+                Quality_Manager.Identities.Text_Value
+                  ("release:" & To_String (Remediation_Id) & ":candidate-observation:1"),
+                Quality_Manager.Identities.Text_Value (To_String (Release_Project.Quality_Database_Id)),
+                Quality_Manager.Identities.Number_Value (7),
+                Quality_Manager.Identities.Text_Value (Release_Fixture),
+                Quality_Manager.Identities.Text_Value ("7"),
+                Quality_Manager.Identities.Text_Value ("fixture-commit-remediated"),
+                Quality_Manager.Identities.Text_Value ("policy"),
+                Quality_Manager.Identities.Text_Value ("toolchain"),
+                Quality_Manager.Identities.Text_Value ("release")]);
+         begin
+            Quality_Manager.Reproducibility.Prepare_Clean_Workspace
+              (Release_Fixture, 998, Workspace, Result, Copy_Source => False);
+            Assert (Result.Kind = Quality_Manager.Results.Success, "private observation recovery workspace");
+            Quality_Manager.Storage.Open (Copy_Store, To_String (Workspace) & "/recovery.db", True, Result);
+            for Kind in Quality_Manager.Storage.Record_Kind loop
+               if Kind /= Quality_Manager.Storage.Metadata_Record then
+                  Quality_Manager.Storage.List (Store, Kind, Records, 100_000, Result);
+                  Assert (Result.Kind = Quality_Manager.Results.Success, "observation checkpoint records load");
+                  for Stored of Records loop
+                     declare
+                        Value : Quality_Manager.Storage.Stored_Entity := Stored;
+                     begin
+                        if To_String (Value.Entity_Key) = "release:" & To_String (Remediation_Id) then
+                           Value := Initial_Head;
+                        elsif Kind = Quality_Manager.Storage.Journal_Record
+                          and then Ada.Strings.Fixed.Index (To_String (Value.Payload), "intent=" & Intent) > 0
+                        then
+                           Observation_Key := Value.Entity_Key;
+                           if Ambiguous then
+                              declare
+                                 Text : constant String := To_String (Value.Payload);
+                                 Newlines : Natural := 0;
+                              begin
+                                 for Position in Text'Range loop
+                                    if Text (Position) = ASCII.LF then Newlines := Newlines + 1; end if;
+                                    if Newlines = 3 then
+                                       Value.Payload := To_Unbounded_String (Text (Text'First .. Position - 1));
+                                       exit;
+                                    end if;
+                                 end loop;
+                              end;
+                              Value.State := To_Unbounded_String (Quality_Manager.Journal.Invoking'Image);
+                              Value.Generation := 2;
+                              Value.Terminal := False;
+                           end if;
+                        end if;
+                        if To_String (Value.Entity_Key) /=
+                          "release-attempt:" & To_String (Remediation_Id) & ":2:1:result"
+                        then
+                           Quality_Manager.Storage.Put (Copy_Store, Value, Result);
+                           Assert (Result.Kind = Quality_Manager.Results.Success,
+                                   "observation checkpoint preserves durable phase history");
+                        end if;
+                     end;
+                  end loop;
+               end if;
+            end loop;
+            Assert (Length (Observation_Key) > 0, "candidate observation uses the authoritative assessment journal");
+            Touch (No_Assessment_Marker);
+            Quality_Manager.Releases.Initialize (Copy_Context, Copy_Store'Unchecked_Access);
+            Quality_Manager.Scheduler.Initialize (Copy_Queue);
+            Quality_Manager.Scheduler.Configure (Copy_Queue, Copy_Store'Unchecked_Access, 1, 1);
+            Quality_Manager.Maintenance.Initialize
+              (Copy_Maintenance, Copy_Store'Unchecked_Access, Copy_Queue'Unchecked_Access,
+               Release_Quality, Planner, Runner);
+            Quality_Manager.Releases.Qualify_With_Remediation
+              (Copy_Context, Copy_Maintenance, Release_Quality, To_String (Remediation_Id),
+               Tool_Fixture, Tool_Fixture, 2, Decision, Result);
+            if Ambiguous then
+               Assert (Result.Kind = Quality_Manager.Results.Authorization_Required and then not Decision.Qualified,
+                       "an assessment completed without a durable run requires reconciliation, never another check");
+               Quality_Manager.Storage.Read (Copy_Store, To_String (Observation_Key), Candidate, Result);
+               Assert (Result.Kind = Quality_Manager.Results.Success
+                       and then To_String (Candidate.State) = Quality_Manager.Journal.Needs_Intervention'Image,
+                       "ambiguous candidate observation has an explicit intervention journal state");
+            else
+               Assert (Result.Kind = Quality_Manager.Results.Success and then Decision.Qualified,
+                       "recovery after observation adopts its run and completed phases without another assessment: "
+                       & Quality_Manager.Results.Message (Result));
+            end if;
+            Delete_If_Present (No_Assessment_Marker);
+            Quality_Manager.Scheduler.Shutdown (Copy_Queue);
+            Quality_Manager.Storage.Close (Copy_Store, Result);
+            Quality_Manager.Reproducibility.Remove_Workspace (To_String (Workspace), 998, Result);
+         end;
+      end loop;
       Quality_Manager.Scheduler.Shutdown (Scheduler);
       for Corrupt in Boolean loop
          declare

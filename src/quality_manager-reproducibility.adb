@@ -2,6 +2,7 @@ with Ada.Containers.Indefinite_Ordered_Maps;
 with Ada.Directories;
 with Ada.Streams;
 with Ada.Strings.Fixed;
+with Ada.Characters.Handling;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with CryptoLib.Hashes;
 with CryptoLib.Random;
@@ -282,15 +283,38 @@ package body Quality_Manager.Reproducibility is
      (Source, Root : String;
       Digest : out Unbounded_String;
       Result : out Operation_Result;
-      Limits : Quality_Manager.Release_Policy.Inventory_Limits := (others => <>)) is
+      Limits : Quality_Manager.Release_Policy.Inventory_Limits := (others => <>);
+      Inventory : Quality_Manager.Release_Policy.Inventory := (others => <>)) is
       Items : Manifests.Map;
       Text : Unbounded_String;
       Budget : Inventory_Budget := (Limits => Limits, others => <>);
+
+      function Generated_Addition (Key : String) return Boolean is
+         use type Quality_Manager.Release_Policy.Artifact_Kind;
+         Extension : constant String := Ada.Characters.Handling.To_Lower (Ada.Directories.Extension (Key));
+         Source_Input : constant Boolean := Extension in "adb" | "ads" | "gpr" | "cgpr" | "c" | "h" | "cpp" | "hpp";
+      begin
+         if Ada.Directories.Exists (Source & "/" & Key) then return False; end if;
+         for Artifact of Inventory.Artifacts loop
+            if To_String (Artifact.Path) = Key then
+               return not Source_Input or else Artifact.Kind = Quality_Manager.Release_Policy.Generated_Source;
+            end if;
+         end loop;
+         if Source_Input then return False; end if;
+         for Unit of Inventory.Units loop
+            if To_String (Unit.Report) = Key then return True; end if;
+         end loop;
+         --  Only known compiler/binder/diagnostic intermediates may be added implicitly. An unknown suffix
+         --  remains part of source integrity, including scripts or configuration in generated directories.
+         return (Ada.Strings.Fixed.Index (Key, "obj/") = 1 or else Ada.Strings.Fixed.Index (Key, "alire/") = 1)
+           and then Extension in "o" | "ali" | "bexch" | "stdout" | "stderr" | "log";
+      end Generated_Addition;
+
       procedure Scan (Relative : String; Depth : Positive := 1) is
          Search : Ada.Directories.Search_Type;
          Entry_Item : Ada.Directories.Directory_Entry_Type;
       begin
-         Ada.Directories.Start_Search (Search, Source & "/" & Relative, "*", [others => True]);
+         Ada.Directories.Start_Search (Search, Root & "/" & Relative, "*", [others => True]);
          while Ada.Directories.More_Entries (Search) loop
             Ada.Directories.Get_Next_Entry (Search, Entry_Item);
             declare
@@ -302,13 +326,11 @@ package body Quality_Manager.Reproducibility is
                   null;
                else
                   Admit (Budget, Key, Depth);
-                  if Hostkit.FS.Is_Link (Ada.Directories.Full_Name (Entry_Item))
-                    or else Hostkit.FS.Is_Link (Root & "/" & Key)
-                  then
+                  if Hostkit.FS.Is_Link (Ada.Directories.Full_Name (Entry_Item)) then
                      raise Program_Error;
                   elsif Ada.Directories.Kind (Entry_Item) = Ada.Directories.Directory then
                      Scan (Key, Depth + 1);
-                  else
+                  elsif not Generated_Addition (Key) then
                      Items.Insert (Key, File_Digest (Root & "/" & Key, Budget, Valid));
                      if not Valid then raise Program_Error; end if;
                   end if;
@@ -323,7 +345,7 @@ package body Quality_Manager.Reproducibility is
       end Scan;
    begin
       Digest := Null_Unbounded_String;
-      if Hostkit.FS.Is_Link (Root) then raise Program_Error; end if;
+      if Hostkit.FS.Is_Link (Source) or else Hostkit.FS.Is_Link (Root) then raise Program_Error; end if;
       Scan ("");
       for Position in Items.Iterate loop
          Append (Text, Quality_Manager.Identities.Canonical_Digest

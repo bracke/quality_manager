@@ -4,13 +4,15 @@ procedure Open
    Path     : String;
    Writable : Boolean;
    Result   : out Operation_Result) is
+   Guard : Serialization (Item.Gate'Access);
+   pragma Unreferenced (Guard);
    Exists  : constant Boolean := Ada.Directories.Exists (Path);
    Created : Boolean := False;
    Status  : Database.Status.Result;
    procedure Close_Existing is
    begin
       if Item.Opened then
-         Close (Item, Result);
+         Close_Store (Item, Result);
       end if;
    end Close_Existing;
 
@@ -74,7 +76,7 @@ procedure Open
       end if;
       if not Database.Status.Is_Ok (Status) then
          Result := Database_Failure (Status, "load coordinator schema");
-         Close (Item, Result);
+         Close_Store (Item, Result);
       else
          Result := Make_Result (Success);
       end if;

@@ -33,7 +33,7 @@ procedure Run_Local_Checks_With_Tools
    procedure Decode_Stored is
       Payload : constant String := To_String (Stored.Payload);
    begin
-      if JSON_Natural (Payload, "checks_contract_version") /= 2 then
+      if JSON_Natural (Payload, "checks_contract_version") /= 3 then
          Result := Make_Result
            (Incompatible_Contract, "obsolete local-check evidence requires requalification",
             "qm.release.check-version");
@@ -328,7 +328,8 @@ procedure Run_Local_Checks_With_Tools
       if Copies_Ready then
          for Workspace of Text_Array'(First_Workspace, Second_Workspace) loop
             Quality_Manager.Reproducibility.Source_Manifest
-              (Project_Path, To_String (Workspace) & "/tree", Workspace_Source, Command_Result, Inventory.Limits);
+              (Project_Path, To_String (Workspace) & "/tree", Workspace_Source, Command_Result,
+               Inventory.Limits, Inventory);
             Inventory_Limited := Inventory_Limited or else Command_Result.Kind = Resource_Limit;
             exit when Inventory_Limited;
             Checks.Source_Unchanged := Checks.Source_Unchanged
@@ -361,7 +362,7 @@ procedure Run_Local_Checks_With_Tools
         (Internal_Id => 1, Kind => Quality_Manager.Storage.Release_Record,
          Entity_Key => To_Unbounded_String (Key), State => To_Unbounded_String ("OBSERVED"),
          Payload => To_Unbounded_String
-           ("{""checks_contract_version"":2,""candidate_commit"":" & Q (To_String (Checks.Candidate_Commit))
+           ("{""checks_contract_version"":3,""candidate_commit"":" & Q (To_String (Checks.Candidate_Commit))
             & ",""source_fingerprint"":" & Q (Source_Fingerprint)
             & ",""inventory_digest"":" & Q (To_String (Inventory.Digest))
             & ",""first_artifact_manifest"":" & Q (To_String (First_Build))
@@ -444,6 +445,10 @@ begin
    Run_Tests_And_Proof;
    Revalidate_Identity;
    Cleanup;
+   if not Integrations.Processes.Fence_Allows_Execution then
+      Result := Make_Result (Interrupted, "release coordinator ownership lost", "qm.release.lease-lost");
+      return;
+   end if;
    Save_Checks;
    if Result.Kind = Success then
       Finish_Journal;

@@ -1,4 +1,5 @@
 with Ada.Directories;
+with Ada.Task_Attributes;
 with Ada.Streams;
 with Ada.Streams.Stream_IO;
 with Ada.Strings.UTF_Encoding.Wide_Wide_Strings;
@@ -9,6 +10,17 @@ with Hostkit.Process;
 
 package body Quality_Manager.Integrations.Processes is
    use type Ada.Directories.File_Size;
+
+   package Fences is new Ada.Task_Attributes (Cancellation_Check, null);
+
+   procedure Set_Fence (Check : Cancellation_Check) is
+   begin
+      Fences.Set_Value (Check);
+   end Set_Fence;
+
+   function Current_Fence return Cancellation_Check is (Fences.Value);
+   function Fence_Allows_Execution return Boolean is
+     (Fences.Value = null or else Fences.Value.all);
 
    function Capture_Path (Suffix : String) return String is
    begin
@@ -81,7 +93,8 @@ package body Quality_Manager.Integrations.Processes is
       function Should_Cancel return Boolean is
       begin
          Limit_Hit := Too_Large (Stdout_Path) or else Too_Large (Stderr_Path);
-         User_Cancel := Value.Cancelled /= null and then Value.Cancelled.all;
+         User_Cancel := not Fence_Allows_Execution
+           or else (Value.Cancelled /= null and then Value.Cancelled.all);
          return Limit_Hit or else User_Cancel;
       end Should_Cancel;
 
@@ -92,6 +105,10 @@ package body Quality_Manager.Integrations.Processes is
          else Value.Timeout_Seconds * 1_000);
    begin
       Result := (others => <>);
+      if not Fence_Allows_Execution then
+         Result.Cancelled := True;
+         return;
+      end if;
       if Program'Length = 0 or else Env_Program'Length = 0 then
          return;
       end if;

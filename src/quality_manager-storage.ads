@@ -1,6 +1,7 @@
 with Ada.Finalization;
 with Ada.Containers.Vectors;
 with Ada.Strings.Unbounded;
+with GNAT.Semaphores;
 with Database;
 with Database.Schema;
 with Interfaces;
@@ -223,6 +224,12 @@ package Quality_Manager.Storage is
    --  @param Generation Generation.
    --  @param Result Result.
 
+   procedure Renew_Exclusive_Lease
+     (Item : in out Store; Resource_Key, Owner : String;
+      Generation, Now, Expires_At : Interfaces.Unsigned_64;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Extend a live ownership epoch without changing its fencing generation. Never reacquire an expired lease.
+
    procedure Prepare_Operation
      (Item           : in out Store;
       Operation      : Quality_Manager.Identities.Operation_Id;
@@ -268,6 +275,7 @@ package Quality_Manager.Storage is
 
 private
    type Store is new Ada.Finalization.Limited_Controlled with record
+      Gate     : aliased GNAT.Semaphores.Binary_Semaphore (True, GNAT.Semaphores.Default_Ceiling);
       DB       : Database.Handle;
       Table    : Database.Schema.Table_Schema;
       Opened   : Boolean := False;

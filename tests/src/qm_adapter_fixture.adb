@@ -423,6 +423,35 @@ procedure QM_Adapter_Fixture is
             Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);
             Done := True; return;
          elsif Text = "build --validation -- -f" then
+            if Ada.Directories.Exists (Ada.Directories.Current_Directory & "/qm_release_slow.fixture") then
+               declare
+                  Marker, Log : Ada.Text_IO.File_Type;
+                  Log_Path : Unbounded_String;
+               begin
+                  Ada.Text_IO.Open
+                    (Marker, Ada.Text_IO.In_File, Ada.Directories.Current_Directory & "/qm_release_slow.fixture");
+                  Log_Path := To_Unbounded_String (Ada.Text_IO.Get_Line (Marker));
+                  Ada.Text_IO.Close (Marker);
+                  if Ada.Directories.Exists (To_String (Log_Path)) then
+                     Ada.Text_IO.Open (Log, Ada.Text_IO.Append_File, To_String (Log_Path));
+                  else
+                     Ada.Text_IO.Create (Log, Ada.Text_IO.Out_File, To_String (Log_Path));
+                  end if;
+                  Ada.Text_IO.Put_Line (Log, "build started");
+                  Ada.Text_IO.Close (Log);
+                  delay 4.0;
+               end;
+            end if;
+            if Ada.Directories.Exists (Ada.Directories.Current_Directory & "/qm_add_source.fixture") then
+               declare
+                  Source : Ada.Text_IO.File_Type;
+               begin
+                  Ada.Text_IO.Create
+                    (Source, Ada.Text_IO.Out_File, Ada.Directories.Current_Directory & "/src/added.adb");
+                  Ada.Text_IO.Put (Source, "procedure Added is null;");
+                  Ada.Text_IO.Close (Source);
+               end;
+            end if;
             Ada.Directories.Create_Path (Ada.Directories.Current_Directory & "/bin");
             declare
                Artifact : Ada.Text_IO.File_Type;
@@ -835,7 +864,9 @@ procedure QM_Adapter_Fixture is
         (Text : String; Done : out Boolean) is
          function Is_Assessment_Command return Boolean is
            (Ada.Strings.Fixed.Index (Text, "check ") = 1
-            or else Text in "assessment show 2 --json" | "assessment show 3 --json");
+            or else Text in "assessment show 2 --json" | "assessment show 3 --json"
+            or else (Text = "assessment show 4 --json" and then Ada.Strings.Fixed.Index
+              (To_String (Database_Path), "release-remediation") > 0));
 
          function Assessment_Id return String is
            (if Text = "assessment show 3 --json" then "3"
@@ -890,6 +921,12 @@ procedure QM_Adapter_Fixture is
       begin
          Done := False;
          if Is_Assessment_Command then
+            if Ada.Strings.Fixed.Index (Text, "check ") = 1 and then Ada.Directories.Exists
+              (Ada.Directories.Current_Directory & "/qm_forbid_new_assessment.fixture")
+            then
+               Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
+               Done := True; return;
+            end if;
             if Ada.Strings.Fixed.Index (To_String (Database_Path), "assessment-invalid") > 0 then
                Ada.Text_IO.Put ("{");
                Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);

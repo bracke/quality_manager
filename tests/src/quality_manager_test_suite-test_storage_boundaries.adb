@@ -298,6 +298,35 @@ begin
         (Store, "renewal", "owner", 12, 40, Generation, Result);
       Assert (Result.Kind = Quality_Manager.Results.Invalid_Request and then Generation = 1,
               "an obsolete fencing generation cannot renew an active lease");
+      declare
+         Now : constant Interfaces.Unsigned_64 :=
+           Interfaces.Unsigned_64 (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
+      begin
+         Quality_Manager.Storage.Renew_Exclusive_Lease (Store, "", "owner", 1, Now, Now + 30, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Invalid_Request, "strict renewal requires a lease identity");
+         Quality_Manager.Storage.Renew_Exclusive_Lease (Store, "absent", "owner", 1, Now, Now + 30, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Not_Found, "strict renewal never creates an absent lease");
+         Quality_Manager.Storage.Renew_Exclusive_Lease (Store, "malformed", "owner", 1, Now, Now + 30, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Integrity_Error, "strict renewal rejects malformed expiry");
+         Quality_Manager.Storage.Renew_Exclusive_Lease (Store, "renewal", "owner", 2, Now, Now + 30, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Authorization_Required, "strict renewal cannot revive expiry");
+         Generation := 0;
+         Quality_Manager.Storage.Acquire_Exclusive_Lease
+           (Store, "strict-renewal", "owner", Now, Now + 30, Generation, Result);
+         Quality_Manager.Storage.Renew_Exclusive_Lease
+           (Store, "strict-renewal", "owner", Generation, Now, Now + 60, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success, "strict renewal extends an active owner");
+         Quality_Manager.Storage.Read (Store, "lease:strict-renewal", Loaded, Result);
+         Assert (Loaded.Generation = Generation
+                 and then Interfaces.Unsigned_64'Value (To_String (Loaded.Payload)) = Now + 60,
+                 "strict renewal preserves fencing generation and persists the new expiration");
+         Quality_Manager.Storage.Renew_Exclusive_Lease
+           (Store, "strict-renewal", "other", Generation, Now, Now + 90, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Authorization_Required, "another owner cannot renew");
+         Quality_Manager.Storage.Renew_Exclusive_Lease
+           (Store, "strict-renewal", "owner", Generation + 1, Now, Now + 90, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Authorization_Required, "a stale epoch cannot renew");
+      end;
    end;
    Quality_Manager.Storage.Advance_Operation
      (Store, 500, Quality_Manager.Journal.Committed, Quality_Manager.Journal.Invoking,
@@ -400,6 +429,8 @@ begin
    end;
 
    Quality_Manager.Storage.Close (Store, Result);
+   Quality_Manager.Storage.Renew_Exclusive_Lease (Store, "closed", "owner", 1, 1, 2, Result);
+   Assert (Result.Kind = Quality_Manager.Results.Authorization_Required, "closed stores cannot renew leases");
    Quality_Manager.Storage.Put (Store, Entity ("work:closed"), Result);
    Assert (Result.Kind = Quality_Manager.Results.Authorization_Required,
            "closed store cannot be mutated");

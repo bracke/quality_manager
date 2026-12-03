@@ -10,6 +10,11 @@ package Quality_Manager.Integrations.Processes is
    --  Cancellation Check domain value.
    --  @return True when execution cancellation has been requested.
 
+   procedure Set_Fence (Check : Cancellation_Check);
+   function Current_Fence return Cancellation_Check;
+   function Fence_Allows_Execution return Boolean;
+   --  Task-local ownership check, inherited by synchronous integration calls. Null permits unfenced callers.
+
    type Request is record
       Executable        : Ada.Strings.Unbounded.Unbounded_String;
       Arguments         : String_Vectors.Vector;

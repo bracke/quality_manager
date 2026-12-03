@@ -1,4 +1,6 @@
 with Ada.Directories;
+with Ada.Calendar;
+with Ada.Calendar.Conversions;
 with Ada.Exceptions;
 with Ada.IO_Exceptions;
 with Ada.Strings.Fixed;
@@ -23,6 +25,21 @@ package body Quality_Manager.Storage is
    use type Interfaces.Unsigned_64;
    use type Quality_Manager.Results.Result_Kind;
    use Ada.Strings.Wide_Wide_Unbounded;
+
+   type Serialization (Gate : not null access GNAT.Semaphores.Binary_Semaphore) is
+     new Ada.Finalization.Limited_Controlled with null record;
+   overriding procedure Initialize (Item : in out Serialization);
+   overriding procedure Finalize (Item : in out Serialization);
+
+   overriding procedure Initialize (Item : in out Serialization) is
+   begin
+      Item.Gate.Seize;
+   end Initialize;
+
+   overriding procedure Finalize (Item : in out Serialization) is
+   begin
+      Item.Gate.Release;
+   end Finalize;
    use Quality_Manager.Results;
 
    Table_Name : constant Wide_Wide_String := "quality_manager_records";
@@ -229,13 +246,8 @@ package body Quality_Manager.Storage is
       end if;
    end Find_In_Transaction;
 
-   procedure Open
-     (Item     : in out Store;
-      Path     : String;
-      Writable : Boolean;
-      Result   : out Operation_Result) is separate;
-
-   procedure Close (Item : in out Store; Result : out Operation_Result) is
+   --  Caller holds Gate; Open uses this helper to reopen without recursively seizing the semaphore.
+   procedure Close_Store (Item : in out Store; Result : out Operation_Result) is
    begin
       if Database.Is_Open (Item.DB) then
          Database.Close (Item.DB);
@@ -249,6 +261,19 @@ package body Quality_Manager.Storage is
       Item.Store_Id := Null_Unbounded_String;
       Item.Next_Id := 1;
       Result := Make_Result (Success);
+   end Close_Store;
+
+   procedure Open
+     (Item     : in out Store;
+      Path     : String;
+      Writable : Boolean;
+      Result   : out Operation_Result) is separate;
+
+   procedure Close (Item : in out Store; Result : out Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
+   begin
+      Close_Store (Item, Result);
    end Close;
 
    function Is_Open (Item : Store) return Boolean is (Item.Opened and then Database.Is_Open (Item.DB));
@@ -258,6 +283,8 @@ package body Quality_Manager.Storage is
      (Item   : in out Store;
       Value  : Stored_Entity;
       Result : out Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
       Tx       : Database.Transactions.Transaction;
       Existing : Stored_Entity;
       Status   : Database.Status.Result;
@@ -306,6 +333,8 @@ package body Quality_Manager.Storage is
      (Item   : in out Store;
       Value  : Stored_Entity;
       Result : out Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
       Tx       : Database.Transactions.Transaction;
       Existing : Stored_Entity;
       Status   : Database.Status.Result;
@@ -372,6 +401,8 @@ package body Quality_Manager.Storage is
       Entity_Key : String;
       Value      : out Stored_Entity;
       Result     : out Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
       Tx     : Database.Transactions.Transaction;
       Status : Database.Status.Result;
    begin
@@ -393,6 +424,8 @@ package body Quality_Manager.Storage is
       Values  : out Entity_Vectors.Vector;
       Maximum : Positive;
       Result  : out Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
       Tx     : Database.Transactions.Transaction;
       Cursor : Entity_Tables.Cursor;
       Status : Database.Status.Result;
@@ -432,6 +465,8 @@ package body Quality_Manager.Storage is
       Cause          : String;
       Evidence       : String;
       Result         : out Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
       Tx       : Database.Transactions.Transaction;
       Work     : Stored_Entity;
       Existing : Stored_Entity;
@@ -505,6 +540,8 @@ package body Quality_Manager.Storage is
       Cause          : String;
       Evidence       : String;
       Result         : out Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
       Tx       : Database.Transactions.Transaction;
       Cycle    : Stored_Entity;
       Existing : Stored_Entity;
@@ -581,6 +618,8 @@ package body Quality_Manager.Storage is
       New_Generation      : Interfaces.Unsigned_64;
       Expires_At          : Interfaces.Unsigned_64;
       Result              : out Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
       Tx       : Database.Transactions.Transaction;
       Lease    : Stored_Entity;
       Status   : Database.Status.Result;
@@ -650,12 +689,64 @@ package body Quality_Manager.Storage is
       Generation   : in out Interfaces.Unsigned_64;
       Result       : out Operation_Result) is separate;
 
+   procedure Renew_Exclusive_Lease
+     (Item : in out Store; Resource_Key, Owner : String;
+      Generation, Now, Expires_At : Interfaces.Unsigned_64;
+      Result : out Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
+      Tx : Database.Transactions.Transaction;
+      Lease : Stored_Entity;
+      Status : Database.Status.Result;
+      Checked_Now : Interfaces.Unsigned_64;
+   begin
+      if Resource_Key = "" or else Owner = "" or else Generation = 0 or else Expires_At <= Now then
+         Result := Make_Result (Invalid_Request, "invalid lease renewal", "qm.lease.renewal");
+         return;
+      end if;
+      Begin_Write (Item, Tx, Result);
+      if Result.Kind /= Success then return; end if;
+      Checked_Now := Interfaces.Unsigned_64'Max
+        (Now, Interfaces.Unsigned_64 (Long_Long_Integer'Max
+          (0, Long_Long_Integer (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)))));
+      Find_In_Transaction (Item, Tx, "lease:" & Resource_Key, Lease, Status);
+      if not Database.Status.Is_Ok (Status) then
+         Database.Transactions.Rollback (Tx);
+         Result := Database_Failure (Status, "read lease for renewal");
+         return;
+      end if;
+      if Lease.Kind /= Lease_Record or else To_String (Lease.State) /= Owner
+        or else Lease.Generation /= Generation
+        or else Interfaces.Unsigned_64'Value (To_String (Lease.Payload)) <= Checked_Now
+        or else Expires_At <= Checked_Now
+      then
+         Database.Transactions.Rollback (Tx);
+         Result := Make_Result (Authorization_Required, "coordinator lease ownership was lost", "qm.lease.lost");
+         return;
+      end if;
+      Lease.Payload := To_Unbounded_String (Interfaces.Unsigned_64'Image (Expires_At));
+      Status := Entity_Tables.Update (Tx, Item.DB, Item.Table, Lease);
+      if Database.Status.Is_Ok (Status) then
+         Status := Database.Transactions.Commit (Tx);
+      else
+         Database.Transactions.Rollback (Tx);
+      end if;
+      Result := (if Database.Status.Is_Ok (Status) then Make_Result (Success)
+                 else Database_Failure (Status, "renew exclusive lease"));
+   exception
+      when Constraint_Error =>
+         Database.Transactions.Rollback (Tx);
+         Result := Make_Result (Integrity_Error, "lease expiration is malformed", "qm.lease.payload");
+   end Renew_Exclusive_Lease;
+
    procedure Release_Lease
      (Item         : in out Store;
       Resource_Key : String;
       Owner        : String;
       Generation   : Interfaces.Unsigned_64;
       Result       : out Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
       Tx     : Database.Transactions.Transaction;
       Lease  : Stored_Entity;
       Status : Database.Status.Result;
@@ -734,6 +825,8 @@ package body Quality_Manager.Storage is
       External_Id    : String;
       Diagnostic     : String;
       Result         : out Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
       Tx     : Database.Transactions.Transaction;
       Record_Item : Stored_Entity;
       Status : Database.Status.Result;
@@ -780,6 +873,8 @@ package body Quality_Manager.Storage is
       Entries : out Entity_Vectors.Vector;
       Maximum : Positive;
       Result  : out Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
       Tx     : Database.Transactions.Transaction;
       Cursor : Entity_Tables.Cursor;
       Status : Database.Status.Result;

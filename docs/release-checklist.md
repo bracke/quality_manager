@@ -5,7 +5,8 @@ Run from a clean checkout on Linux with the pinned sibling repositories.
 The project must contain a committed `quality-manager-release.json` artifact and proof-unit inventory. Start from
 a pristine checkout with no untracked or ignored entries; qualification builds two private checkouts. Release
 dry-run only reports preflight information from existing coordinator storage. Evidence produced before the local
-check contract version 2 must be regenerated.
+check contract version 3 must be regenerated. Qualification attempt contract version 4
+rejects earlier attempt records; create a release with a new configuration identity to regenerate them.
 Qualification operation identities now include an authorized attempt number. Use
 `release-retry ID TOKEN` after repairing a failed environment; do not change the
 candidate generation just to retry its checks. Evidence exports use schema version 2.
@@ -31,6 +32,12 @@ candidate generation just to retry its checks. Evidence exports use schema versi
   isolated host and complete the disaster-recovery drill.
 - Exercise termination at each journal boundary and competing coordinator
   leases; confirm no duplicate upstream operation.
+- Run slow qualification commands beyond the initial coordinator lease; confirm
+  heartbeat renewal rejects competitors, and forced fencing loss cancels the command
+  without launching subsequent operations. Recover candidate observation with both
+  a durable assessment ID and an ambiguous invocation.
+- Have a successful build add an undeclared Ada unit to a checkout; confirm source
+  integrity fails. Declare an authorized generated unit and confirm artifact comparison covers it.
 - Check that retrying an unchanged candidate preserves the original failed attempt,
   that assessment measurements name their origins, and that corrupt or missing
   remediation evidence prevents export. Exercise each inventory budget.

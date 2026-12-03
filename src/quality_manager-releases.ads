@@ -1,4 +1,5 @@
 with Ada.Strings.Unbounded;
+with Interfaces;
 with Quality_Manager.Identities;
 with Quality_Manager.Integrations.Quality;
 with Quality_Manager.Maintenance;
@@ -159,7 +160,10 @@ package Quality_Manager.Releases is
       Maximum_Cycles      : Positive;
       Decision            : out Qualification_Decision;
       Result              : out Quality_Manager.Results.Operation_Result;
-      Qualification_Attempt : Natural := 0);
+      Qualification_Attempt : Natural := 0;
+      Lease_Owner : String := "";
+      Lease_Generation : Interfaces.Unsigned_64 := 0;
+      Lease_Seconds : Positive := 3_900);
    --  Qualify, dispatching already-authorized remediation through the shared maintenance engine.
 
    procedure Begin_Qualification_Attempt

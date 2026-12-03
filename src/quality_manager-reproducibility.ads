@@ -28,6 +28,8 @@ package Quality_Manager.Reproducibility is
      (Source, Root : String;
       Digest : out Ada.Strings.Unbounded.Unbounded_String;
       Result : out Quality_Manager.Results.Operation_Result;
-      Limits : Quality_Manager.Release_Policy.Inventory_Limits := (others => <>));
-   --  Hash exactly the source inventory at Root, including authored files in obj/lib/bin.
+      Limits : Quality_Manager.Release_Policy.Inventory_Limits := (others => <>);
+      Inventory : Quality_Manager.Release_Policy.Inventory := (others => <>));
+   --  Enumerate Root independently. Original files and undeclared additions are hashed, including Ada source
+   --  in build directories. Only declared outputs/proof reports and non-source build intermediates may be added.
 end Quality_Manager.Reproducibility;

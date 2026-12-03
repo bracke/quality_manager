@@ -4,12 +4,12 @@ with Ada.Streams;
 with Ada.Streams.Stream_IO;
 with Ada.Calendar;
 with Ada.Calendar.Conversions;
+with Ada.Real_Time;
 with Ada.Directories;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Strings.UTF_Encoding.Wide_Wide_Strings;
 with Database.UUIDs;
-with Interfaces;
 with Hostkit;
 with Hostkit.FS;
 with Hostkit.Process;
@@ -158,7 +158,7 @@ package body Quality_Manager.Releases is
       Purpose    : String;
       Attempt    : Positive := 1) return Quality_Manager.Identities.Operation_Id is
       Digest : constant String := Quality_Manager.Identities.Canonical_Digest
-        ([Quality_Manager.Identities.Text_Value ("release-qualification-v3"),
+        ([Quality_Manager.Identities.Text_Value ("release-qualification-v4"),
           Quality_Manager.Identities.Text_Value (Purpose),
           Quality_Manager.Identities.Text_Value (Release_Id),
           Quality_Manager.Identities.Number_Value (Interfaces.Unsigned_64 (Generation)),
@@ -223,7 +223,9 @@ package body Quality_Manager.Releases is
          Request.Environment.Append (To_Unbounded_String ("HOME=" & To_String (Home)));
       end if;
       Quality_Manager.Integrations.Processes.Execute (Request, Process);
-      if not Process.Started then
+      if Process.Cancelled then
+         Result := Make_Result (Interrupted, "release command lost coordinator ownership", "qm.release.lease-lost");
+      elsif not Process.Started then
          Result := Make_Result (Execution_Error, "release command did not start", "qm.release.process-start");
       elsif Process.Timed_Out then
          Result := Make_Result (Temporarily_Unavailable, "release command timed out", "qm.release.process-timeout");
@@ -608,7 +610,10 @@ package body Quality_Manager.Releases is
       Maximum_Cycles      : Positive;
       Decision            : out Qualification_Decision;
       Result              : out Operation_Result;
-      Qualification_Attempt : Natural := 0) is separate;
+      Qualification_Attempt : Natural := 0;
+      Lease_Owner : String := "";
+      Lease_Generation : Interfaces.Unsigned_64 := 0;
+      Lease_Seconds : Positive := 3_900) is separate;
 
    procedure Invalidate_If_Changed
      (Item                 : in out Context;

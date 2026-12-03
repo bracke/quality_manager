@@ -7,6 +7,8 @@ procedure Acquire_Exclusive_Lease
    Expires_At   : Interfaces.Unsigned_64;
    Generation   : in out Interfaces.Unsigned_64;
    Result       : out Operation_Result) is
+   Guard : Serialization (Item.Gate'Access);
+   pragma Unreferenced (Guard);
    Tx      : Database.Transactions.Transaction;
    Lease   : Stored_Entity;
    Status  : Database.Status.Result;

@@ -55,7 +55,10 @@ procedure Test_Release_Safety (Item : in out Fixture) is
       for Arg of Arguments loop Request.Arguments.Append (Arg); end loop;
       Quality_Manager.Integrations.Processes.Execute (Request, Response);
       Assert (Response.Started and then Response.Exit_Status = 0,
-              "real Git fixture command succeeds: " & To_String (Response.Error_Output));
+              "real Git fixture command succeeds: " & To_String (Arguments (1))
+              & " started=" & Response.Started'Image & " cancelled=" & Response.Cancelled'Image
+              & " exit=" & Response.Exit_Status'Image & " " & To_String (Response.Error_Output)
+              & To_String (Response.Standard_Output));
       Output := To_Unbounded_String
         (Ada.Strings.Fixed.Trim (To_String (Response.Standard_Output), Ada.Strings.Both));
       if Length (Output) > 0 and then Element (Output, Length (Output)) = ASCII.LF then
@@ -73,14 +76,129 @@ procedure Test_Release_Safety (Item : in out Fixture) is
    procedure Commit is
       Output : Unbounded_String;
    begin
-      Git ([To_Unbounded_String ("add"), To_Unbounded_String ("--all")], Output);
-      Git ([To_Unbounded_String ("-c"), To_Unbounded_String ("user.name=Release Test"),
-            To_Unbounded_String ("-c"), To_Unbounded_String ("user.email=release@example.invalid"),
-            To_Unbounded_String ("-c"), To_Unbounded_String ("commit.gpgsign=false"),
-            To_Unbounded_String ("commit"), To_Unbounded_String ("--quiet"),
-            To_Unbounded_String ("-m"), To_Unbounded_String ("Release fixture")], Output);
+      Git ([To_Unbounded_String ("status"), To_Unbounded_String ("--porcelain"),
+            To_Unbounded_String ("--untracked-files=all")], Output);
+      if Length (Output) > 0 then
+         Git ([To_Unbounded_String ("add"), To_Unbounded_String ("--all")], Output);
+         Git ([To_Unbounded_String ("-c"), To_Unbounded_String ("user.name=Release Test"),
+               To_Unbounded_String ("-c"), To_Unbounded_String ("user.email=release@example.invalid"),
+               To_Unbounded_String ("-c"), To_Unbounded_String ("commit.gpgsign=false"),
+               To_Unbounded_String ("commit"), To_Unbounded_String ("--quiet"),
+               To_Unbounded_String ("-m"), To_Unbounded_String ("Release fixture")], Output);
+      end if;
       Git ([To_Unbounded_String ("rev-parse"), To_Unbounded_String ("HEAD")], Candidate);
    end Commit;
+
+   procedure Check_Lease (Lose_Ownership : Boolean) is
+      Quality : Quality_Manager.Integrations.Quality.Adapter;
+      Planner : Quality_Manager.Integrations.Improve.Adapter;
+      Runner : Quality_Manager.Integrations.Runner.Adapter;
+      Queue : aliased Quality_Manager.Scheduler.Scheduler_Type;
+      Maintenance_Item : Quality_Manager.Maintenance.Context;
+      Decision : Quality_Manager.Releases.Qualification_Decision;
+      Identity : Unbounded_String;
+      Generation : Interfaces.Unsigned_64 := 0;
+      Log_Path : constant String := To_String (Workspace) & "/lease-build.log";
+      Owner : constant String := (if Lose_Ownership then "release-lease-loss" else "release-lease-live");
+      Rival_Result : Quality_Manager.Results.Operation_Result;
+      Value : Quality_Manager.Storage.Stored_Entity;
+
+      function Now return Interfaces.Unsigned_64 is
+        (Interfaces.Unsigned_64 (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)));
+
+      task Rival is
+         entry Start;
+         entry Finish (Outcome : out Quality_Manager.Results.Operation_Result);
+      end Rival;
+      task body Rival is
+         Status : Quality_Manager.Results.Operation_Result;
+         Rival_Generation : Interfaces.Unsigned_64 := 0;
+      begin
+         select
+            accept Start;
+         or
+            terminate;
+         end select;
+         for Retry in 1 .. 200 loop
+            exit when Ada.Directories.Exists (Log_Path);
+            delay 0.05;
+         end loop;
+         if Ada.Directories.Exists (Log_Path) then
+            delay (if Lose_Ownership then 0.25 else 3.0);
+            if Lose_Ownership then
+               Quality_Manager.Storage.Acquire_Lease
+                 (Store, "active-coordinator", "competing-owner", Generation, Generation + 1, Now + 30, Status);
+            else
+               Quality_Manager.Storage.Acquire_Exclusive_Lease
+                 (Store, "active-coordinator", "competing-owner", Now, Now + 2, Rival_Generation, Status);
+            end if;
+         else
+            Status := Quality_Manager.Results.Make_Result (Quality_Manager.Results.Not_Ready, "slow build absent");
+         end if;
+         select
+            accept Finish (Outcome : out Quality_Manager.Results.Operation_Result) do Outcome := Status; end Finish;
+         or
+            terminate;
+         end select;
+      end Rival;
+   begin
+      Write ("qm_release_slow.fixture", Log_Path);
+      Commit;
+      Quality_Manager.Integrations.Quality.Initialize (Quality, Tool, "release-quality.db", Root);
+      Quality_Manager.Integrations.Improve.Initialize (Planner, Tool, "improve.toml", "quality.db", "improve.db");
+      Quality_Manager.Integrations.Runner.Initialize (Runner, Tool);
+      Quality_Manager.Scheduler.Initialize (Queue);
+      Quality_Manager.Scheduler.Configure (Queue, Store'Unchecked_Access, 1, 1);
+      Quality_Manager.Maintenance.Initialize
+        (Maintenance_Item, Store'Unchecked_Access, Queue'Unchecked_Access, Quality, Planner, Runner);
+      Quality_Manager.Releases.Create
+        (Context, (To_Unbounded_String ("database"), 7, To_Unbounded_String (Root)),
+         To_String (Candidate), "candidate-source", "policy", "toolchain", Owner, Identity, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "slow release candidate persisted");
+      Quality_Manager.Storage.Acquire_Exclusive_Lease
+        (Store, "active-coordinator", Owner, Now, Now + 2, Generation, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "short release lease acquired");
+      Rival.Start;
+      Quality_Manager.Releases.Qualify_With_Remediation
+        (Context, Maintenance_Item, Quality, To_String (Identity), Tool, "/usr/bin/git", 1, Decision, Result,
+         Lease_Owner => Owner, Lease_Generation => Generation, Lease_Seconds => 2);
+      Rival.Finish (Rival_Result);
+      if Lose_Ownership then
+         Assert (Rival_Result.Kind = Quality_Manager.Results.Success, "fault injection replaces fencing generation: "
+                 & Rival_Result.Kind'Image & " " & Quality_Manager.Results.Message (Rival_Result)
+                 & "; release=" & Result.Kind'Image & " " & Quality_Manager.Results.Message (Result));
+         Assert (Result.Kind = Quality_Manager.Results.Interrupted and then not Decision.Qualified,
+                 "lease loss cancels the running release and prevents qualification: "
+                 & Quality_Manager.Results.Message (Result));
+         Assert (Quality_Manager.Release_Policy.Read_Regular_File (Log_Path) = "build started" & ASCII.LF,
+                 "a stale owner never launches the second build");
+         Quality_Manager.Storage.Read
+           (Store, "release-attempt:" & To_String (Identity) & ":1:1:result", Value, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Not_Found,
+                 "interrupted release retains its active attempt for reconciliation");
+         Quality_Manager.Storage.Renew_Exclusive_Lease
+           (Store, "active-coordinator", Owner, Generation, Now, Now + 2, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Authorization_Required, "stale generation cannot renew");
+         Quality_Manager.Storage.Release_Lease
+           (Store, "active-coordinator", "competing-owner", Generation + 1, Result);
+      else
+         Assert (Rival_Result.Kind = Quality_Manager.Results.Authorization_Required,
+                 "competing coordinator cannot acquire a lease during slow qualification: "
+                 & Rival_Result.Kind'Image & " " & Quality_Manager.Results.Message (Rival_Result)
+                 & "; release=" & Result.Kind'Image & " " & Quality_Manager.Results.Message (Result));
+         Assert (Result.Kind = Quality_Manager.Results.Success and then Decision.Qualified,
+                 "heartbeat retains ownership across both builds beyond the initial lease: "
+                 & Quality_Manager.Results.Message (Result));
+         Quality_Manager.Storage.Read (Store, "lease:active-coordinator", Value, Result);
+         Assert (Value.Generation = Generation, "renewal preserves the ownership fencing epoch");
+         Quality_Manager.Storage.Release_Lease (Store, "active-coordinator", Owner, Generation, Result);
+      end if;
+      Assert (Result.Kind = Quality_Manager.Results.Success, "current owner releases the short lease");
+      Quality_Manager.Scheduler.Shutdown (Queue);
+      Ada.Directories.Delete_File (Log_Path);
+      Ada.Directories.Delete_File (Path ("qm_release_slow.fixture"));
+      Commit;
+   end Check_Lease;
 
    procedure Cleanup is
       Local : Quality_Manager.Results.Operation_Result;
@@ -174,6 +292,68 @@ begin
            "declared distributable in nonstandard output directory participates in reproducibility");
    Ada.Directories.Delete_File (Path ("qm_nondeterministic_output.fixture"));
    Commit;
+
+   Write ("qm_add_source.fixture", "fixture");
+   Commit;
+   Check (605);
+   Assert (Result.Kind = Quality_Manager.Results.Negative_Result and then not Checks.Source_Unchanged,
+           "a successful build adding an undeclared Ada unit fails source-integrity checks");
+   declare
+      Original : constant String := Quality_Manager.Release_Policy.Read_Regular_File
+        (Fixture_Root & "/quality-manager-release.json");
+   begin
+      Write (Quality_Manager.Release_Policy.File_Name,
+        Replaced (Original, """artifacts"": [", """artifacts"": ["
+          & "{""kind"":""generated_source"",""path"":""src/added.adb""},"));
+      Commit;
+      Check (606);
+      Assert (Result.Kind = Quality_Manager.Results.Success and then Checks.Source_Unchanged,
+              "explicit generated-source policy permits the addition and compares it as a required artifact");
+      Write (Quality_Manager.Release_Policy.File_Name, Original);
+      Ada.Directories.Delete_File (Path ("qm_add_source.fixture"));
+      Commit;
+   end;
+   Check_Lease (False);
+   Check_Lease (True);
+
+   declare
+      Copy, Before, After : Unbounded_String;
+      procedure Add (Name : String) is
+         File : Ada.Text_IO.File_Type;
+      begin
+         Ada.Text_IO.Create (File, Ada.Text_IO.Out_File, To_String (Copy) & "/tree/obj/" & Name);
+         Ada.Text_IO.Put (File, "added input");
+         Ada.Text_IO.Close (File);
+      end Add;
+      procedure Manifest is
+      begin
+         Quality_Manager.Reproducibility.Source_Manifest
+           (Root, To_String (Copy) & "/tree", After, Result, Inventory => Inventory);
+         Assert (Result.Kind = Quality_Manager.Results.Success, "complete workspace source scan succeeds");
+      end Manifest;
+   begin
+      Quality_Manager.Release_Policy.Load (Root, Inventory, Result);
+      Quality_Manager.Reproducibility.Source_Manifest (Root, Root, Before, Result);
+      Quality_Manager.Reproducibility.Prepare_Clean_Workspace (Root, 997, Copy, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "source inventory comparison workspace prepared");
+      Ada.Directories.Create_Path (To_String (Copy) & "/tree/obj");
+      Add ("compiled.o");
+      Manifest;
+      Assert (Before = After, "known new compiler intermediates do not masquerade as authored input");
+      Add ("added.adb");
+      Manifest;
+      Assert (Before /= After, "an Ada source addition inside obj remains part of source integrity");
+      Ada.Directories.Delete_File (To_String (Copy) & "/tree/obj/added.adb");
+      Add ("generated.py");
+      Manifest;
+      Assert (Before /= After, "unknown generated scripts are not excluded by their directory name");
+      Ada.Directories.Delete_File (To_String (Copy) & "/tree/obj/generated.py");
+      Ada.Directories.Delete_File (To_String (Copy) & "/tree/src/quality_manager_release_fixture.adb");
+      Manifest;
+      Assert (Before /= After, "independent inventories still detect deletion of original source");
+      Quality_Manager.Reproducibility.Remove_Workspace (To_String (Copy), 997, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "comparison workspace cleanup verifies ownership");
+   end;
 
    Quality_Manager.Release_Policy.Load (Root, Inventory, Result);
    Assert (Result.Kind = Quality_Manager.Results.Success, "release policy inventory loads");

@@ -28,6 +28,12 @@ begin
       Storage.Read (Item.Database.all, Attempt_Key (Release_Id, Candidate.Generation, Number), Header, Result);
       exit when Result.Kind = Not_Found;
       if Result.Kind /= Success then return; end if;
+      if JSON_Natural (To_String (Header.Payload), "qualification_contract_version") /= 4 then
+         Result := Make_Result
+           (Incompatible_Contract, "obsolete qualification attempt requires a new release identity",
+            "qm.release.attempt-version");
+         return;
+      end if;
       if Header.Kind /= Storage.Release_Record or else To_String (Header.State) /= "AUTHORIZED"
         or else JSON_String (To_String (Header.Payload), "candidate_commit") /= To_String (Candidate.Candidate_Commit)
         or else JSON_String (To_String (Header.Payload), "candidate_digest") /= Candidate_Digest (Candidate)
@@ -80,7 +86,7 @@ begin
       Entity_Key => To_Unbounded_String (Attempt_Key (Release_Id, Candidate.Generation, Attempt)),
       State => To_Unbounded_String ("AUTHORIZED"),
       Payload => To_Unbounded_String
-        ("{""candidate_commit"":" & Q (To_String (Candidate.Candidate_Commit))
+        ("{""qualification_contract_version"":4,""candidate_commit"":" & Q (To_String (Candidate.Candidate_Commit))
          & ",""candidate_digest"":" & Q (Candidate_Digest (Candidate))
          & ",""authorization"":" & Q (if Authorization = "" then "initial-qualification" else Authorization) & "}"),
       Terminal => True, Generation => 1);

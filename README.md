@@ -70,6 +70,12 @@ builds, tests, and proof in two private checkouts of the candidate commit. With
 `dry_run = true`, release qualification reports a read-only preflight against
 existing coordinator storage. See `schemas/release-inventory-v1.schema.json`.
 The CLI `--dry-run` flag also forces this preflight for `release-qualify`.
+Configured qualification renews its coordinator lease throughout assessments,
+local checks, and remediation. Each external command checks the current fencing
+generation; ownership loss cancels running commands and leaves their journals
+for recovery. Candidate observation also uses the durable assessment journal.
+Workspace source scans include newly added files. Generated source inputs must
+be declared as `generated_source` artifacts and participate in reproducibility.
 
 After repairing a failed qualification environment, use `release-retry ID TOKEN`
 with a new operator authorization token. Normal qualification and recovery reuse
@@ -82,8 +88,9 @@ Phase 10 exposes read-only status, queue, approval, history, event, and recovery
 views in terminal, JSON, and Markdown formats. Administrative `approve` and
 `reject` commands import a versioned decision record conforming to
 `schemas/approval-decision-v1.schema.json`; the command and record decision must
-match. An ambiguous assessment can be adopted only through
+match. An interrupted assessment-only maintenance operation can be adopted through
 `reconcile-assessment OPERATION RUN`, which verifies the exact persisted intent.
+Release observations without a durable run identity stop in `Needs_Intervention`.
 Campaign and release lifecycle commands are listed by `quality-manager help`.
 See `docs/quality-manager.1` for the operator reference.
 

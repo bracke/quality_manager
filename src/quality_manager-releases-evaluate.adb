@@ -50,6 +50,10 @@ procedure Evaluate
    end Local_Checks_Pass;
 begin
    Decision := (others => <>);
+   if not Integrations.Processes.Fence_Allows_Execution then
+      Result := Make_Result (Interrupted, "release coordinator ownership lost", "qm.release.lease-lost");
+      return;
+   end if;
    Load_Release (Item, Release_Id, Candidate, Result);
    if Result.Kind /= Success then return; end if;
    Gate := Assessment_Passes (Candidate) and then Local_Checks_Pass (Candidate);
@@ -131,6 +135,10 @@ begin
    end;
    if Result.Kind /= Success then return; end if;
    Candidate.Final_Assessment := Assessment.Assessment_Id;
+   if not Integrations.Processes.Fence_Allows_Execution then
+      Result := Make_Result (Interrupted, "release coordinator ownership lost", "qm.release.lease-lost");
+      return;
+   end if;
    Candidate.Coverage_Basis_Points := Assessment.Coverage_Basis_Points;
    Candidate.State := Quality_Manager.Model.Verified;
    Quality_Manager.Storage.Records.Save (Item.Database.all, Candidate, Result);

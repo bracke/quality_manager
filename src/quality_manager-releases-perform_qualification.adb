@@ -14,6 +14,10 @@ procedure Perform_Qualification
    References : Evidence_References;
 begin
    Decision := (others => <>);
+   if not Integrations.Processes.Fence_Allows_Execution then
+      Result := Make_Result (Interrupted, "release coordinator ownership lost", "qm.release.lease-lost");
+      return;
+   end if;
    Load_Release (Item, Release_Id, Candidate, Result);
    if Result.Kind /= Success then
       return;

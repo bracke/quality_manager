@@ -3,6 +3,7 @@ procedure Test_Process_Adapter (Item : in out Fixture) is
    pragma Unreferenced (Item);
    Request : Quality_Manager.Integrations.Processes.Request;
    Result  : Quality_Manager.Integrations.Processes.Execution_Result;
+   function Refuse return Boolean is (False);
 begin
    Request.Executable := To_Unbounded_String ("/usr/bin/printf");
    Request.Arguments.Append (To_Unbounded_String ("%s"));
@@ -43,5 +44,23 @@ begin
    Request.Arguments.Clear;
    Quality_Manager.Integrations.Processes.Execute (Request, Result);
    Assert (not Result.Started, "missing executable is classified before invocation");
+   declare
+      Response : Quality_Manager.Integrations.JSON_CLI.Response;
+   begin
+      Request.Executable := To_Unbounded_String ("/usr/bin/true");
+      Quality_Manager.Integrations.Processes.Set_Fence (Refuse'Unrestricted_Access);
+      Quality_Manager.Integrations.Processes.Execute (Request, Result);
+      Quality_Manager.Integrations.JSON_CLI.Execute
+        ("/usr/bin/true", Request.Arguments, "", Request.Environment,
+         Quality_Manager.Integrations.JSON_CLI.Ada_Quality_Contract, 1, 1, 1_024, Response);
+      Quality_Manager.Integrations.Processes.Set_Fence (null);
+      Assert (Result.Cancelled and then not Result.Started, "stale ownership prevents process creation");
+      Assert (Response.Status.Kind = Quality_Manager.Results.Interrupted,
+              "JSON integrations preserve pre-dispatch fencing cancellation");
+   end;
+exception
+   when others =>
+      Quality_Manager.Integrations.Processes.Set_Fence (null);
+      raise;
 end Test_Process_Adapter;
 
