@@ -1,0 +1,49 @@
+# Phase 12 integration contracts
+
+Current producer interfaces are frozen by the baseline source revisions. Planned interfaces below are proposals,
+not negotiated capabilities. No consumer may dispatch a proposed contract until its producer implementation,
+strict schemas and acceptance evidence are committed and entered in compatibility-matrix.md.
+
+## Existing supported surfaces
+
+- Ada Quality: public Reporting/Storage/Checks/Execution APIs; project-list/check-plan/assessment/comparison JSON v1;
+  database statistics v2 and persistent schema 6. Legacy check has no caller-owned durable operation identity.
+- Improve: JSON envelope v2, exact revision/content authorization, exact-run planning/publication/verification,
+  native task mapping and persistent schema 8. Registered-source final verification remains authoritative.
+- Model Runner: Framework.Tasks/Intent/Stores/Configurations/Verification and Framework.Work; headless work v1,
+  operation lookup, isolated workspaces, cancellation/recovery and controlled integration. Native task creation,
+  requirement linking and dependency operations are public Ada APIs even where the headless CLI exposes only work.
+- Summary: read-only Reporting API, source-qualified reports, JSON envelope v1; exit 0 means report rendered, not
+  every project compliant. Candidate reporting isolation requires an explicit upstream scope extension.
+- Quality Manager: schema-1 persistent envelopes, exact identities, attempt budgets, assessment/check journals,
+  qualification contract 4, local checks 3, release evidence 2, bounded process execution and policy intersection.
+
+## Required versioned additions
+
+| Contract | Producer | Consumer | Mandatory binding | Status |
+| --- | --- | --- | --- | --- |
+| assessment-operation-v1 | AQ | QM | operation/request digest, project, scope, source/policy/toolchain/dependency/profile/attempt, fenced state/run | missing |
+| candidate-assessment-v1 | AQ | QM, IMP | registered project/policy, immutable candidate descriptor, source/manifest, candidate run scope | missing |
+| candidate-workspace-v1 | MR | QM | execution/task/revision/workspace/generation/baseline/candidate/manifest/policy/changed files | missing |
+| qualified-integration-v1 | QM / MR | MR / QM | exact qualified candidate, baseline, task/execution generation, verification, policy, fence/expiry | missing |
+| candidate-verification-v1 | IMP | QM | originating plan revision/task acceptance and exact candidate assessment; no premature task closure | missing |
+| dependency-inventory-v1 | AQ | QM | resolved qualified source identities, production/test/build/tool kinds, mutable/immutable resolution | missing |
+| state-snapshot-v1 | state owners | QM | quiescence/snapshot generation, identities, required closure and committed checksums | not established |
+| resource-capabilities-v1 | MR / hostkit | QM | authoritative host/model capacity and unknown-state semantics | not established |
+| execution-telemetry-v1 | MR | QM | actual model/inference/native attempt identities and measured costs | not established |
+| production-qualification-v1 | QM | operator/tools | approved contract, final revisions, immutable independently resolvable evidence and derived decision | missing |
+
+## Enforcement
+
+Canonical request encoding uses length-framed SHA-256 with an explicit domain/version; identity algorithm/domain
+must be preserved, not inferred from digest length. Existing native/quality opaque source fingerprints are not
+silently treated as SHA-256 manifest digests. Unsupported fields, enums, schemas and discriminator/identity mismatches
+fail closed. Processes returning zero do not establish quality success.
+
+Producer-owned migrations preserve historical identities/evidence and reject newer unsupported formats. Allocation
+and operation creation are atomic. Transactions never span external work. Every external side effect has persisted
+intent, exact lookup/reconciliation and fenced publication. Candidate outputs remain isolated from registered status.
+
+For every cross-repository edge, record producer commit, schema/API version, conformance evidence and consumer
+commit before making the consumer eligible. A completed native task in another project is advisory until this
+contract/revision check succeeds. Production activation and sensitive authority remain separate operator decisions.
