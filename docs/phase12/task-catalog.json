@@ -182,7 +182,9 @@
         "native_verification_ids": [
           "VER-000002"
         ],
-        "committed_revisions": {},
+        "committed_revisions": {
+          "quality_manager": "530d1e2c601264fd372afefc678b8d0c57bdd8e6"
+        },
         "status": "native_verified"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
@@ -251,7 +253,9 @@
         "native_verification_ids": [
           "VER-000003"
         ],
-        "committed_revisions": {},
+        "committed_revisions": {
+          "quality_manager": "545c31720088f2b156439bdb8ce094489a62006c"
+        },
         "status": "native_verified"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",

@@ -20,3 +20,15 @@ receive an explicit versioned extension; no caller may construct private records
 
 The programme's proposed package/CLI names and numeric operating thresholds are not advertised as available merely
 because they occur in this documentation. Threshold approval is pending the operator's contract-freeze response.
+
+## Validated baseline compatibility repair
+
+AQS `acccaf10fc7d15d7db9af4abf4dad64dab7bbbbd` migrates its test fixtures from removed AQ root Storage calls to
+`Storage.Registry` and `Storage.Assessments`, consuming AQ `d7d9cfb272838e34b6c1e6923ca593281cd72378`. Production reporting
+and schemas are unchanged. The owner suite passes 75/75, changed units compile with -gnatwe, production coverage is
+3,347/3,464 (96.62%), and the existing proof, documentation, staged release and aggregate release checks pass.
+This supplements the immutable starting baseline; it does not advertise any proposed candidate-assessment contract.
+
+IMP `b4bbf233723e469815274c79806bfbe9a35400ee` corrects its test action to invoke the same tools builder through
+`alr exec --`. Source, public APIs and schemas are unchanged. The builder succeeds and the unchanged Phase 9 gate runs;
+its required shell-completion test remains blocked by the interpreter installation, so this is not a release pass.
