@@ -1,0 +1,669 @@
+with Ada.Command_Line;
+with Ada.Containers.Indefinite_Ordered_Maps;
+with Ada.Containers.Indefinite_Ordered_Sets;
+with Ada.Directories;
+with Ada.Exceptions;
+with Ada.Streams;
+with Ada.Streams.Stream_IO;
+with Ada.Strings.Fixed;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Ada.Text_IO;
+with Jsonlib.Documents;
+with Jsonlib.Errors;
+with Jsonlib.Parsers;
+with Jsonlib.Serializers;
+with Model_Runner.Errors;
+with Model_Runner.Framework.Configurations;
+with Model_Runner.Framework.Consistency;
+with Model_Runner.Framework.Git;
+with Model_Runner.Framework.Intent;
+with Model_Runner.Framework.Records;
+with Model_Runner.Framework.Stores;
+with Model_Runner.Framework.Tasks;
+with Model_Runner.Framework.Templates;
+with Model_Runner.Framework.Transitions;
+with Model_Runner.Framework.Verification;
+
+--  Registers programme definitions through public native APIs. It does not execute coding agents or qualify releases.
+procedure Phase12_Native is
+   package E renames Model_Runner.Errors;
+   package F renames Model_Runner.Framework;
+   package D renames Jsonlib.Documents;
+   use type Ada.Streams.Stream_IO.Count;
+   use type Ada.Containers.Count_Type;
+   use type D.Value_Kind;
+   package Maps is new Ada.Containers.Indefinite_Ordered_Maps (String, String);
+   package Sets is new Ada.Containers.Indefinite_Ordered_Sets (String);
+   Document : D.Document;
+   Task_Nodes, Requirement_Nodes : D.Node;
+   Native : F.Stores.Store;
+   Task_Ids, Requirement_Ids : Maps.Map;
+   Status : E.Error_Info;
+   Catalogue_Check : constant String := "catalog: tools/bin/phase12_native check docs/phase12/task-catalog.json";
+   Acceptance_Profile : constant String := Catalogue_Check &
+     "; registration[timeout=1800, keep=summary]: tests/bin/phase12_native_tests";
+   Catalogue_Gates : constant String := "verification" & ASCII.LF & "children" & ASCII.LF &
+     "no_blocking_issue" & ASCII.LF & "integration";
+   Programme_Gates : constant String := Catalogue_Gates & ASCII.LF & "implementation_present" & ASCII.LF &
+     "traceability_sufficient" & ASCII.LF & "documentation_current";
+
+   function Read_Text (Path : String) return String is
+      package IO renames Ada.Streams.Stream_IO;
+      File : IO.File_Type;
+   begin
+      IO.Open (File, IO.In_File, Path);
+      if IO.Size (File) > 4 * 1_024 * 1_024 then raise Constraint_Error with "input exceeds 4 MiB"; end if;
+      declare
+         Data : Ada.Streams.Stream_Element_Array (1 .. Ada.Streams.Stream_Element_Offset (IO.Size (File)));
+         Last : Ada.Streams.Stream_Element_Offset;
+         Text : String (1 .. Natural (IO.Size (File)));
+      begin
+         IO.Read (File, Data, Last);
+         IO.Close (File);
+         if Natural (Last) /= Text'Length then raise Constraint_Error with "incomplete input"; end if;
+         for Index in Text'Range loop
+            Text (Index) := Character'Val (Data (Ada.Streams.Stream_Element_Offset (Index)));
+         end loop;
+         return Text;
+      end;
+   exception
+      when others =>
+         if IO.Is_Open (File) then IO.Close (File); end if;
+         raise;
+   end Read_Text;
+
+   procedure Check (Condition : Boolean; Message : String) is
+   begin
+      if not Condition then raise Constraint_Error with Message; end if;
+   end Check;
+
+   procedure Must (Where : String) is
+   begin
+      Check (E.Is_Ok (Status), Where & ": " & E.Error_Code'Image (Status.Code)
+             & " " & E.Text_Of (Status, "name") & " " & E.Text_Of (Status, "detail")
+             & " " & E.Text_Of (Status, "expected") & " " & E.Text_Of (Status, "value"));
+   end Must;
+
+   function Field (Parent : D.Node; Name : String) return String is
+     (Document.As_String (Document.Member (Parent, Name)));
+
+   function Encoded (Parent : D.Node; Name : String) return String is
+     (Jsonlib.Serializers.To_String (Document, Document.Member (Parent, Name), (Sort_Members => True, others => <>)));
+
+   function Task_Field (Value : F.Records.Item; Name : String) return String is
+     (F.Records.Get (Value, (if F.Tasks.Is_Core_Field (Name) then Name else "field." & Name)));
+
+   function Canonical_Set (Value : String) return String is
+      Items : Sets.Set;
+      Start : Positive := Value'First;
+      Text : Unbounded_String;
+   begin
+      for Index in Value'First .. Value'Last + 1 loop
+         if Index > Value'Last or else Value (Index) in ',' | ASCII.LF then
+            declare
+               Item : constant String := Ada.Strings.Fixed.Trim (Value (Start .. Index - 1), Ada.Strings.Both);
+            begin
+               if Item /= "" then Items.Include (Item); end if;
+            end;
+            Start := Index + 1;
+         end if;
+      end loop;
+      for Item of Items loop
+         if Length (Text) > 0 then Append (Text, ASCII.LF); end if;
+         Append (Text, Item);
+      end loop;
+      return To_String (Text);
+   end Canonical_Set;
+
+   procedure Validate (Path : String) is
+      Error : Jsonlib.Errors.Error_Info;
+      Task_Keys, Requirement_Keys, Served, Active, Done : Sets.Set;
+      Nodes : Maps.Map;
+      procedure Visit (Id : String) is
+         Dependencies : D.Node;
+      begin
+         if Done.Contains (Id) then return; end if;
+         Check (not Active.Contains (Id), "dependency cycle: " & Id);
+         Active.Insert (Id);
+         Dependencies := Document.Member (Document.Element (Task_Nodes, Positive'Value (Nodes (Id))), "dependencies");
+         for Index in 1 .. Document.Length (Dependencies) loop
+            declare
+               Other : constant String := Document.As_String (Document.Element (Dependencies, Index));
+            begin
+               Check (Task_Keys.Contains (Other), "unknown dependency: " & Other);
+               Visit (Other);
+            end;
+         end loop;
+         Active.Delete (Id);
+         Done.Insert (Id);
+      end Visit;
+   begin
+      Jsonlib.Parsers.Parse
+        (Read_Text (Path), Document, Error, (Max_Depth => 32, Max_Length => 4 * 1_024 * 1_024,
+                                            Duplicates => Jsonlib.Parsers.Refuse_Duplicates));
+      Check (not Jsonlib.Errors.Failed (Error), "catalogue is not strict JSON");
+      Check (Document.As_Integer (Document.Member (Document.Root, "schema_version")) = 1,
+             "unsupported catalogue schema");
+      Check (Field (Document.Root, "kind") = "phase12-task-catalog", "wrong catalogue discriminator");
+      Check (Field (Document.Root, "threshold_approval") = "pending",
+             "threshold approval requires a separate operator decision and native receipt");
+      Check (Document.Length (Document.Root) = 7
+             and then Document.As_Integer (Document.Member (Document.Root, "task_count")) = 94,
+             "unknown catalogue fields or incorrect task count");
+      Task_Nodes := Document.Member (Document.Root, "tasks");
+      Requirement_Nodes := Document.Member (Document.Root, "requirements");
+      Check (Document.Kind (Task_Nodes) = D.Array_Value and then Document.Kind (Requirement_Nodes) = D.Array_Value,
+             "tasks and requirements must be arrays");
+      Check (Document.Length (Task_Nodes) = 94 and then Document.Length (Requirement_Nodes) = 19,
+             "expected 94 tasks and 19 normative requirements");
+      for Index in 1 .. Document.Length (Requirement_Nodes) loop
+         declare
+            Node : constant D.Node := Document.Element (Requirement_Nodes, Index);
+            Id : constant String := Field (Node, "id");
+         begin
+            Check (not Requirement_Keys.Contains (Id), "duplicate requirement: " & Id);
+            Check (Field (Node, "text") /= "" and then Field (Node, "criteria") /= "", "empty requirement");
+            Check (Field (Node, "approval") =
+                   (if Id = "REQ-P12-QUALIFICATION" then "thresholds_pending" else "implementation_plan"),
+                   "unsupported requirement approval authority");
+            Requirement_Keys.Insert (Id);
+         end;
+      end loop;
+      for Index in 1 .. Document.Length (Task_Nodes) loop
+         declare
+            Node : constant D.Node := Document.Element (Task_Nodes, Index);
+            Id : constant String := Field (Node, "id");
+         begin
+            Check (not Task_Keys.Contains (Id), "duplicate task: " & Id);
+            Check (Field (Node, "goal") /= "", "empty task objective");
+            Task_Keys.Insert (Id);
+            Nodes.Insert (Id, Positive'Image (Index));
+            for Name of F.Name_Lists.Vector'
+              (["repositories", "requirements", "entry_files", "acceptance", "verification"])
+            loop
+               Check (Document.Length (Document.Member (Node, Name)) > 0, "missing task field: " & Name);
+            end loop;
+            Check (D.Is_Present (Document.Member (Node, "permissions"))
+                   and then D.Is_Present (Document.Member (Node, "evidence")), "missing authority/evidence fields");
+            Check (Field (Document.Member (Node, "permissions"), "source_scope") /= "",
+                   "missing permitted source scope");
+            declare
+               Requirements : constant D.Node := Document.Member (Node, "requirements");
+            begin
+               for Number in 1 .. Document.Length (Requirements) loop
+                  Check (Requirement_Keys.Contains (Document.As_String (Document.Element (Requirements, Number))),
+                         "task links an unknown requirement");
+                  Served.Include (Document.As_String (Document.Element (Requirements, Number)));
+               end loop;
+            end;
+            declare
+               Entries : constant D.Node := Document.Member (Node, "entry_files");
+            begin
+               Check (Document.Length (Entries) <= 64, "entry-file inventory limit exceeded");
+               for Number in 1 .. Document.Length (Entries) loop
+                  declare
+                     Entry_Node : constant D.Node := Document.Element (Entries, Number);
+                     Repository : constant String := Field (Entry_Node, "repository");
+                     Relative : constant String := Field (Entry_Node, "path");
+                  begin
+                     Check (Repository in "quality_manager" | "ada_quality" | "improve" |
+                            "model_runner" | "ada_quality_summary", "unknown repository owner");
+                     Check (F.Templates.Is_Project_Path (Relative), "unsafe entry path");
+                     Check (Ada.Directories.Exists ("../" & Repository & "/" & Relative),
+                            "missing existing entry file: " & Repository & "/" & Relative);
+                  end;
+               end loop;
+            end;
+         end;
+      end loop;
+      for Id of Task_Keys loop Visit (Id); end loop;
+      Check (Served.Length = Requirement_Keys.Length, "every requirement must have an implementation task");
+      for Name of F.Name_Lists.Vector'
+        (["implementation-plan.md", "requirements.md", "baseline.md", "integration-contracts.md",
+          "compatibility-matrix.md", "acceptance-tests.md", "implementation-status.md", "production-qualification.md"])
+      loop
+         Check (Ada.Directories.Exists ("docs/phase12/" & Name), "missing baseline document: " & Name);
+      end loop;
+   end Validate;
+
+   procedure Check_Consistency (Registration_Incomplete : Boolean := False) is
+      Findings : constant F.Consistency.Finding_List := F.Consistency.Check (Native);
+      Valid : Boolean := True;
+      use type F.Consistency.Finding_Kind;
+   begin
+      for Index in 1 .. F.Consistency.Length (Findings) loop
+         declare
+            Finding : constant F.Consistency.Finding := F.Consistency.Element (Findings, Index);
+         begin
+            if not Registration_Incomplete or else Finding.Kind /= F.Consistency.Unserved_Requirement then
+               Ada.Text_IO.Put_Line
+                 (Ada.Text_IO.Standard_Error, F.Consistency.Kind_Word (Finding.Kind) & " " &
+                  To_String (Finding.Subject) & ": " & To_String (Finding.Detail));
+               Valid := False;
+            end if;
+         end;
+      end loop;
+      Check (Valid, "native workflow consistency check failed");
+   end Check_Consistency;
+
+   procedure Open_Project (Project, Template_Path : String) is
+      Report : F.Stores.Recovery_Report;
+   begin
+      if F.Stores.Is_Initialized (Project) then
+         F.Stores.Open (Native, Project, Report, Status);
+      else
+         declare
+            Template : F.Templates.Template;
+            Registry : F.Templates.Registry;
+            Composed : F.Templates.Composition;
+            Given : F.Configurations.Value_Maps.Map;
+            Planned : F.Configurations.Plan;
+            Outcome : F.Configurations.Outcome;
+         begin
+            F.Templates.Parse (Read_Text (Template_Path), Template_Path, Template, Status);
+            Must ("parse template");
+            F.Templates.Add (Registry, Template);
+            F.Templates.Compose (Registry, F.Templates.Id (Template), Composed, Status);
+            Must ("compose template");
+            F.Configurations.Prepare (Composed, Project, Given, Planned, Status);
+            Must ("prepare initialization");
+            Check (Planned.Files.Is_Empty and then Planned.Directories.Is_Empty,
+                   "workflow initialization may not modify existing project source");
+            F.Configurations.Initialize (Native, Project, Planned, Outcome, Status);
+            if E.Is_Error (Status) then
+               for Finding of Outcome.Findings loop
+                  Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, Finding);
+               end loop;
+            end if;
+         end;
+      end if;
+      Must ("open native project");
+      declare
+         Current : F.Records.Item;
+         Changes : F.Configurations.Value_Maps.Map;
+         Planned : F.Configurations.Change_Plan;
+         Revision : Natural;
+         procedure Normalize_Bootstrap_Set (Name, Old, Desired : String) is
+            Value : constant String := F.Records.Get (Current, Name);
+         begin
+            if Canonical_Set (Value) = Canonical_Set (Old) then
+               --  Reordering also makes the public change API persist legacy space-separated sets
+               --  that it otherwise considers equivalent, although task gates require commas or lines.
+               Changes.Include (Name, Canonical_Set (Desired));
+            else
+               Check (Canonical_Set (Value) = Canonical_Set (Desired), "unexpected programme configuration: " & Name);
+            end if;
+         end Normalize_Bootstrap_Set;
+      begin
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read programme configuration");
+         if F.Records.Get (Current, "profile.catalog") = Catalogue_Check then
+            --  Strengthen the bootstrap profile through a versioned public configuration change.
+            --  No arbitrary existing verification profile or source permission is replaced.
+            Changes.Include ("profile.catalog", Acceptance_Profile);
+         else
+            Check (F.Records.Get (Current, "profile.catalog") = Acceptance_Profile,
+                   "existing catalogue profile differs; operator reconciliation required");
+         end if;
+         Normalize_Bootstrap_Set ("set.repository.skip", "obj bin alire .build .model_runner",
+                                  "obj" & ASCII.LF & "bin" & ASCII.LF & "alire" & ASCII.LF &
+                                  ".build" & ASCII.LF & ".model_runner");
+         if F.Records.Get (Current, "set.execution.allowed") = "tools/bin/phase12_native alr git" then
+            Changes.Include ("set.execution.allowed", "tools/bin/phase12_native" & ASCII.LF &
+                             "tests/bin/phase12_native_tests" & ASCII.LF & "alr" & ASCII.LF & "git");
+         else
+            Normalize_Bootstrap_Set
+              ("set.execution.allowed", "tools/bin/phase12_native tests/bin/phase12_native_tests alr git",
+               "tools/bin/phase12_native" & ASCII.LF & "tests/bin/phase12_native_tests" & ASCII.LF &
+               "alr" & ASCII.LF & "git");
+         end if;
+         Normalize_Bootstrap_Set
+           ("set.task.gates.phase12_catalog", "verification children no_blocking_issue integration", Catalogue_Gates);
+         Normalize_Bootstrap_Set
+           ("set.task.gates.phase12_program",
+            "verification children no_blocking_issue integration implementation_present" & ASCII.LF &
+            "traceability_sufficient documentation_current", Programme_Gates);
+         if not Changes.Is_Empty then
+            F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+            Must ("plan programme configuration correction");
+            F.Configurations.Reconfigure (Native, Planned, Revision, Status);
+            Must ("record programme configuration correction");
+         end if;
+         Check (F.Tasks.Gate_Names (Native, "phase12_catalog").Length = 4
+                and then F.Tasks.Gate_Names (Native, "phase12_program").Length = 7,
+                "programme gates must be separate native gate names");
+      end;
+      --  An interrupted registration may have accepted requirements before linking their tasks.
+      --  All findings, including unserved requirements, are mandatory checks after registration.
+      Check_Consistency (Registration_Incomplete => True);
+      declare
+         Written : Boolean;
+      begin
+         F.Git.Keep_Policy (Native, Written, Status);
+         Must ("native repository policy");
+      end;
+   end Open_Project;
+
+   procedure Register is
+      Change : F.Stores.Transaction;
+      New_Id : Unbounded_String;
+   begin
+      for Native_Id of F.Tasks.List (Native) loop
+         declare
+            Value : F.Records.Item;
+         begin
+            F.Tasks.Definition (Native, Native_Id, Value, Status);
+            Must ("index native task");
+            declare
+               Id : constant String := Task_Field (Value, "phase12_id");
+            begin
+               if Id /= "" then
+                  if Task_Ids.Contains (Id) then
+                     Check (F.Tasks.State_Of (Native, Native_Id) in "rejected" | "cancelled",
+                            "duplicate native task binding: " & Id);
+                  else
+                     Task_Ids.Insert (Id, Native_Id);
+                  end if;
+               end if;
+            end;
+         end;
+      end loop;
+      for Index in 1 .. Document.Length (Requirement_Nodes) loop
+         declare
+            Node : constant D.Node := Document.Element (Requirement_Nodes, Index);
+            Id : constant String := Field (Node, "id");
+            Found : Boolean := False;
+         begin
+            for Native_Id of F.Intent.List (Native, F.Intent.Requirement) loop
+               declare
+                  Value : F.Intent.Entity;
+               begin
+                  F.Intent.Read (Native, F.Intent.Requirement, Native_Id, Value, Status);
+                  Must ("read native requirement");
+                  if To_String (Value.Provenance) = "phase12:" & Id then
+                     Check (not Found, "duplicate native requirement binding: " & Id);
+                     Check (To_String (Value.Text) = Field (Node, "text")
+                            and then To_String (Value.Criteria) = Field (Node, "criteria"),
+                            "requirement conflict: " & Id);
+                     Requirement_Ids.Include (Id, Native_Id);
+                     Found := True;
+                  end if;
+               end;
+            end loop;
+            if not Found then
+               Change := F.Stores.No_Changes;
+               F.Intent.Propose
+                 (Native, Change, F.Intent.Requirement, "P12", Id, Field (Node, "text"), Field (Node, "criteria"),
+                  "docs/phase12/requirements.md", "phase12:" & Id, "project", New_Id, Status);
+               Must ("propose requirement");
+               F.Stores.Commit (Native, Change, Status);
+               Must ("commit requirement");
+               Requirement_Ids.Include (Id, To_String (New_Id));
+            end if;
+            if Field (Node, "approval") = "implementation_plan"
+              and then F.Intent.State_Of (Native, F.Intent.Requirement, Requirement_Ids (Id)) = "candidate"
+            then
+               Change := F.Stores.No_Changes;
+               F.Intent.Move (Native, Change, F.Intent.Requirement, Requirement_Ids (Id), "accepted",
+                              F.Transitions.Ordinary_Only, Status, Actor => "operator:phase12-plan");
+               Must ("accept operator requirement");
+               F.Stores.Commit (Native, Change, Status);
+               Must ("commit requirement acceptance");
+            end if;
+         end;
+      end loop;
+      for Index in 1 .. Document.Length (Task_Nodes) loop
+         declare
+            Node : constant D.Node := Document.Element (Task_Nodes, Index);
+            Id : constant String := Field (Node, "id");
+            Fields : F.Tasks.Field_Map;
+            Requirements : constant D.Node := Document.Member (Node, "requirements");
+            Linked : Unbounded_String;
+         begin
+            for Number in 1 .. Document.Length (Requirements) loop
+               if Number > 1 then Append (Linked, ASCII.LF); end if;
+               Append (Linked, Requirement_Ids (Document.As_String (Document.Element (Requirements, Number))));
+            end loop;
+            Fields.Include ("title", Id & ": " & Field (Node, "goal"));
+            Fields.Include ("kind", (if Id in "TASK-1200-01" | "TASK-1200-02"
+                                    then "phase12_catalog" else "phase12_program"));
+            Fields.Include ("component", "phase12");
+            Fields.Include ("phase12_id", Id);
+            Fields.Include ("repository", Encoded (Node, "repositories"));
+            Fields.Include ("requirements", To_String (Linked));
+            Fields.Include ("entry_files", Encoded (Node, "entry_files"));
+            Fields.Include ("permitted_modifications", Encoded (Node, "permissions"));
+            Fields.Include ("acceptance", Encoded (Node, "acceptance"));
+            Fields.Include ("verification", Encoded (Node, "verification"));
+            Fields.Include
+              ("evidence", "Native execution/verification IDs and committed owner revisions are required.");
+            if Task_Ids.Contains (Id) then
+               declare
+                  Value : F.Records.Item;
+                  Native_Id : constant String := Task_Ids (Id);
+               begin
+                  F.Tasks.Definition (Native, Native_Id, Value, Status);
+                  Must ("read native task");
+                     for Cursor in Fields.Iterate loop
+                        if F.Configurations.Value_Maps.Key (Cursor) /= "requirements" then
+                           Check (Task_Field (Value, F.Configurations.Value_Maps.Key (Cursor)) =
+                                  F.Configurations.Value_Maps.Element (Cursor), "task conflict: " & Id);
+                        end if;
+                     end loop;
+                     for Cursor in Fields.Iterate loop
+                        declare
+                           Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+                           Expected : constant String := F.Configurations.Value_Maps.Element (Cursor);
+                           Existing : constant String := Task_Field (Value, Name);
+                        begin
+                           if Name = "requirements" and then Existing /= Expected then
+                              for Requirement of Requirement_Ids loop
+                                 Check
+                                   (Ada.Strings.Fixed.Index (ASCII.LF & Existing & ASCII.LF,
+                                                            ASCII.LF & Requirement & ASCII.LF) = 0
+                                    or else Ada.Strings.Fixed.Index (ASCII.LF & Expected & ASCII.LF,
+                                                                    ASCII.LF & Requirement & ASCII.LF) /= 0,
+                                    "requirement removal conflicts with native task: " & Id);
+                              end loop;
+                              declare
+                                 Added : F.Tasks.Field_Map;
+                              begin
+                                 Added.Include ("requirements", Expected);
+                                 Change := F.Stores.No_Changes;
+                                 F.Tasks.Revise (Native, Change, Native_Id, Added, Status);
+                                 Must ("extend task requirement links");
+                                 F.Stores.Commit (Native, Change, Status);
+                                 Must ("commit requirement extension");
+                              end;
+                           else
+                              Check (Existing = Expected, "task conflict: " & Id);
+                           end if;
+                        end;
+                     end loop;
+               end;
+            else
+               Change := F.Stores.No_Changes;
+               F.Tasks.Create (Native, Change, Fields, "user", "phase12:" & Id, New_Id, Status);
+               Must ("create task " & Id);
+               F.Stores.Commit (Native, Change, Status);
+               Must ("commit task");
+               Task_Ids.Include (Id, To_String (New_Id));
+            end if;
+         end;
+      end loop;
+      for Index in 1 .. Document.Length (Task_Nodes) loop
+         declare
+            Node : constant D.Node := Document.Element (Task_Nodes, Index);
+            Id : constant String := Field (Node, "id");
+            Dependencies : constant D.Node := Document.Member (Node, "dependencies");
+            Requirements : constant D.Node := Document.Member (Node, "requirements");
+            Value : F.Records.Item;
+         begin
+            for Number in 1 .. Document.Length (Dependencies) loop
+               declare
+                  Other : constant String := Task_Ids (Document.As_String (Document.Element (Dependencies, Number)));
+               begin
+                  F.Tasks.Definition (Native, Task_Ids (Id), Value, Status);
+                  Must ("read dependencies");
+                  if Ada.Strings.Fixed.Index (ASCII.LF & F.Records.Get (Value, "depends_on") & ASCII.LF,
+                                             ASCII.LF & Other & ASCII.LF) = 0
+                  then
+                     Change := F.Stores.No_Changes;
+                     F.Tasks.Add_Dependency (Native, Change, Task_Ids (Id), Other, Status);
+                     Must ("add native dependency");
+                     F.Stores.Commit (Native, Change, Status);
+                     Must ("commit dependency");
+                  end if;
+               end;
+            end loop;
+            for Number in 1 .. Document.Length (Requirements) loop
+               declare
+                  Requirement : constant String :=
+                    Requirement_Ids (Document.As_String (Document.Element (Requirements, Number)));
+                  Links : constant F.Name_Lists.Vector :=
+                    F.Intent.Links (Native, F.Intent.Requirement, Requirement, F.Intent.Task_Link);
+               begin
+                  if not Links.Contains (Task_Ids (Id)) then
+                     Change := F.Stores.No_Changes;
+                     F.Intent.Link (Native, Change, F.Intent.Requirement, Requirement,
+                                    F.Intent.Task_Link, Task_Ids (Id), Status);
+                     Must ("link native requirement");
+                     F.Stores.Commit (Native, Change, Status);
+                     Must ("commit requirement link");
+                  end if;
+               end;
+            end loop;
+         end;
+      end loop;
+   end Register;
+
+   procedure Repair_Duplicates is
+      Seen : Sets.Set;
+      Change : F.Stores.Transaction;
+   begin
+      --  Explicit repair of the initial adapter's field-prefix defect; native history is retained.
+      for Native_Id of F.Tasks.List (Native) loop
+         declare
+            Value : F.Records.Item;
+         begin
+            F.Tasks.Definition (Native, Native_Id, Value, Status);
+            Must ("read registration repair candidate");
+            declare
+               Id : constant String := Task_Field (Value, "phase12_id");
+            begin
+               if Id /= "" and then F.Tasks.State_Of (Native, Native_Id) not in "rejected" | "cancelled" then
+                  if Seen.Contains (Id) then
+                     Check (F.Tasks.State_Of (Native, Native_Id) = "candidate"
+                            and then F.Records.Get (Value, "origin") = "phase12:" & Id,
+                            "repair refuses active or unrelated duplicate tasks");
+                     Change := F.Stores.No_Changes;
+                     F.Tasks.Move (Native, Change, Native_Id, "rejected", "duplicate registration field-prefix defect",
+                                   Status => Status, Actor => F.Transitions.User);
+                     Must ("reject accidental duplicate");
+                     F.Stores.Commit (Native, Change, Status);
+                     Must ("persist registration repair");
+                  else
+                     Seen.Insert (Id);
+                  end if;
+               end if;
+            end;
+         end;
+      end loop;
+   end Repair_Duplicates;
+
+   procedure Start_Task (Id : String) is
+      Change : F.Stores.Transaction;
+      Native_Id : constant String := Task_Ids (Id);
+   begin
+      if F.Tasks.State_Of (Native, Native_Id) = "candidate" then
+         Change := F.Stores.No_Changes;
+         F.Tasks.Move (Native, Change, Native_Id, "accepted", "operator programme", Status => Status,
+                       Actor => F.Transitions.User);
+         Must ("accept task");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("commit task acceptance");
+      end if;
+      if F.Tasks.State_Of (Native, Native_Id) = "accepted" then
+         Change := F.Stores.No_Changes;
+         F.Tasks.Move (Native, Change, Native_Id, "running", "validate programme", Status => Status);
+         Must ("start task verification generation");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("commit task start");
+      end if;
+   end Start_Task;
+
+   procedure Verify (Id : String) is
+      Change : F.Stores.Transaction;
+      Evidence : Unbounded_String;
+      Passed : Boolean;
+      Native_Id : constant String := Task_Ids (Id);
+   begin
+      Check (Id in "TASK-1200-01" | "TASK-1200-02", "registration verification cannot certify implementation tasks");
+      Start_Task (Id);
+      Change := F.Stores.No_Changes;
+      F.Verification.Run_Profile (Native, Change, "catalog", Native_Id, Evidence, Passed, Status);
+      Must ("run native verification");
+      F.Stores.Commit (Native, Change, Status);
+      Must ("commit verification evidence");
+      Check (Passed, "native catalogue verification failed: " & To_String (Evidence));
+      if F.Tasks.State_Of (Native, Native_Id) = "running" then
+         Change := F.Stores.No_Changes;
+         F.Tasks.Move (Native, Change, Native_Id, "verification", "independent check passed", Status => Status);
+         Must ("enter verification");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("commit verification state");
+      end if;
+      if F.Tasks.State_Of (Native, Native_Id) /= "complete" then
+         Change := F.Stores.No_Changes;
+         F.Verification.Complete_Task (Native, Change, Native_Id, Status);
+         Must ("complete through native gates");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("commit completion");
+      end if;
+      Ada.Text_IO.Put_Line (Id & " " & Native_Id & " " & To_String (Evidence));
+   end Verify;
+begin
+   if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) = "--version" then
+      Ada.Text_IO.Put_Line ("phase12-native 1");
+      return;
+   end if;
+   Check (Ada.Command_Line.Argument_Count >= 2,
+          "usage: phase12_native check|register|verify CATALOG [PROJECT TEMPLATE TASK]");
+   Check (Ada.Command_Line.Argument (1) in "check" | "register" | "verify" | "repair-registration" | "start-baseline",
+          "unsupported command");
+   Check ((Ada.Command_Line.Argument (1) = "check" and then Ada.Command_Line.Argument_Count = 2)
+          or else (Ada.Command_Line.Argument (1) in "register" | "repair-registration" | "start-baseline"
+                   and then Ada.Command_Line.Argument_Count = 4)
+          or else (Ada.Command_Line.Argument (1) = "verify" and then Ada.Command_Line.Argument_Count = 5),
+          "incorrect command arguments");
+   Validate (Ada.Command_Line.Argument (2));
+   if Ada.Command_Line.Argument (1) = "check" then
+      Ada.Text_IO.Put_Line ("Phase 12 catalogue: 94 tasks, 19 requirements, acyclic qualified dependencies");
+      return;
+   end if;
+   Check (Ada.Command_Line.Argument_Count >= 4, "native registration requires project and template");
+   Open_Project (Ada.Command_Line.Argument (3), Ada.Command_Line.Argument (4));
+   if Ada.Command_Line.Argument (1) = "repair-registration" then Repair_Duplicates; end if;
+   Register;
+   Check_Consistency;
+   if Ada.Command_Line.Argument (1) = "start-baseline" then
+      Check (F.Tasks.State_Of (Native, Task_Ids ("TASK-1200-01")) = "complete", "repository baseline must complete");
+      Start_Task ("TASK-1200-03");
+      Ada.Text_IO.Put_Line ("TASK-1200-03 " & Task_Ids ("TASK-1200-03") & " " &
+                            F.Tasks.State_Of (Native, Task_Ids ("TASK-1200-03")));
+   elsif Ada.Command_Line.Argument (1) = "verify" then
+      Check (Ada.Command_Line.Argument_Count = 5, "verification requires programme task ID");
+      Verify (Ada.Command_Line.Argument (5));
+   else
+      Check (Ada.Command_Line.Argument (1) in "register" | "repair-registration", "unsupported command");
+      for Cursor in Task_Ids.Iterate loop
+         Ada.Text_IO.Put_Line (Maps.Key (Cursor) & "=" & Maps.Element (Cursor));
+      end loop;
+   end if;
+   F.Stores.Close (Native);
+exception
+   when Error : others =>
+      F.Stores.Close (Native);
+      Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, Ada.Exceptions.Exception_Message (Error));
+      Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
+end Phase12_Native;

@@ -1,0 +1,28 @@
+model_runner-record 1
+schema_id 13
+result.object
+schema_version 1
+1
+entity_id 20
+RES-ACD2B62117D81C8F
+revision 1
+1
+created_at 32
+2026-12-03T18:55:40.81000000003Z
+payload 78
+Phase 12 catalogue: 94 tasks, 19 requirements, acyclic qualified dependencies
+
+payload_fingerprint 16
+3c4297137ea8face
+payload_size 2
+78
+producer 9
+execution
+provenance 63
+: tools/bin/phase12_native check docs/phase12/task-catalog.json
+references 0
+
+result_type 12
+verification
+summary 71
+output of tools/bin/phase12_native check docs/phase12/task-catalog.json

@@ -1,0 +1,29 @@
+model_runner-record 1
+schema_id 13
+intent.entity
+schema_version 1
+1
+entity_id 22
+REQ-P12-005-REV-000001
+revision 1
+1
+criteria 121
+Mandatory Phase 12 acceptance gates and the linked task-specific positive, negative, concurrency and recovery cases pass.
+kind 11
+requirement
+meaning 16
+87d3be52b5ac2b94
+provenance 25
+phase12:REQ-P12-CANDIDATE
+revision_of 11
+REQ-P12-005
+scope 7
+project
+source 28
+docs/phase12/requirements.md
+state 9
+candidate
+text 122
+Candidate export is immutable, isolated, fresh and separately assessed; registered-source reporting remains authoritative.
+title 17
+REQ-P12-CANDIDATE

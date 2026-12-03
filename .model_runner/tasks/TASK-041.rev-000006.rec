@@ -1,0 +1,47 @@
+model_runner-record 1
+schema_id 15
+task.definition
+schema_version 1
+1
+entity_id 19
+TASK-041-REV-000006
+revision 1
+1
+acceptance 216
+["Test pins, closures, cycles, unresolved identities, overlays, concurrency, regressions and restart.","Reject missing evidence, unsupported contracts and mismatched identities; preserve unrelated state on failure."]
+component 7
+phase12
+created_by 4
+user
+created_sequence 2
+41
+depends_on 44
+TASK-033
+TASK-034
+TASK-035
+TASK-036
+TASK-037
+field.entry_files 1281
+[{"path":"src/quality_manager-model.ads","repository":"quality_manager"},{"path":"src/quality_manager-storage.ads","repository":"quality_manager"},{"path":"src/quality_manager-transitions.adb","repository":"quality_manager"},{"path":"src/quality_manager-verification.ads","repository":"quality_manager"},{"path":"src/ada_quality-types.ads","repository":"ada_quality"},{"path":"src/ada_quality-storage.ads","repository":"ada_quality"},{"path":"src/ada_quality-persistence.ads","repository":"ada_quality"},{"path":"src/ada_quality-execution.ads","repository":"ada_quality"},{"path":"src/improve-verification.ads","repository":"improve"},{"path":"src/improve-storage.ads","repository":"improve"},{"path":"src/improve-operations-verification.adb","repository":"improve"},{"path":"src/library/model_runner-framework-work.ads","repository":"model_runner"},{"path":"src/library/model_runner-framework-workspaces.ads","repository":"model_runner"},{"path":"src/library/model_runner-cli-headless_work.adb","repository":"model_runner"},{"path":"src/ada_quality_summary-repository.ads","repository":"ada_quality_summary"},{"path":"src/ada_quality_summary-reports-assembly.adb","repository":"ada_quality_summary"},{"path":"src/ada_quality_summary-model.ads","repository":"ada_quality_summary"}]
+field.evidence 77
+Native execution/verification IDs and committed owner revisions are required.
+field.permitted_modifications 355
+{"conditional_authority":"Sensitive modifications, integrations, external notifications and activation retain their explicit policy/operator gates.","forbidden":["private native records","weakened gates","unauthorized production activation","unapproved destructive recovery"],"source_scope":"owning repository source/tests/schemas/docs/config/tools only"}
+field.phase12_id 11
+TASK-12C-09
+field.repository 80
+["quality_manager","ada_quality","improve","model_runner","ada_quality_summary"]
+field.verification 251
+["warnings-as-errors validation build","owning AUnit positive/negative and applicable concurrency/recovery cases","complete exact-source production coverage >=90%","applicable GNATprove and GNATdoc","applicable independent Ada Quality release checks"]
+kind 15
+phase12_program
+origin 19
+phase12:TASK-12C-09
+requirements 35
+REQ-P12-010
+REQ-P12-017
+REQ-P12-018
+revision_of 8
+TASK-041
+title 45
+TASK-12C-09: Qualify dependency orchestration

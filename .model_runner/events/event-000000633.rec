@@ -1,0 +1,23 @@
+model_runner-record 1
+schema_id 12
+event.record
+schema_version 1
+1
+entity_id 13
+EVT-000000633
+revision 1
+1
+detail 257
+revision 4
+set.repository.skip: obj, bin, alire, .build, .model_runner -> .build, .model_runner, alire, bin, obj
+set.task.gates.phase12_catalog: verification, children, no_blocking_issue, integration -> children, integration, no_blocking_issue, verification
+event_kind 21
+Configuration_Changed
+occurred_at 20
+2026-12-03T19:04:33Z
+sequence 9
+000000633
+subject 7
+PROJECT
+transaction 13
+TXN-000000632

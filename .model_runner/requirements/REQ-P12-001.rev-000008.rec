@@ -1,0 +1,40 @@
+model_runner-record 1
+schema_id 13
+intent.entity
+schema_version 1
+1
+entity_id 22
+REQ-P12-001-REV-000008
+revision 1
+1
+accepted_by 21
+operator:phase12-plan
+criteria 121
+Mandatory Phase 12 acceptance gates and the linked task-specific positive, negative, concurrency and recovery cases pass.
+kind 11
+requirement
+links.task_link 53
+TASK-001
+TASK-002
+TASK-003
+TASK-083
+TASK-084
+TASK-085
+meaning 16
+7afbafae87f4db48
+moved_by 21
+operator:phase12-plan
+provenance 24
+phase12:REQ-P12-BASELINE
+revision_of 11
+REQ-P12-001
+scope 7
+project
+source 28
+docs/phase12/requirements.md
+state 8
+accepted
+text 140
+Freeze and verify exact component revisions, executable provenance, storage schemas and supported contracts before dependent implementation.
+title 16
+REQ-P12-BASELINE

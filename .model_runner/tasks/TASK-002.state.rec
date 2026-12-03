@@ -1,0 +1,25 @@
+model_runner-record 1
+schema_id 12
+task.runtime
+schema_version 1
+1
+entity_id 14
+TASK-002-STATE
+revision 1
+5
+accepted_by 9
+user bent
+current_verification 10
+VER-000003
+generation 1
+1
+served.REQ-P12-001 16
+7afbafae87f4db48
+served.REQ-P12-002 16
+e574e7124d5aab53
+served.REQ-P12-017 16
+458eaa5f21983381
+served.REQ-P12-018 16
+5f4ca5b3e4cab5b6
+state 8
+complete

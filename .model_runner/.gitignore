@@ -1,0 +1,6 @@
+# Written by model_runner from scalar repository.state_policy = portable.
+# Change the policy, not this file.
+/runtime/
+/workspaces/
+/indexes/
+/derivations/

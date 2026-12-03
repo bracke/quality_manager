@@ -175,14 +175,18 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-001"
+        },
         "native_execution_ids": [],
-        "native_verification_ids": [],
+        "native_verification_ids": [
+          "VER-000002"
+        ],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "native_verified"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
-      "status": "planned"
+      "status": "complete"
     },
     {
       "id": "TASK-1200-02",
@@ -240,14 +244,18 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-002"
+        },
         "native_execution_ids": [],
-        "native_verification_ids": [],
+        "native_verification_ids": [
+          "VER-000003"
+        ],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "native_verified"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
-      "status": "planned"
+      "status": "complete"
     },
     {
       "id": "TASK-1200-03",
@@ -361,14 +369,16 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-003"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "baseline_running"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
-      "status": "planned"
+      "status": "in_progress"
     },
     {
       "id": "TASK-12A-01",
@@ -426,11 +436,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-004"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -443,6 +455,7 @@
       ],
       "operational": false,
       "requirements": [
+        "REQ-P12-MIGRATION",
         "REQ-P12-ASSESSMENT",
         "REQ-P12-OWNERSHIP",
         "REQ-P12-CONTRACTS",
@@ -491,11 +504,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-005"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -556,11 +571,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-006"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -621,11 +638,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-007"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -686,11 +705,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-008"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -747,11 +768,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-009"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -813,11 +836,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-010"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -891,11 +916,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-011"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -952,11 +979,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-012"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1018,11 +1047,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-013"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1083,11 +1114,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-014"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1148,11 +1181,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-015"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1210,11 +1245,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-016"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1275,11 +1312,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-017"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1353,11 +1392,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-018"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1488,11 +1529,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-019"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1552,11 +1595,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-020"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1616,11 +1661,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-021"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1680,11 +1727,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-022"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1744,11 +1793,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-023"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1825,11 +1876,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-024"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1902,11 +1955,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-025"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -1966,11 +2021,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-026"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2086,11 +2143,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-027"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2150,11 +2209,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-028"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2214,11 +2275,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-029"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2278,11 +2341,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-030"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2342,11 +2407,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-031"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2465,11 +2532,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-032"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2529,11 +2598,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-033"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2593,11 +2664,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-034"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2657,11 +2730,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-035"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2721,11 +2796,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-036"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2802,11 +2879,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-037"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2866,11 +2945,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-038"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2930,11 +3011,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-039"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -2994,11 +3077,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-040"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3121,11 +3206,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-041"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3185,11 +3272,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-042"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3248,11 +3337,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-043"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3311,11 +3402,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-044"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3374,11 +3467,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-045"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3437,11 +3532,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-046"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3500,11 +3597,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-047"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3563,11 +3662,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-048"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3640,11 +3741,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-049"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3703,11 +3806,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-050"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3766,11 +3871,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-051"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3829,11 +3936,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-052"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3892,11 +4001,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-053"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -3955,11 +4066,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-054"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4019,11 +4132,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-055"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4082,11 +4197,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-056"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4145,11 +4262,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-057"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4223,11 +4342,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-058"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4290,11 +4411,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-059"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4354,11 +4477,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-060"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4418,11 +4543,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-061"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4482,11 +4609,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-062"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4546,11 +4675,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-063"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4610,11 +4741,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-064"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4674,11 +4807,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-065"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4738,11 +4873,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-066"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4802,11 +4939,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-067"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4866,11 +5005,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-068"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -4986,11 +5127,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-069"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5050,11 +5193,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-070"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5114,11 +5259,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-071"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5191,11 +5338,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-072"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5255,11 +5404,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-073"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5319,11 +5470,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-074"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5396,11 +5549,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-075"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5460,11 +5615,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-076"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5537,11 +5694,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-077"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5601,11 +5760,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-078"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5665,11 +5826,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-079"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5729,11 +5892,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-080"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5858,11 +6023,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-081"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -5922,11 +6089,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-082"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -6043,11 +6212,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-083"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -6164,11 +6335,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-084"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -6285,11 +6458,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-085"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -6406,11 +6581,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-086"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -6527,11 +6704,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-087"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -6650,11 +6829,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-088"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -6771,11 +6952,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-089"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -6836,11 +7019,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-090"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -6957,11 +7142,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-091"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -7022,11 +7209,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-092"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -7087,11 +7276,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-093"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"
@@ -7152,11 +7343,13 @@
         "applicable independent Ada Quality release checks"
       ],
       "evidence": {
-        "native_task_ids": {},
+        "native_task_ids": {
+          "quality_manager": "TASK-094"
+        },
         "native_execution_ids": [],
         "native_verification_ids": [],
         "committed_revisions": {},
-        "status": "not_registered"
+        "status": "registered_programme_definition"
       },
       "cross_repository_rule": "Native programme dependencies do not prove another repository's completion; require committed producer revision and verified compatible contract.",
       "status": "planned"

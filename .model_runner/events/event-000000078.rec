@@ -1,0 +1,21 @@
+model_runner-record 1
+schema_id 12
+event.record
+schema_version 1
+1
+entity_id 13
+EVT-000000078
+revision 1
+1
+detail 47
+TASK-12C-08: Report dependency state and impact
+event_kind 22
+Task_Candidate_Created
+occurred_at 20
+2026-12-03T18:29:33Z
+sequence 9
+000000078
+subject 8
+TASK-040
+transaction 13
+TXN-000000078

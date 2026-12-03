@@ -1,0 +1,28 @@
+model_runner-record 1
+schema_id 13
+result.object
+schema_version 1
+1
+entity_id 20
+RES-B66DD0033078F144
+revision 1
+1
+created_at 32
+2026-12-03T18:55:20.60000000001Z
+payload 17
+phase12-native 1
+
+payload_fingerprint 16
+353a489f3c013e48
+payload_size 2
+17
+producer 9
+execution
+provenance 36
+: tools/bin/phase12_native --version
+references 0
+
+result_type 12
+verification
+summary 44
+output of tools/bin/phase12_native --version

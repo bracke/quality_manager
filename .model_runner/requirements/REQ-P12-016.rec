@@ -1,0 +1,34 @@
+model_runner-record 1
+schema_id 13
+intent.entity
+schema_version 1
+1
+entity_id 11
+REQ-P12-016
+revision 1
+4
+accepted_by 21
+operator:phase12-plan
+criteria 121
+Mandatory Phase 12 acceptance gates and the linked task-specific positive, negative, concurrency and recovery cases pass.
+kind 11
+requirement
+links.task_link 17
+TASK-099
+TASK-005
+meaning 16
+f0b8e854b16b542c
+moved_by 21
+operator:phase12-plan
+provenance 25
+phase12:REQ-P12-MIGRATION
+scope 7
+project
+source 28
+docs/phase12/requirements.md
+state 8
+accepted
+text 119
+Migrations are atomic, restart-safe, identity-preserving and history-preserving; newer unsupported schemas fail closed.
+title 17
+REQ-P12-MIGRATION

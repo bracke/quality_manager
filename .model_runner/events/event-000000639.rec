@@ -1,0 +1,21 @@
+model_runner-record 1
+schema_id 12
+event.record
+schema_version 1
+1
+entity_id 13
+EVT-000000639
+revision 1
+1
+detail 34
+candidate -> accepted by user bent
+event_kind 13
+Task_Accepted
+occurred_at 20
+2026-12-03T19:33:21Z
+sequence 9
+000000639
+subject 8
+TASK-002
+transaction 13
+TXN-000000637

@@ -1,0 +1,57 @@
+model_runner-record 1
+schema_id 13
+intent.entity
+schema_version 1
+1
+entity_id 22
+REQ-P12-012-REV-000025
+revision 1
+1
+accepted_by 21
+operator:phase12-plan
+criteria 121
+Mandatory Phase 12 acceptance gates and the linked task-specific positive, negative, concurrency and recovery cases pass.
+kind 11
+requirement
+links.task_link 206
+TASK-049
+TASK-050
+TASK-051
+TASK-052
+TASK-053
+TASK-054
+TASK-071
+TASK-072
+TASK-073
+TASK-074
+TASK-075
+TASK-076
+TASK-077
+TASK-078
+TASK-079
+TASK-080
+TASK-081
+TASK-082
+TASK-143
+TASK-144
+TASK-145
+TASK-146
+TASK-147
+meaning 16
+e065e553cbf13b64
+moved_by 21
+operator:phase12-plan
+provenance 25
+phase12:REQ-P12-RESOURCES
+revision_of 11
+REQ-P12-012
+scope 7
+project
+source 28
+docs/phase12/requirements.md
+state 8
+accepted
+text 150
+Authoritative resource estimates and atomic reservations constrain scheduling; unknown capacity defers, configured concurrency remains an upper bound.
+title 17
+REQ-P12-RESOURCES

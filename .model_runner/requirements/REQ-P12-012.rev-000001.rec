@@ -1,0 +1,29 @@
+model_runner-record 1
+schema_id 13
+intent.entity
+schema_version 1
+1
+entity_id 22
+REQ-P12-012-REV-000001
+revision 1
+1
+criteria 121
+Mandatory Phase 12 acceptance gates and the linked task-specific positive, negative, concurrency and recovery cases pass.
+kind 11
+requirement
+meaning 16
+e065e553cbf13b64
+provenance 25
+phase12:REQ-P12-RESOURCES
+revision_of 11
+REQ-P12-012
+scope 7
+project
+source 28
+docs/phase12/requirements.md
+state 9
+candidate
+text 150
+Authoritative resource estimates and atomic reservations constrain scheduling; unknown capacity defers, configured concurrency remains an upper bound.
+title 17
+REQ-P12-RESOURCES

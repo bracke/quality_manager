@@ -1,0 +1,52 @@
+model_runner-record 1
+schema_id 13
+intent.entity
+schema_version 1
+1
+entity_id 22
+REQ-P12-014-REV-000023
+revision 1
+1
+criteria 121
+Mandatory Phase 12 acceptance gates and the linked task-specific positive, negative, concurrency and recovery cases pass.
+kind 11
+requirement
+links.task_link 197
+TASK-059
+TASK-060
+TASK-061
+TASK-062
+TASK-063
+TASK-064
+TASK-065
+TASK-066
+TASK-067
+TASK-068
+TASK-069
+TASK-070
+TASK-153
+TASK-154
+TASK-155
+TASK-156
+TASK-157
+TASK-158
+TASK-159
+TASK-160
+TASK-161
+TASK-162
+meaning 16
+46510216b76ecef9
+provenance 29
+phase12:REQ-P12-QUALIFICATION
+revision_of 11
+REQ-P12-014
+scope 7
+project
+source 28
+docs/phase12/requirements.md
+state 9
+candidate
+text 144
+Derive production qualification from genuine independent evidence under operator-approved thresholds; fixtures cannot satisfy operational tasks.
+title 21
+REQ-P12-QUALIFICATION

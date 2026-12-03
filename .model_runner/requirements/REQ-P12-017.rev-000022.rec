@@ -1,0 +1,54 @@
+model_runner-record 1
+schema_id 13
+intent.entity
+schema_version 1
+1
+entity_id 22
+REQ-P12-017-REV-000022
+revision 1
+1
+accepted_by 21
+operator:phase12-plan
+criteria 121
+Mandatory Phase 12 acceptance gates and the linked task-specific positive, negative, concurrency and recovery cases pass.
+kind 11
+requirement
+links.task_link 179
+TASK-001
+TASK-002
+TASK-003
+TASK-004
+TASK-005
+TASK-006
+TASK-007
+TASK-008
+TASK-009
+TASK-010
+TASK-011
+TASK-012
+TASK-013
+TASK-014
+TASK-015
+TASK-016
+TASK-017
+TASK-018
+TASK-019
+TASK-033
+meaning 16
+458eaa5f21983381
+moved_by 21
+operator:phase12-plan
+provenance 25
+phase12:REQ-P12-CONTRACTS
+revision_of 11
+REQ-P12-017
+scope 7
+project
+source 28
+docs/phase12/requirements.md
+state 8
+accepted
+text 130
+Version external contracts; validate discriminator, identity, completeness and enums; commit producers before dependent consumers.
+title 17
+REQ-P12-CONTRACTS

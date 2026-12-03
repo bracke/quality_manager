@@ -1,0 +1,21 @@
+model_runner-record 1
+schema_id 12
+event.record
+schema_version 1
+1
+entity_id 13
+EVT-000000001
+revision 1
+1
+detail 17
+phase12-programme
+event_kind 19
+Project_Initialized
+occurred_at 20
+2026-12-03T18:29:31Z
+sequence 9
+000000001
+subject 7
+PROJECT
+transaction 13
+TXN-000000001

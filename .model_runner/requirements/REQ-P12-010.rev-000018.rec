@@ -1,0 +1,50 @@
+model_runner-record 1
+schema_id 13
+intent.entity
+schema_version 1
+1
+entity_id 22
+REQ-P12-010-REV-000018
+revision 1
+1
+accepted_by 21
+operator:phase12-plan
+criteria 121
+Mandatory Phase 12 acceptance gates and the linked task-specific positive, negative, concurrency and recovery cases pass.
+kind 11
+requirement
+links.task_link 143
+TASK-033
+TASK-034
+TASK-035
+TASK-036
+TASK-037
+TASK-038
+TASK-039
+TASK-040
+TASK-041
+TASK-127
+TASK-128
+TASK-129
+TASK-130
+TASK-131
+TASK-132
+TASK-133
+meaning 16
+ab6e138bc90ad879
+moved_by 21
+operator:phase12-plan
+provenance 28
+phase12:REQ-P12-DEPENDENCIES
+revision_of 11
+REQ-P12-010
+scope 7
+project
+source 28
+docs/phase12/requirements.md
+state 8
+accepted
+text 159
+Use source-qualified dependency graph generations and bounded algorithms; mutable pins invalidate required consumers and downstream failures block integration.
+title 20
+REQ-P12-DEPENDENCIES

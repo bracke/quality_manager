@@ -1,0 +1,43 @@
+model_runner-record 1
+schema_id 15
+task.definition
+schema_version 1
+1
+entity_id 8
+TASK-110
+revision 1
+3
+acceptance 222
+["Bind candidate digest, baseline, task revision, execution generation, evidence, policy, fence and expiry.","Reject missing evidence, unsupported contracts and mismatched identities; preserve unrelated state on failure."]
+component 7
+phase12
+created_by 4
+user
+created_sequence 3
+110
+depends_on 17
+TASK-103
+TASK-109
+field.entry_files 259
+[{"path":"src/library/model_runner-framework-work.ads","repository":"model_runner"},{"path":"src/library/model_runner-framework-workspaces.ads","repository":"model_runner"},{"path":"src/library/model_runner-cli-headless_work.adb","repository":"model_runner"}]
+field.evidence 77
+Native execution/verification IDs and committed owner revisions are required.
+field.permitted_modifications 355
+{"conditional_authority":"Sensitive modifications, integrations, external notifications and activation retain their explicit policy/operator gates.","forbidden":["private native records","weakened gates","unauthorized production activation","unapproved destructive recovery"],"source_scope":"owning repository source/tests/schemas/docs/config/tools only"}
+field.phase12_id 11
+TASK-12A-13
+field.repository 16
+["model_runner"]
+field.verification 251
+["warnings-as-errors validation build","owning AUnit positive/negative and applicable concurrency/recovery cases","complete exact-source production coverage >=90%","applicable GNATprove and GNATdoc","applicable independent Ada Quality release checks"]
+kind 15
+phase12_program
+origin 19
+phase12:TASK-12A-13
+requirements 47
+REQ-P12-007
+REQ-P12-003
+REQ-P12-017
+REQ-P12-018
+title 56
+TASK-12A-13: Enforce qualified integration authorization

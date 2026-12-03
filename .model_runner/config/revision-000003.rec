@@ -1,0 +1,84 @@
+model_runner-record 1
+schema_id 21
+project.configuration
+schema_version 1
+1
+entity_id 17
+CONFIG-REV-000003
+revision 1
+1
+configuration_fingerprint 16
+c9e61c12d1159be6
+configuration_revision 1
+3
+map.permission.kind.phase12_catalog.request_integration 3
+off
+map.permission.kind.phase12_catalog.use_network 3
+off
+map.permission.kind.phase12_catalog.write_source 3
+off
+map.permission.kind.phase12_program.request_integration 3
+off
+map.permission.kind.phase12_program.use_network 3
+off
+map.permission.kind.phase12_program.write_source 3
+off
+map.task_field.entry_files 4
+text
+map.task_field.evidence 4
+text
+map.task_field.permitted_modifications 4
+text
+map.task_field.phase12_id 4
+text
+map.task_field.repository 4
+text
+map.task_field.verification 4
+text
+profile.catalog 144
+catalog: tools/bin/phase12_native check docs/phase12/task-catalog.json; registration[timeout=1800, keep=summary]: tests/bin/phase12_native_tests
+profile.implementation_pending 56
+implementation: tools/bin/phase12_native not-implemented
+scalar.repository.state_policy 8
+portable
+scalar.task.profile.phase12_catalog 7
+catalog
+scalar.task.profile.phase12_program 22
+implementation_pending
+scalar.verification.default 22
+implementation_pending
+scalar.work.isolation 9
+workspace
+set.components 7
+phase12
+set.execution.allowed 63
+tools/bin/phase12_native
+tests/bin/phase12_native_tests
+alr
+git
+set.repository.skip 34
+obj bin alire .build .model_runner
+set.task.gates.phase12_catalog 51
+verification children no_blocking_issue integration
+set.task.gates.phase12_program 120
+verification
+children
+no_blocking_issue
+integration
+implementation_present
+traceability_sufficient
+documentation_current
+task_kind.phase12_catalog 84
+phase12_id, repository, entry_files, permitted_modifications, verification, evidence
+task_kind.phase12_program 84
+phase12_id, repository, entry_files, permitted_modifications, verification, evidence
+template_fingerprint 16
+a2d04dc294a341a2
+template_id 17
+phase12-programme
+template_order 17
+phase12-programme
+template_origin 37
+docs/phase12/native-workflow.template
+template_version 1
+1

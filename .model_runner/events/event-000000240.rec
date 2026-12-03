@@ -1,0 +1,21 @@
+model_runner-record 1
+schema_id 12
+event.record
+schema_version 1
+1
+entity_id 13
+EVT-000000240
+revision 1
+1
+detail 18
+waits for TASK-060
+event_kind 12
+Task_Revised
+occurred_at 20
+2026-12-03T18:29:49Z
+sequence 9
+000000240
+subject 8
+TASK-061
+transaction 13
+TXN-000000240

@@ -1,0 +1,317 @@
+model_runner-record 1
+schema_id 21
+verification.evidence
+schema_version 1
+1
+entity_id 10
+VER-000003
+revision 1
+1
+changed_during 0
+
+check.0001 119
+catalog	tools/bin/phase12_native check docs/phase12/task-catalog.json	 0	0	passed	required	RES-ACD2B62117D81C8F	error	1
+check.0002 95
+registration	tests/bin/phase12_native_tests	 0	212	passed	required	RES-C56941727783527B	error	1
+checks_fingerprint 16
+dda9697f69f59548
+configuration_fingerprint 16
+8f2aedf22aebeab4
+configuration_revision 1
+4
+definition_fingerprint 16
+8f899dee00337d91
+documents_fingerprint 16
+fe5c68d94574961b
+ended_at 20
+2026-12-03T19:37:14Z
+environment.HOME 16
+05d3984cacfbbb5d
+environment.PATH 16
+35e370f57e73b476
+environment_fingerprint 16
+9f818b3653d36d90
+files 14095
+3b375b3bcc0210b6	.github/CODEOWNERS
+0eded63efad68047	.github/dependabot.yml
+7292585a97c8218e	.github/dependency-lock.txt
+156e4cc5ce50b269	.github/workflows/ci.yml
+a08cfe9cfb4f4c90	.github/workflows/dependency-drift.yml
+850625dfa4b6c18d	.gitignore
+28438d6d2cfadc24	LICENSE
+605130f07a3546c1	a-cgcaso.adb.gcov
+24eddd99d8c734e7	a-coinve.adb.gcov
+a1dbc1433525a6b7	a-coinve.ads.gcov
+e7c2bfc337c46677	a-conhel.adb.gcov
+b23c9576c5d36706	a-conhel.ads.gcov
+14c11574b210d0a6	a-convec.adb.gcov
+76d8771dc7de9e8a	a-convec.ads.gcov
+4adb0984d60c778f	a-iteint.ads.gcov
+a18b2ba7c818dc4b	a-strbou.adb.gcov
+78d54c1dc4511574	a-strbou.ads.gcov
+09627cf6e9091ec9	alire.release.toml
+edb7527c3b1f8172	alire.toml
+e1575791ae5a407b	completions/quality-manager.bash
+72ce6965f2e7830f	config/quality-manager.toml
+3da17a8f60c0e252	config/quality_manager_config.ads
+dfb0e6006a1817a4	config/quality_manager_config.gpr
+61e4947dbae6dd95	config/quality_manager_config.h
+f7448132da6d9dce	coverage/gcov-summary.txt
+0d9a281a3f19d66c	database-tables.adb.gcov
+905ae3d319e25cd4	deploy/systemd/quality-manager-maintenance.service
+32be3b373f6b4b4e	deploy/systemd/quality-manager-maintenance.timer
+2434e193acc8c89f	deploy/systemd/quality-manager.service
+62858aebc6449c19	main.adb.gcov
+b0003d033dd9257e	quality-manager-release.json
+e8cbf5ddfdefc0fe	quality_manager-approvals.adb.gcov
+945fb45e9727c6e1	quality_manager-campaigns.adb.gcov
+f26fb80efabd37c3	quality_manager-campaigns.ads.gcov
+d9f53de9ab0f7f2e	quality_manager-cli.adb.gcov
+ebf0791a80c29210	quality_manager-cli.ads.gcov
+e9c2cf0541332ebd	quality_manager-config.adb.gcov
+472c07b0f9da9658	quality_manager-dispatch.adb.gcov
+ceb8057928b077bc	quality_manager-identities.adb.gcov
+2faab564502c6451	quality_manager-integrations-improve.adb.gcov
+cca57e0a86d85602	quality_manager-integrations-json_cli.adb.gcov
+dd0468f5da46dab7	quality_manager-integrations-processes.adb.gcov
+6424e50a7be55b6a	quality_manager-integrations-quality.adb.gcov
+7dcfeb867acbf860	quality_manager-integrations-runner.adb.gcov
+3a5335b66d1208dc	quality_manager-integrations-summary.adb.gcov
+4340caad6b507b87	quality_manager-journal.adb.gcov
+a1dd5016c849f033	quality_manager-maintenance.adb.gcov
+4f1fabd2a99a01d5	quality_manager-maintenance.ads.gcov
+a5a7ab81ee5c57d4	quality_manager-planning.adb.gcov
+186a8068bf4d56bd	quality_manager-policies.adb.gcov
+1c7f75a2e8d5c6bb	quality_manager-priorities.adb.gcov
+31af5dd84ca93dd4	quality_manager-recovery.adb.gcov
+c1d3fb209950a37d	quality_manager-recovery.ads.gcov
+ac09ec433a49ddff	quality_manager-releases.adb.gcov
+104a508fe992da15	quality_manager-releases.ads.gcov
+415d9f221c406f90	quality_manager-reporting.adb.gcov
+bf794ac989ed9ec1	quality_manager-results.adb.gcov
+75345fab0e5ce47b	quality_manager-results.ads.gcov
+77d54e75132ec67d	quality_manager-scheduler.adb.gcov
+6cb92c62575492e8	quality_manager-scheduler.ads.gcov
+b6e7e78fef54035c	quality_manager-schemas.adb.gcov
+f019c0a55e4aec13	quality_manager-storage-decoding.adb.gcov
+3f2696c7cf3b4370	quality_manager-storage-migrations.adb.gcov
+11da5db7a6607797	quality_manager-storage-records.adb.gcov
+f73acede81634b33	quality_manager-storage.adb.gcov
+e47bbb03a426626d	quality_manager-storage.ads.gcov
+b2ed871978faa5cc	quality_manager-transitions.adb.gcov
+541bf8cb8e46adb6	quality_manager-verification.adb.gcov
+cd04abf8b18d7d6c	quality_manager.gpr
+7841c916a6163ed3	s-atocou.adb.gcov
+d408777b9bfe25f8	schemas/approval-decision-v1.schema.json
+22c64caab55cf95e	schemas/campaign-v1.schema.json
+804eb854e0b5f7f1	schemas/doctor-v1.schema.json
+4f17135e0704af4c	schemas/phase12-task-catalog-v1.schema.json
+d12fccfa270fcd16	schemas/release-evidence-v1.schema.json
+49cf0478134d863f	schemas/release-evidence-v2.schema.json
+8baadf598e74a967	schemas/release-inventory-v1.schema.json
+c6f7373d9fa3e264	schemas/release-sbom-v1.schema.json
+0dcbdcaa387d4b78	schemas/release-signature-v1.schema.json
+791a1d6a94aa77b8	src/main.adb
+38762245048bee29	src/quality_manager-approvals.adb
+3b2b584574136e15	src/quality_manager-approvals.ads
+d25710a989a8b786	src/quality_manager-campaigns-create.adb
+965991faef875cba	src/quality_manager-campaigns-reconcile.adb
+0158853100a2c985	src/quality_manager-campaigns-reconcile_summary.adb
+2a6d9cb5a9ca3622	src/quality_manager-campaigns.adb
+05fb42e411089db4	src/quality_manager-campaigns.ads
+4d0c173af176f470	src/quality_manager-cli.adb
+b475a24f13ea94af	src/quality_manager-cli.ads
+328cc262cf4261ae	src/quality_manager-config.adb
+3c91823917bc9fd8	src/quality_manager-config.ads
+1a62d44c07c2ca73	src/quality_manager-dispatch-execute_or_reconcile.adb
+e3bfbd22cf511dc9	src/quality_manager-dispatch-execute_persisted.adb
+e61f00aeefe50f16	src/quality_manager-dispatch-integrate_or_reconcile.adb
+220008861ad89cf8	src/quality_manager-dispatch-integrate_persisted.adb
+6472f1cd57a4ec61	src/quality_manager-dispatch-publish_approved.adb
+955d4e36dc49661b	src/quality_manager-dispatch.adb
+86c8ac9d49ef6c36	src/quality_manager-dispatch.ads
+a2c37cdf48b13401	src/quality_manager-identities.adb
+a93c3502c29c413d	src/quality_manager-identities.ads
+722ab9cfdf32a093	src/quality_manager-integrations-improve.adb
+0ea1fe6cd4f5ca45	src/quality_manager-integrations-improve.ads
+b865dec7701ad9ae	src/quality_manager-integrations-json_cli.adb
+be8cb1664b2cd952	src/quality_manager-integrations-json_cli.ads
+9df7896d175d952b	src/quality_manager-integrations-processes.adb
+31d1269a23aac506	src/quality_manager-integrations-processes.ads
+f39521f712142a5c	src/quality_manager-integrations-quality.adb
+0164a41885c3d6c1	src/quality_manager-integrations-quality.ads
+bc1a568c26a146f2	src/quality_manager-integrations-runner.adb
+ae404077a8022b16	src/quality_manager-integrations-runner.ads
+5602d02b2677b0ec	src/quality_manager-integrations-summary.adb
+01499718de751ffc	src/quality_manager-integrations-summary.ads
+8c4bc3d88e62e577	src/quality_manager-integrations.ads
+c3fedbd6ba3c7833	src/quality_manager-journal.adb
+a72397bb2e39b38d	src/quality_manager-journal.ads
+d3a3e5d52a5a0ae5	src/quality_manager-maintenance-execute_assessment.adb
+0ad93dc9062e285c	src/quality_manager-maintenance-execute_queued_remediations.adb
+e327389eab6a597f	src/quality_manager-maintenance-reconcile_authorized_remediations.adb
+454a49be4c8751ec	src/quality_manager-maintenance-reconcile_cycles.adb
+4444806f7a79c0a3	src/quality_manager-maintenance-run_configured_cycle.adb
+7989932485aaa56e	src/quality_manager-maintenance-run_cycle.adb
+90b1fe04a2a5dd6a	src/quality_manager-maintenance-verify_awaiting_remediations.adb
+645db92bb314d676	src/quality_manager-maintenance.adb
+b6f428495289bb63	src/quality_manager-maintenance.ads
+65816581519fb9b7	src/quality_manager-model.ads
+ef334e3f6d5c18c3	src/quality_manager-planning.adb
+d8b4877340084b42	src/quality_manager-planning.ads
+36657a9ee81f890a	src/quality_manager-policies.adb
+b8b126f3fb421993	src/quality_manager-policies.ads
+db2d6973796230bf	src/quality_manager-priorities.adb
+46ee2f2a84389ed2	src/quality_manager-priorities.ads
+e8483ab9f5289cf5	src/quality_manager-recovery.adb
+9a29d537e1def145	src/quality_manager-recovery.ads
+24b8dabd8eecce23	src/quality_manager-release_artifacts.adb
+85acecabd25e6fe6	src/quality_manager-release_artifacts.ads
+a066a156ccd7b91f	src/quality_manager-release_policy.adb
+7985adbfd7338bbb	src/quality_manager-release_policy.ads
+aad210c672ebe2b0	src/quality_manager-releases-begin_qualification_attempt.adb
+387d3518ded9406b	src/quality_manager-releases-create_configured.adb
+5fbbf6627a83fd68	src/quality_manager-releases-evaluate.adb
+ad7eff0a007b5862	src/quality_manager-releases-export_evidence.adb
+ed4c607d2c470b85	src/quality_manager-releases-export_evidence_configured.adb
+af1e8cfb64341854	src/quality_manager-releases-perform_qualification.adb
+229a90999dd5ef31	src/quality_manager-releases-qualify_configured.adb
+71b7a275fcfaff46	src/quality_manager-releases-qualify_with_remediation.adb
+ea4be5cba309a90c	src/quality_manager-releases-qualify_with_tools.adb
+a423f41ff45438a6	src/quality_manager-releases-resolve_provenance.adb
+9cacb982d683cb53	src/quality_manager-releases-run_local_checks_with_tools.adb
+b3ff689b17bed8cd	src/quality_manager-releases.adb
+9064ca8c50ce6702	src/quality_manager-releases.ads
+27291128fb796a71	src/quality_manager-reporting.adb
+8bc07b2bb13d9833	src/quality_manager-reporting.ads
+257079209c0fa771	src/quality_manager-reproducibility.adb
+80fc41244f1beeed	src/quality_manager-reproducibility.ads
+bca190eafb69cbb8	src/quality_manager-results.adb
+8aa042af661f7193	src/quality_manager-results.ads
+027bd80946954c3a	src/quality_manager-scheduler.adb
+227877f0bbe55928	src/quality_manager-scheduler.ads
+1c72b74530f0cab5	src/quality_manager-schemas.adb
+720e10392c314ef6	src/quality_manager-schemas.ads
+a7a1d45e0fcacc18	src/quality_manager-storage-acquire_exclusive_lease.adb
+ce95af0a00235f0b	src/quality_manager-storage-decoding.adb
+05173cb0dd332bf5	src/quality_manager-storage-decoding.ads
+50611e38e4e5b262	src/quality_manager-storage-migrations.adb
+7382402f860a6997	src/quality_manager-storage-migrations.ads
+aed79c51cddf435a	src/quality_manager-storage-open.adb
+66180295009732fd	src/quality_manager-storage-records.adb
+d225902f222fb37e	src/quality_manager-storage-records.ads
+2a5cee798c89bae0	src/quality_manager-storage-schema.ads
+0c52faafe5b4d83d	src/quality_manager-storage.adb
+860da58f778c1c2d	src/quality_manager-storage.ads
+29d5cc075b7849ba	src/quality_manager-transitions.adb
+886b5aaba6d8cf51	src/quality_manager-transitions.ads
+f549fc0b56ed9320	src/quality_manager-verification-decode_assessment.adb
+4cddd46153656cd0	src/quality_manager-verification-decode_improve.adb
+9c7851b466968236	src/quality_manager-verification-decode_regression.adb
+0d3cbbf8172145d0	src/quality_manager-verification-establish_assessment.adb
+0726d5eb9f43fc69	src/quality_manager-verification-verify_remediation.adb
+ce199128b854af42	src/quality_manager-verification.adb
+25201997e94d75d8	src/quality_manager-verification.ads
+c989654a6f01400d	src/quality_manager.ads
+d017c1f5f0ac8b50	tests/alire.toml
+12ff6f157c3136c4	tests/config/quality_manager_tests_config.ads
+97d0c4876c266b68	tests/config/quality_manager_tests_config.gpr
+324bd2100432781c	tests/config/quality_manager_tests_config.h
+22a277539d14c280	tests/fixtures/phase0/README.md
+24f757c7359836ce	tests/fixtures/phase0/ada-quality-comparison-v1.json
+8c0305e4655eca6a	tests/fixtures/phase0/improve-approval-v2.json
+01d1a4340406b2ce	tests/fixtures/phase0/model-runner-work-request-v1.json
+418eac98356afcb3	tests/fixtures/phase0/model-runner-work-result-v1.json
+24641197b59ee22f	tests/fixtures/phase0/summary-problems-v1.json
+943c5133996a024c	tests/fixtures/phase0/unknown-schema.json
+dd3ec4ed64e5d05e	tests/fixtures/release_project/alire.toml
+41c971f423b03dbe	tests/fixtures/release_project/config/quality_manager_release_fixture_config.ads
+d7306408c1c58def	tests/fixtures/release_project/config/quality_manager_release_fixture_config.gpr
+12d20010678a2650	tests/fixtures/release_project/config/quality_manager_release_fixture_config.h
+4b469376abfe3f68	tests/fixtures/release_project/quality-manager-release.json
+a6a0249a873300c0	tests/fixtures/release_project/quality_manager_release_fixture.gpr
+c0ae875d48fdb34d	tests/fixtures/release_project/src/quality_manager_release_fixture.adb
+b265ea8dc20afb41	tests/quality_manager_tests.gpr
+64fd1174e1f6d3b7	tests/src/phase12_native_tests.adb
+f834d7eed0be5221	tests/src/qm_adapter_fixture.adb
+03cb63a283535efc	tests/src/quality_manager_test_suite-test_authorization_policies.adb
+1d2eb859aa4dfd7b	tests/src/quality_manager_test_suite-test_authorized_publication.adb
+6d13ce762fcf48e7	tests/src/quality_manager_test_suite-test_campaign_workflow.adb
+8c4a9a9f818a23bc	tests/src/quality_manager_test_suite-test_cli.adb
+88ce0e6fd73057b7	tests/src/quality_manager_test_suite-test_cli_executable.adb
+d36fdf6588c00756	tests/src/quality_manager_test_suite-test_config_encoding.adb
+2e9962c7271fa381	tests/src/quality_manager_test_suite-test_config_validation.adb
+58cf3403a7826d75	tests/src/quality_manager_test_suite-test_corrupt_storage.adb
+6c65337138721ca9	tests/src/quality_manager_test_suite-test_deterministic_identities.adb
+7c58cb09e592f42e	tests/src/quality_manager_test_suite-test_doctor_output.adb
+955add416a8ec2f3	tests/src/quality_manager_test_suite-test_durable_scheduler.adb
+38c55ca97e98aeea	tests/src/quality_manager_test_suite-test_identities.adb
+5288c9ba6a9f08e9	tests/src/quality_manager_test_suite-test_json_cli_contracts.adb
+ce93c6b0c8ed6f5a	tests/src/quality_manager_test_suite-test_json_contract.adb
+d2d0f4a556c67bc0	tests/src/quality_manager_test_suite-test_maintenance_cycle.adb
+c9f070a00fd8dbb5	tests/src/quality_manager_test_suite-test_native_dispatch.adb
+5402ae76a88c2545	tests/src/quality_manager_test_suite-test_operational_control.adb
+531e51e90abf2177	tests/src/quality_manager_test_suite-test_path_normalization.adb
+8ce92c569e26339c	tests/src/quality_manager_test_suite-test_persistent_storage.adb
+bfc3f0c8c8a07f3e	tests/src/quality_manager_test_suite-test_process_adapter.adb
+1d6c7ec70b1b20cf	tests/src/quality_manager_test_suite-test_release_artifacts.adb
+aa19ff588019ff69	tests/src/quality_manager_test_suite-test_release_qualification.adb
+3f2cd26065fd2528	tests/src/quality_manager_test_suite-test_release_safety.adb
+3bec66abf860b273	tests/src/quality_manager_test_suite-test_storage_boundaries.adb
+a3e0c8a093ab8dd7	tests/src/quality_manager_test_suite-test_transitions_and_journal.adb
+a49ed088d4969f40	tests/src/quality_manager_test_suite-test_verification_engine.adb
+572bd8698ff536e6	tests/src/quality_manager_test_suite-test_verification_workflow.adb
+a85b12f75ddaad2d	tests/src/quality_manager_test_suite.adb
+9774e4c0f479b004	tests/src/quality_manager_test_suite.ads
+1f790a977ebdf676	tests/src/quality_manager_tests.adb
+761434b5433f9839	tools/phase12_native.gpr
+f7300c7ad0e2a084	tools/quality_manager_tools.gpr
+71ab2b1de985c525	tools/src/check_all.adb
+0a208c9e093ee0ac	tools/src/phase12_native.adb
+9bc8d6987be93433	var/quality-manager.db.fts
+bytes:16344:1795428488: 1795428488. 784802913 1795428488. 784802913 16344 81536376	quality_manager-reproducibility.gcov.json.gz
+bytes:929792:1795420651: 1795420651. 425754015 1795420651. 425754015 929792 81938203	var/quality-manager.db
+generation 1
+1
+harness_version 9
+0.1.0-dev
+meaning.REQ-P12-001 16
+7afbafae87f4db48
+meaning.REQ-P12-002 16
+e574e7124d5aab53
+meaning.REQ-P12-017 16
+458eaa5f21983381
+meaning.REQ-P12-018 16
+5f4ca5b3e4cab5b6
+network 11
+not allowed
+parameters.0001 115
+command=tools/bin/phase12_native check docs/phase12/task-catalog.json, directory=, timeout=600, retry=0, keep=whole
+parameters.0002 87
+command=tests/bin/phase12_native_tests, directory=, timeout=1800, retry=0, keep=summary
+passed 4
+true
+profile 7
+catalog
+repository_revision 16
+d8d8103d2ccc7694
+requirement.REQ-P12-001 2
+32
+requirement.REQ-P12-002 1
+8
+requirement.REQ-P12-017 2
+82
+requirement.REQ-P12-018 3
+190
+started_at 20
+2026-12-03T19:33:21Z
+task 8
+TASK-002
+template_version 1
+1
+tool.tests/bin/phase12_native_tests 87
+/home/bent/Projekte/Ada/quality_manager/tests/bin/phase12_native_tests 47d1605f639a5a69
+tool.tools/bin/phase12_native 16
+phase12-native 1
+workspace_revision 16
+d8d8103d2ccc7694

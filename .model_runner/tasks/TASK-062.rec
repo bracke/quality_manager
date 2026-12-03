@@ -1,0 +1,41 @@
+model_runner-record 1
+schema_id 15
+task.definition
+schema_version 1
+1
+entity_id 8
+TASK-062
+revision 1
+2
+acceptance 209
+["Derive counts and availability from verified evidence; manual or fixture totals cannot pass.","Reject missing evidence, unsupported contracts and mismatched identities; preserve unrelated state on failure."]
+component 7
+phase12
+created_by 4
+user
+created_sequence 2
+62
+depends_on 8
+TASK-061
+field.entry_files 304
+[{"path":"src/quality_manager-model.ads","repository":"quality_manager"},{"path":"src/quality_manager-storage.ads","repository":"quality_manager"},{"path":"src/quality_manager-transitions.adb","repository":"quality_manager"},{"path":"src/quality_manager-verification.ads","repository":"quality_manager"}]
+field.evidence 77
+Native execution/verification IDs and committed owner revisions are required.
+field.permitted_modifications 355
+{"conditional_authority":"Sensitive modifications, integrations, external notifications and activation retain their explicit policy/operator gates.","forbidden":["private native records","weakened gates","unauthorized production activation","unapproved destructive recovery"],"source_scope":"owning repository source/tests/schemas/docs/config/tools only"}
+field.phase12_id 11
+TASK-12E-04
+field.repository 19
+["quality_manager"]
+field.verification 251
+["warnings-as-errors validation build","owning AUnit positive/negative and applicable concurrency/recovery cases","complete exact-source production coverage >=90%","applicable GNATprove and GNATdoc","applicable independent Ada Quality release checks"]
+kind 15
+phase12_program
+origin 19
+phase12:TASK-12E-04
+requirements 35
+REQ-P12-014
+REQ-P12-019
+REQ-P12-018
+title 57
+TASK-12E-04: Evaluate authoritative qualification metrics

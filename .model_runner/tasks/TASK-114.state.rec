@@ -1,0 +1,17 @@
+model_runner-record 1
+schema_id 12
+task.runtime
+schema_version 1
+1
+entity_id 14
+TASK-114-STATE
+revision 1
+2
+generation 1
+0
+moved_by 9
+user bent
+rejected_by 9
+user bent
+state 8
+rejected

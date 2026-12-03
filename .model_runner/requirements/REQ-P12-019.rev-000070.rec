@@ -1,0 +1,102 @@
+model_runner-record 1
+schema_id 13
+intent.entity
+schema_version 1
+1
+entity_id 22
+REQ-P12-019-REV-000070
+revision 1
+1
+accepted_by 21
+operator:phase12-plan
+criteria 121
+Mandatory Phase 12 acceptance gates and the linked task-specific positive, negative, concurrency and recovery cases pass.
+kind 11
+requirement
+links.task_link 611
+TASK-020
+TASK-021
+TASK-022
+TASK-023
+TASK-024
+TASK-025
+TASK-026
+TASK-027
+TASK-028
+TASK-029
+TASK-030
+TASK-031
+TASK-032
+TASK-059
+TASK-060
+TASK-061
+TASK-062
+TASK-063
+TASK-064
+TASK-065
+TASK-066
+TASK-067
+TASK-068
+TASK-069
+TASK-070
+TASK-083
+TASK-084
+TASK-085
+TASK-086
+TASK-087
+TASK-088
+TASK-089
+TASK-090
+TASK-091
+TASK-092
+TASK-093
+TASK-094
+TASK-114
+TASK-115
+TASK-116
+TASK-117
+TASK-118
+TASK-119
+TASK-120
+TASK-121
+TASK-122
+TASK-123
+TASK-124
+TASK-125
+TASK-126
+TASK-153
+TASK-154
+TASK-155
+TASK-156
+TASK-157
+TASK-158
+TASK-159
+TASK-160
+TASK-161
+TASK-162
+TASK-163
+TASK-164
+TASK-177
+TASK-178
+TASK-179
+TASK-180
+TASK-181
+TASK-182
+meaning 16
+27e11e149122720c
+moved_by 21
+operator:phase12-plan
+provenance 26
+phase12:REQ-P12-ACTIVATION
+revision_of 11
+REQ-P12-019
+scope 7
+project
+source 28
+docs/phase12/requirements.md
+state 8
+accepted
+text 160
+Require separate explicit operator authorization for production activation and sensitive changes; no implementation instruction constitutes activation approval.
+title 18
+REQ-P12-ACTIVATION

@@ -1,0 +1,51 @@
+model_runner-record 1
+schema_id 15
+task.definition
+schema_version 1
+1
+entity_id 19
+TASK-152-REV-000011
+revision 1
+1
+acceptance 209
+["Pass restart, transport failure, admission, integrity and independent-supervision scenarios.","Reject missing evidence, unsupported contracts and mismatched identities; preserve unrelated state on failure."]
+component 7
+phase12
+created_by 4
+user
+created_sequence 3
+152
+depends_on 89
+TASK-136
+TASK-137
+TASK-138
+TASK-139
+TASK-140
+TASK-141
+TASK-142
+TASK-143
+TASK-144
+TASK-145
+field.entry_files 304
+[{"path":"src/quality_manager-model.ads","repository":"quality_manager"},{"path":"src/quality_manager-storage.ads","repository":"quality_manager"},{"path":"src/quality_manager-transitions.adb","repository":"quality_manager"},{"path":"src/quality_manager-verification.ads","repository":"quality_manager"}]
+field.evidence 77
+Native execution/verification IDs and committed owner revisions are required.
+field.permitted_modifications 355
+{"conditional_authority":"Sensitive modifications, integrations, external notifications and activation retain their explicit policy/operator gates.","forbidden":["private native records","weakened gates","unauthorized production activation","unapproved destructive recovery"],"source_scope":"owning repository source/tests/schemas/docs/config/tools only"}
+field.phase12_id 11
+TASK-12D-17
+field.repository 19
+["quality_manager"]
+field.verification 251
+["warnings-as-errors validation build","owning AUnit positive/negative and applicable concurrency/recovery cases","complete exact-source production coverage >=90%","applicable GNATprove and GNATdoc","applicable independent Ada Quality release checks"]
+kind 15
+phase12_program
+origin 19
+phase12:TASK-12D-17
+requirements 23
+REQ-P12-013
+REQ-P12-018
+revision_of 8
+TASK-152
+title 44
+TASK-12D-17: Qualify operational supervision

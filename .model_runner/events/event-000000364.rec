@@ -1,0 +1,21 @@
+model_runner-record 1
+schema_id 12
+event.record
+schema_version 1
+1
+entity_id 13
+EVT-000000364
+revision 1
+1
+detail 54
+TASK-12F-10: Report performance and strategy decisions
+event_kind 22
+Task_Candidate_Created
+occurred_at 20
+2026-12-03T18:38:33Z
+sequence 9
+000000364
+subject 8
+TASK-174
+transaction 13
+TXN-000000364

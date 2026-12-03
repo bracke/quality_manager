@@ -1,0 +1,54 @@
+model_runner-record 1
+schema_id 13
+intent.entity
+schema_version 1
+1
+entity_id 22
+REQ-P12-015-REV-000022
+revision 1
+1
+accepted_by 21
+operator:phase12-plan
+criteria 121
+Mandatory Phase 12 acceptance gates and the linked task-specific positive, negative, concurrency and recovery cases pass.
+kind 11
+requirement
+links.task_link 179
+TASK-071
+TASK-072
+TASK-073
+TASK-074
+TASK-075
+TASK-076
+TASK-077
+TASK-078
+TASK-079
+TASK-080
+TASK-081
+TASK-082
+TASK-165
+TASK-166
+TASK-167
+TASK-168
+TASK-169
+TASK-170
+TASK-171
+TASK-172
+meaning 16
+f64f7beaef68917b
+moved_by 21
+operator:phase12-plan
+provenance 26
+phase12:REQ-P12-ADAPTATION
+revision_of 11
+REQ-P12-015
+scope 7
+project
+source 28
+docs/phase12/requirements.md
+state 8
+accepted
+text 150
+Only verified outcomes guide deterministic model/strategy choices; model_runner retains inference ownership and strategy changes cannot reset budgets.
+title 18
+REQ-P12-ADAPTATION
