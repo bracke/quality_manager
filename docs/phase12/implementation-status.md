@@ -3275,3 +3275,14 @@ inventory; the new 300-second ceiling retains 5.5% headroom and remains a regres
 experiment was reverted: the exact earlier-prefix/Q4T case remained effectively unchanged at 22.65 CPU-seconds and
 its wall time worsened. The validation main and restored CPU owner compile and link cleanly, and the relinked binary's
 focused build-identity case passes 1/1. This calibration does not replace the required final aggregate run.
+
+The seven failures reported by the current per-case profiler have been replayed against the relinked validation
+binary. Paired campaigns pass 11/11, supervised adapter learning 11/11 and native workflow commands 29/29; their
+three reported isolation/summary failures and workflow failure do not reproduce. The two reproducible release-gate
+failures are resolved: an orphaned warning log for a generated source that no longer exists was removed, and Model
+Runner `f81f332b` moves the schema grammar, generated reply and guardrail command copy off the run-command stack. Its
+maximum frame falls from 283,136 to 194,128 bytes; all 14 release-gate cases and focused schema, JSON-output and agent
+guardrail regressions pass. Model Runner `e793bd70` resolves the remaining selector failure by preserving the test
+binary's absolute path before its pseudo-terminal child changes directory; the exact resize/secret-input case passes
+1/1. No nonempty compiler diagnostic log remains. These focused results clear the known failure list but do not
+replace the final aggregate run.
