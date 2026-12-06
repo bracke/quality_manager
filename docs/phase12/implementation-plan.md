@@ -153,4 +153,5 @@ scheduler upper bounds are two assessment workers, one agent, 3,600 seconds/task
 These are calibration proposals; they do not change the existing installation or grant autonomous authority.
 
 Package/CLI extensions remain versioned engineering proposals until their producer contracts and acceptance tests
-are committed. Threshold approval is tracked separately in [production-qualification.md](production-qualification.md).
+are committed. The separately approved qualification thresholds are recorded in
+[production-qualification.md](production-qualification.md).

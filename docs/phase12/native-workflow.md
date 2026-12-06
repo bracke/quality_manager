@@ -24,9 +24,11 @@ and reject conflicting objectives/authority/acceptance metadata. Requirement lin
 task revision while it remains editable; they cannot be removed. The final native consistency check must be empty.
 
 The 94 programme tasks are `TASK-001` through `TASK-094`, with the external Phase 12 identity retained as a native
-custom field. Nineteen native requirements are linked to tasks. The proposed production thresholds remain a candidate
-requirement pending operator approval. Owner-project execution bindings and committed producer compatibility receipts
-are still required; central programme dependency links cannot establish cross-repository implementation completion.
+custom field. Nineteen native requirements are linked to tasks. On 5 December 2026 the operator approved the production
+qualification thresholds, so registration accepts that requirement with the distinct
+`operator:phase12-thresholds` actor. Owner-project execution bindings, actual qualification evidence and committed
+producer compatibility receipts are still required; central programme dependency links cannot establish
+cross-repository implementation completion.
 
 The portable state policy is applied by the native Git API. Its generated ignore policy excludes runtime locks,
 workspaces and derived indexes. Portable definitions, append-only events and verification receipts are retained.
@@ -53,7 +55,8 @@ creation, and rejection of conflicting definitions. No stored production workflo
 The `catalog` native profile runs semantic catalogue validation and this AUnit suite. Its bootstrap single-check
 profile and malformed set separators were corrected through public configuration revisions; arbitrary existing
 profiles cannot be overwritten. Configuration checks require four separately named catalogue gates and all seven
-implementation gates. A catalogue cannot manufacture production-threshold approval.
+implementation gates. The catalogue records the operator's threshold decision; it cannot manufacture qualification
+evidence or activation authority.
 The adapter can run native verification and native completion gates only for TASK-1200-01 and TASK-1200-02:
 
 ```text

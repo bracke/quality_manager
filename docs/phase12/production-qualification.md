@@ -2,12 +2,13 @@
 
 State: **not qualified; activation not authorized**. No fixture or agent success report is production evidence.
 
-## Proposed acceptance contract
+## Approved acceptance contract
 
-The operator was asked on 3 December 2026 to approve these proposed thresholds. Approval is pending; elapsed time,
-a preselected answer, the implementation programme and old release indicators do not constitute approval.
+The operator approved these thresholds on 5 December 2026. This freezes the numeric qualification contract only;
+elapsed time before approval, fixture results, the implementation programme and old release indicators do not count
+as qualified evidence.
 
-| Measure | Proposed requirement | Actual qualified evidence |
+| Measure | Approved requirement | Actual qualified evidence |
 | --- | --- | --- |
 | real distinct eligible projects | >=5 | none established for Phase 12 |
 | distinct independently verified remediations | >=30 | none established for Phase 12 |

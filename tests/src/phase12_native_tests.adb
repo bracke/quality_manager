@@ -116,7 +116,7 @@ procedure Phase12_Native_Tests is
       end Reject;
    begin
       Reject (Replaced (Original, """schema_version"": 1", """schema_version"": 2"));
-      Reject (Replaced (Original, """threshold_approval"": ""pending""", """threshold_approval"": ""approved"""));
+      Reject (Replaced (Original, """threshold_approval"": ""approved""", """threshold_approval"": ""pending"""));
       Reject (Replaced (Original, """id"": ""TASK-1200-01""", """id"": ""TASK-1200-02"""));
       Reject (Replaced (Original, """goal"": ""Freeze repository revisions""", """goal"": """""));
       Reject (Replaced (Original, """dependencies"": []", """dependencies"": [""TASK-1200-02""]"));

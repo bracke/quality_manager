@@ -145,8 +145,8 @@ procedure Phase12_Native is
       Check (Document.As_Integer (Document.Member (Document.Root, "schema_version")) = 1,
              "unsupported catalogue schema");
       Check (Field (Document.Root, "kind") = "phase12-task-catalog", "wrong catalogue discriminator");
-      Check (Field (Document.Root, "threshold_approval") = "pending",
-             "threshold approval requires a separate operator decision and native receipt");
+      Check (Field (Document.Root, "threshold_approval") = "approved",
+             "production thresholds are not the operator-approved contract");
       Check (Document.Length (Document.Root) = 7
              and then Document.As_Integer (Document.Member (Document.Root, "task_count")) = 94,
              "unknown catalogue fields or incorrect task count");
@@ -164,7 +164,7 @@ procedure Phase12_Native is
             Check (not Requirement_Keys.Contains (Id), "duplicate requirement: " & Id);
             Check (Field (Node, "text") /= "" and then Field (Node, "criteria") /= "", "empty requirement");
             Check (Field (Node, "approval") =
-                   (if Id = "REQ-P12-QUALIFICATION" then "thresholds_pending" else "implementation_plan"),
+                   (if Id = "REQ-P12-QUALIFICATION" then "operator_approved" else "implementation_plan"),
                    "unsupported requirement approval authority");
             Requirement_Keys.Insert (Id);
          end;
@@ -400,12 +400,14 @@ procedure Phase12_Native is
                Must ("commit requirement");
                Requirement_Ids.Include (Id, To_String (New_Id));
             end if;
-            if Field (Node, "approval") = "implementation_plan"
+            if Field (Node, "approval") in "implementation_plan" | "operator_approved"
               and then F.Intent.State_Of (Native, F.Intent.Requirement, Requirement_Ids (Id)) = "candidate"
             then
                Change := F.Stores.No_Changes;
                F.Intent.Move (Native, Change, F.Intent.Requirement, Requirement_Ids (Id), "accepted",
-                              F.Transitions.Ordinary_Only, Status, Actor => "operator:phase12-plan");
+                              F.Transitions.Ordinary_Only, Status,
+                              Actor => (if Field (Node, "approval") = "operator_approved"
+                                        then "operator:phase12-thresholds" else "operator:phase12-plan"));
                Must ("accept operator requirement");
                F.Stores.Commit (Native, Change, Status);
                Must ("commit requirement acceptance");

@@ -1,0 +1,21 @@
+model_runner-record 1
+schema_id 12
+event.record
+schema_version 1
+1
+entity_id 13
+EVT-000000645
+revision 1
+1
+detail 52
+candidate -> accepted by operator:phase12-thresholds
+event_kind 20
+Requirement_Accepted
+occurred_at 20
+2026-12-05T06:18:37Z
+sequence 9
+000000645
+subject 11
+REQ-P12-014
+transaction 13
+TXN-000000642

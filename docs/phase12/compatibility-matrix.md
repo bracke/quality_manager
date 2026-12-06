@@ -18,8 +18,9 @@ positive/negative/replay/concurrency tests, native verification ID and evidence 
 Until those fields exist and resolve, dependent mutation is unavailable. Existing public APIs remain supported or
 receive an explicit versioned extension; no caller may construct private records.
 
-The programme's proposed package/CLI names and numeric operating thresholds are not advertised as available merely
-because they occur in this documentation. Threshold approval is pending the operator's contract-freeze response.
+The programme's proposed package/CLI names are not advertised as available merely because they occur in this
+documentation. The operator approved the separate production-qualification thresholds on 5 December 2026; that
+contract decision neither implements producer additions nor supplies the required operational evidence.
 
 ## Validated baseline compatibility repair
 
@@ -31,4 +32,19 @@ This supplements the immutable starting baseline; it does not advertise any prop
 
 IMP `b4bbf233723e469815274c79806bfbe9a35400ee` corrects its test action to invoke the same tools builder through
 `alr exec --`. Source, public APIs and schemas are unchanged. The builder succeeds and the unchanged Phase 9 gate runs;
-its required shell-completion test remains blocked by the interpreter installation, so this is not a release pass.
+at that point its required shell-completion test was blocked by the interpreter installation, so that result was not
+a release pass.
+
+The subsequent IMP repair is committed in `7305e50e9a05af62947e6d4487f7ee8b569fd6ee`. Its strict suite passes 135/135
+using genuine Fish 3.7.0 and Zsh 5.9 with zpty. The complete unchanged Phase 9 gate passes, including all five optional
+runtime checks, exact 8,794/9,630 production line coverage (91.31%), SPARK proof and a diagnostic-free GNATdoc audit.
+Optional-runtime fixtures consume the committed AQ Registry/Assessments APIs. The inference integration consumes
+MR `401ec31d617dcf1a0b057c454cdbbbc14e327c75`, whose positive inference project closure is committed; this does not
+qualify the later runner working-tree repairs or its still-open aggregate release gate. Improve's persistent schema
+8 and JSON envelope 2 remain unchanged.
+
+A separate bounded real-model Improve run reaches `Proposal_Ready` through direct constrained inference with the
+Qwen model digest `37ae482d336108d23516fa35e8e0c4126688d81018b87178a18d752a1357814f`. Its CLI run persists one valid plan
+through the documented deterministic refinement fallback and refuses a wrong model digest without creating state.
+That CLI result does not claim acceptance of model refinement. Exact inputs, binaries and the full result are retained
+in [implementation-status.md](implementation-status.md).
