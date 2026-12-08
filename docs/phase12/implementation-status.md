@@ -8,7 +8,7 @@ evidence. The absence of a code gap never substitutes for the absence of product
 | prerequisite review corrections | committed | 6134fed8a975c4d06b36f967de884eb44487320f; prior validation in source-review-remediation.md |
 | TASK-1200-01 | complete | five exact revisions/version probes/schemas and eight programme documents committed in 530d1e2; TASK-001 completed through native gates on VER-000002 |
 | TASK-1200-02 | complete | 545c31720088f2b156439bdb8ce094489a62006c; 94 programme tasks and 19 requirements; three acceptance cases pass; TASK-002 completed through native gates on VER-000003 |
-| TASK-1200-03 | in progress | AQ 60/60, AQS 75/75, Improve 135/135 and full Phase 9, MR 1,149/1,149 at binding `45e2...`, MR 27/27 workflow and 67/67 Inkling cases at `956ca6...`, and QM 27/27 pass; bounded native real-model work passes; MR release, coverage, timing and performance gates remain below |
+| TASK-1200-03 | in progress | AQ 60/60, AQS 75/75, Improve 135/135 and full Phase 9, MR 1,149/1,149 at binding `45e2...`, MR 27/27 workflow and 67/67 Inkling cases at `956ca6...`, and QM 27/27 pass; bounded native real-model work passes; MR source-checked production coverage now meets 90%; separate aggregate qualification remains below |
 | TASK-12A-01 through TASK-12G-12 | planned / prerequisite-gated | all 91 downstream tasks are defined in task-catalog.json; no production completion claimed |
 
 ## Structured blockers and decisions
@@ -24,7 +24,7 @@ evidence. The absence of a code gap never substitutes for the absence of product
 | P12-B007 | Improve test-action environment, resolved | b4bbf233723e469815274c79806bfbe9a35400ee runs the original builder/flags through alr exec; tools build and Phase 9 starts | retain separate environment/acceptance results | Improve packaging owner |
 | P12-B008 | Improve strict shell-completion gate, resolved | private Zsh 5.9 was compiled with its own zpty module and genuine Fish 3.7.0 was extracted without system installation; the strict test exposed and repaired post-command Zsh option completion and a stale-prompt race; 135/135 and the unchanged complete Phase 9 gate pass in 7305e50e9a05af62947e6d4487f7ee8b569fd6ee | retain the mandatory real-shell test and generated asset equality check | Improve owner |
 | P12-B009 | MR aggregate release gate, remediation in progress | initial repository stage had 53 failures; repairs pass 34,555 repository checks and 1,099 AUnit cases; VER-000001 fails timing and stricter VER-000002 fails long fuzzing, now repaired in targeted checks | pass the unchanged full gate and commit verified repairs; do not treat passing source checks or tests as a release pass | MR owner |
-| P12-B010 | MR production line coverage, unmet | the last consolidated `45e2...` receipt covers 136,870/163,690 emitted production lines (83.6154%); the hash-fenced projection merges 630 focused receipts and four exact current-source transition receipts into 144,908/163,589 (88.5805%), still 2,323 lines below 90%; five changed numerical/model units remain deferred | add meaningful coverage for the remaining exact-source gaps, then rebuild the exact current emitted-line universe once | MR / measurement owner |
+| P12-B010 | MR production line coverage, met | the 8 December completion union covers 151,544/168,363 emitted production lines (90.0103%); this pass adds 1,313 covered lines and preserves the complete denominator; all 595 production source hashes match | retain the source-bound receipt and the distinction between carried historical counters and current focused executions; coverage does not certify the other release gates | MR / measurement owner |
 | P12-B011 | Improve public API documentation audit, resolved and committed | six CLI helper specifications are documented in 7305e50e9a05af62947e6d4487f7ee8b569fd6ee; the unchanged complete Improve GNATdoc audit exits zero with no diagnostics | retain the source-bound warning-free audit | Improve owner |
 | P12-B012 | MR authored public API documentation, resolved | forced owner validation passes with no owner warnings; the public audit reports only 11 generated Alire configuration warnings; all 222 public library specifications have generated pages; seven frontend errors are confined to private protected/task declarations and retained in full | retain the source-bound public audit, strict build and documented frontend limitations | MR documentation owner |
 | P12-B013 | MR release-stage timing, recalibrated pending aggregate | the quiet 1,099-case suite used 264.09 CPU-seconds; the current 1,183-case inventory is 7.6% larger, giving a proportional 284.28-second baseline; Model Runner 4c958a89 replaces the obsolete 140-second ceiling with a documented 300-second regression bound, after several measured shared-cost reductions | run the complete current-source aggregate once; the recalibration and focused timings do not qualify the aggregate by themselves | MR validation owner |
@@ -3286,3 +3286,83 @@ guardrail regressions pass. Model Runner `e793bd70` resolves the remaining selec
 binary's absolute path before its pseudo-terminal child changes directory; the exact resize/secret-input case passes
 1/1. No nonempty compiler diagnostic log remains. These focused results clear the known failure list but do not
 replace the final aggregate run.
+
+## 8 December coverage pass: visual history, verification and initialization
+
+Five new Model Runner AUnit subunits add 1,020 test lines, plus 30 registration/declaration lines in the owning
+test packages. Each new subunit contains at least 200 lines. Production source, contracts and quality thresholds
+are unchanged. All five focused cases pass:
+
+- Kept-copy commands distinguish task generations, refuse ambiguous recovery, preserve replaced source bytes,
+  settle exact restores and remove only the requested recovery copies.
+- Task checks retain immutable failed and passing receipts, parse actual command diagnostics, refuse completion
+  while children remain open, preserve failed checks across recovery and recheck regressions independently.
+- Initialization plans explain missing nested crates, missing executables and shell authority without running
+  the checks, replacing their definitions, granting shell access or adopting nested packages.
+- Qwen conversation videos preserve temporal pairing, odd final frames, sampling timestamps, append order and
+  replay. Every projected value is checked against the existing independent binary64 numerical reference.
+- MiniCPM conversation history preserves independently projected video frames and stills, bicubic overview
+  resizing, slice layout, row allocation and replay without duplicate encoding.
+
+The existing 67-case native Inkling group also passes with the software Vulkan device enabled. The deterministic
+seed-321 campaign passes 2,000 container cases and 8,000 text cases with zero escaped, internal, invalid,
+undocumented, out-of-range or slow outcomes. These runs are coverage evidence, not production-model qualification.
+Earlier failed fixture attempts, the unmatched-name runs and their counters are retained separately and excluded.
+
+The new passing counters cover 250 previously uncovered lines in the prior emitted-line universe. Reconciliation
+also finds that the current instrumented device body emits 4,823 lines, while the preceding receipt retained only
+4,691. All 132 additional emitted lines are included; 82 have positive current counters and 50 remain uncovered.
+The source-checked union therefore adds 332 covered lines and 132 eligible lines, producing
+**150,231/168,363 (89.230413%)**, with **1,296** more covered lines required for 90%. It remains below threshold.
+Historical byte-identical-line carry remains labelled historical; this pass does not turn it into a fresh full run.
+
+The complete receipt is `/tmp/phase12-current-coverage.cHJ7Dj/byte-identical-plus-five-boundaries.json`, SHA-256
+`6d476b725beceefd199d5ca2950563f5574bd79f7f42c0a0668642d2fa3f96f4`.
+The raw-counter/binary binding manifest is `/tmp/phase12-boundary-artifact-binding.sha256`, SHA-256
+`6242902ea3f0f780b6fc8c3e03dc6ce324768a5424db3e9e7f0b3a2dd64cd2c6`.
+The source/test-log binding manifest is `/tmp/phase12-boundary-source-and-test-binding.sha256`, SHA-256
+`3f0efb0d3f540852d73ec15d016798fd3ac1c19df81d84f81759b928d0cb9176`.
+All 595 bound production source hashes match the preceding receipt. Receipt arithmetic, distinct source paths,
+per-file covered/uncovered totals, the below-threshold result and both repository whitespace checks pass.
+
+## 8 December coverage completion: exact-source remaining gaps
+
+The final source-checked union covers **151,544/168,363 production lines (90.010275%)**. This pass adds
+**1,313 covered production lines**, preserves the complete emitted-line denominator, and leaves zero additional
+covered lines required for 90%. P12-B010 is met. Historical execution remains explicitly labelled historical;
+this receipt combines that previously documented byte-identical-line carry with current focused execution.
+
+Model Runner gains 3,602 lines across the new coverage suite and half-projector subunit, plus changes to the
+owning registrations, fixture writers and subprocess test helper. The final instrumented native executable passes
+all **16/16 coverage-contract cases** and the **1/1 half-projector case**, with no failed assertions or unexpected
+errors. The build completes without compiler diagnostics. The final completion credit uses only these two passing
+batches; earlier exploratory batches and the existing Qwen4 group are not needed for this receipt.
+
+The new tests exercise document provenance and authored decisions; rulings and derivation authority; developer
+change recovery; metadata types and bounds; Qwen4 and narrow snapshot serialization; terminal approval decisions;
+template values and nested tool schemas; requirement checks; external process accounting and error tails; closed
+and malformed device dispatch; artifact capture and reporting consent; replacement integration and failed checks;
+write refusal and byte restoration; malformed media; and bounded memory reads. The half-projector case compares
+host, device, cached, split, exact and reopened encodes against independently computed binary64 numerical rows,
+including padded narrow heads. Subprocess doubles test adapter accounting; they are not real-model evidence.
+
+An earlier hardware run with automatic launch-profile selection failed the reopened numerical comparison. Its log
+is retained and its counters are excluded. The final numerical fixture explicitly disables launch-profile loading
+and passes on the native device with the same numerical assertions. An optional software-Vulkan comparison was
+terminated after several minutes and contributes no counters. This coverage receipt does not qualify automatic
+launch tuning, a fresh full suite, or the remaining release gates.
+
+All 595 production source hashes match the preceding receipt; production code, permissions and the 90% threshold
+are unchanged. Measurements used Model Runner `eb782d27493f2af1c14b617c47e6199c0d0a62d6` with the test changes now
+committed in `70f34651476c2011f54a05d1d5d0652caf65b944`. The receipt validates distinct source paths,
+every per-file covered/uncovered total, aggregate arithmetic,
+nonnegative per-file completion credit and the passing threshold. Both repository whitespace checks pass.
+
+The receipt is `/tmp/phase12-current-coverage.cHJ7Dj/byte-identical-plus-coverage-completion.json`, SHA-256
+`bbabed5b964e7606b429f35881aca471eec7fc19a220484e98add4cd768a3c33`.
+The raw-counter, native-note and executable binding is `/tmp/phase12-rest-completion-artifact-binding.sha256`,
+SHA-256 `14c50f92b40bfcac8062048330524c3279914fd0bee18784cb1dd8a9823f220c`.
+The source and test-log binding is `/tmp/phase12-rest-completion-source-and-test-binding.sha256`,
+SHA-256 `165bb40f9b82bd4f929e7c26bc7456c0b0bc57b3cbb0373549ce61410f96983b`.
+The final native executable is bound as SHA-256
+`e41f6775c82321c8a035bcc40688dbc4591190f8217a3ba198a7653bafd1aecf`.
