@@ -29,10 +29,12 @@ source-bound report; raw Improve counters are not claimed as retained. Its proof
 zero unproved checks. Existing documentation frontend limitations for QM and MR remain recorded in their owner
 logs; the successful exit statuses do not imply those frontend limitations disappeared.
 
-The native project-level receipt profile is `phase12_baseline_frozen`. It supplies no completion waiver, changes
-no implementation-task profile or permission, and leaves TASK-1200-03's seven completion gates intact. Formal
-programme completion remains pending until its actual work is captured and accepted through the native workflow.
-The qualified assessment-preparation branch is subsequent work, outside this frozen baseline.
+The native project-level receipt profile is `phase12_baseline_frozen`. TASK-1200-03 completes as TASK-003 through
+all seven native gates on VER-000016, without a completion waiver. The default-model publication is INV-000005;
+its real audit-document change remains captured by the harness. A subsequent independent verification rechecks
+that retained artifact after restoring the exact qualified outer environment under nested Alire execution.
+The assessment-preparation contract is integrated subsequently, outside this frozen baseline. The rest of the
+Phase 12 programme and production qualification remain separate work; baseline completion authorizes no activation.
 
 ## Historical inspection, 3 December 2026
 

@@ -106,6 +106,25 @@ procedure Phase12_Native is
       Original : constant String := Ada.Environment_Variables.Value ("PATH", "");
       Paths : F.Name_Lists.Vector;
       Joined : Unbounded_String;
+      Leading_Toolchains : Boolean := True;
+
+      function Alire_Toolchain_Bin (Path : String) return Boolean is
+         Marker : constant String := "/alire/toolchains/";
+         At_Marker : constant Natural := Ada.Strings.Fixed.Index (Path, Marker);
+      begin
+         if At_Marker = 0 or else Path'Length < Marker'Length + 5
+           or else Path (Path'Last - 3 .. Path'Last) /= "/bin"
+         then
+            return False;
+         end if;
+         declare
+            Name : constant String := Path (At_Marker + Marker'Length .. Path'Last - 4);
+         begin
+            return Ada.Strings.Fixed.Index (Name, "/") = 0
+              and then (Ada.Strings.Fixed.Index (Name, "gnat_native_") = Name'First
+                        or else Ada.Strings.Fixed.Index (Name, "gprbuild_") = Name'First);
+         end;
+      end Alire_Toolchain_Bin;
       Start : Positive := Original'First;
       use type GNAT.OS_Lib.String_Access;
    begin
@@ -120,10 +139,18 @@ procedure Phase12_Native is
                declare
                   Path : constant String := Original (Start .. Index - 1);
                begin
-                  if Path /= "" and then Ada.Strings.Fixed.Index (Path, "/.codex/") = 0
+                  --  alr exec prepends its selected compiler/build-tool directories. The producer's
+                  --  command already selects its pinned tools with alr exec; restore its outer context
+                  --  rather than treating those inherited prefixes as a different release environment.
+                  if Leading_Toolchains and then Alire_Toolchain_Bin (Path) then
+                     null;
+                  elsif Path /= "" then
+                     Leading_Toolchains := False;
+                     if Ada.Strings.Fixed.Index (Path, "/.codex/") = 0
                     and then not Paths.Contains (Path)
-                  then
-                     Paths.Append (Path);
+                     then
+                        Paths.Append (Path);
+                     end if;
                   end if;
                end;
                Start := Index + 1;
@@ -817,8 +844,15 @@ procedure Phase12_Native is
                 and then F.Records.Get (Evidence, "task") = ""
                 and then F.Records.Get (Evidence, "passed") = "true",
                 "producer verification record did not pass the required release contract");
-         Check (F.Verification.Applicable (Native, Id).Kind = F.Verification.Current,
-                "producer verification no longer applies to its current source");
+         declare
+            Applicability : constant F.Verification.Applicability_Report := F.Verification.Applicable (Native, Id);
+         begin
+            if Applicability.Kind /= F.Verification.Current then
+               for Reason of Applicability.Reasons loop Ada.Text_IO.Put_Line (Reason); end loop;
+            end if;
+            Check (Applicability.Kind = F.Verification.Current,
+                   "producer verification no longer applies to its current source or environment");
+         end;
          Check (not F.Verification.Found_No_Tests (Native, Id), "producer verification found no tests");
          Check (F.Verification.Latest (Native, "", Producer_Profile) = Id,
                 "producer reference has been superseded by a later release check");
@@ -1291,15 +1325,64 @@ procedure Phase12_Native is
       Evidence : Unbounded_String;
       Passed : Boolean;
       Native_Id : constant String := Task_Ids (Id);
+      Profile : constant String := (if Id = "TASK-1200-03" then "phase12_baseline_frozen" else "catalog");
    begin
-      Check (Id in "TASK-1200-01" | "TASK-1200-02", "registration verification cannot certify implementation tasks");
+      Check (Id in "TASK-1200-01" | "TASK-1200-02" | "TASK-1200-03",
+             "registration verification cannot certify other implementation tasks");
+      if Id = "TASK-1200-03" then
+         declare
+            Definition, Runtime, Settings : F.Records.Item;
+         begin
+            F.Tasks.Definition (Native, Native_Id, Definition, Status);
+            Must ("read captured baseline audit definition");
+            F.Stores.Read (Native, F.Tasks_Area, Native_Id & ".state", Runtime, Status);
+            Must ("read captured baseline audit work");
+            F.Configurations.Read (Native, Settings, Status);
+            Must ("read baseline audit verification binding");
+            Check (F.Records.Get (Definition, "kind") = Baseline_Kind
+                   and then F.Records.Get (Settings, "scalar.task.profile." & Baseline_Kind) = Profile
+                   and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Baseline_Kind))
+                     = Canonical_Set (Programme_Gates), "baseline audit verification must retain its seven gates");
+            Check (F.Lines_Of (F.Records.Get (Runtime, "changed_files")).Length = 1
+                   and then F.Lines_Of (F.Records.Get (Runtime, "changed_files"))
+                     .Contains ("docs/phase12/baseline-audit.md")
+                   and then Ada.Directories.Exists ("docs/phase12/baseline-audit.md"),
+                   "baseline completion requires the real audit change captured by the native work harness");
+         end;
+         if F.Tasks.State_Of (Native, Native_Id) in "failed" | "blocked" then
+            Change := F.Stores.No_Changes;
+            F.Tasks.Move (Native, Change, Native_Id, "accepted", "recheck the retained native audit work",
+                          Status => Status);
+            Must ("resume retained baseline audit verification");
+            F.Stores.Commit (Native, Change, Status);
+            Must ("commit baseline audit verification resumption");
+         end if;
+      end if;
       Start_Task (Id);
+      if Id = "TASK-1200-03" and then F.Tasks.State_Of (Native, Native_Id) = "running" then
+         Change := F.Stores.No_Changes;
+         F.Tasks.Move (Native, Change, Native_Id, "verification", "recheck the captured audit artifact",
+                       Status => Status);
+         Must ("enter captured-work verification");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("commit captured-work verification intent");
+      end if;
       Change := F.Stores.No_Changes;
-      F.Verification.Run_Profile (Native, Change, "catalog", Native_Id, Evidence, Passed, Status);
+      F.Verification.Run_Profile (Native, Change, Profile, Native_Id, Evidence, Passed, Status);
       Must ("run native verification");
       F.Stores.Commit (Native, Change, Status);
       Must ("commit verification evidence");
-      Check (Passed, "native catalogue verification failed: " & To_String (Evidence));
+      if not Passed and then Id = "TASK-1200-03"
+        and then F.Tasks.State_Of (Native, Native_Id) = "verification"
+      then
+         Change := F.Stores.No_Changes;
+         F.Tasks.Move (Native, Change, Native_Id, "failed", "baseline recheck failed: " & To_String (Evidence),
+                       Status => Status);
+         Must ("retain failed baseline recheck state");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("commit failed baseline recheck state");
+      end if;
+      Check (Passed, "native programme verification failed: " & To_String (Evidence));
       if F.Tasks.State_Of (Native, Native_Id) = "running" then
          Change := F.Stores.No_Changes;
          F.Tasks.Move (Native, Change, Native_Id, "verification", "independent check passed", Status => Status);

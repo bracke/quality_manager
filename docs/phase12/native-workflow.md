@@ -120,3 +120,14 @@ can be reopened through the public transition API for retry; its prior invocatio
 Read authority is limited to the frozen baseline table and the audit document. The writer publishes that already
 qualified snapshot; it cannot consume the large programme status or catalogue, or replace independent verification
 with its own investigation. The native receipt profile still checks the exact producer evidence after publication.
+
+After the work harness has captured the real audit-document change, the existing `verify` command also accepts
+TASK-1200-03. It refuses an unprepared kind, different gates, or missing/multiple captured changes. A failed check
+can be resumed against the retained artifact through ordinary native transitions; it records verification intent
+before external checks and completes through all seven gates without a manual completion waiver. No additional
+model invocation or fabricated change list is required to recheck work already captured by the harness.
+
+Producer-reference checks restore Alire's outer release environment when called from `alr exec`: only leading
+Alire-managed GNAT/GPRbuild path prefixes are removed. The producer's unchanged command selects its pinned tools
+through its own `alr exec`. The native saved environment fingerprint must still match exactly; unrelated search
+path changes remain stale-environment errors. Source mismatches and other applicability reasons are retained.

@@ -100,6 +100,25 @@ procedure Phase12_Native_Tests is
       Assert (Quality_Manager.Release_Policy.Read_Regular_File
                 (To_String (Item.Workspace) & "/tree/authored.txt") = Before,
               "workflow initialization must preserve authored files");
+      declare
+         Request : P.Request;
+         Refused : P.Execution_Result;
+      begin
+         Request.Executable := To_Unbounded_String (Root & "/tools/bin/phase12_native");
+         Request.Working_Directory := To_Unbounded_String (Root);
+         Request.Timeout_Seconds := 300;
+         Request.Arguments := [To_Unbounded_String ("verify"), To_Unbounded_String (Catalogue),
+                               Item.Workspace & "/tree", To_Unbounded_String (Template),
+                               To_Unbounded_String ("TASK-1200-03")];
+         P.Execute (Request, Refused);
+         Assert (Refused.Started and then not Refused.Timed_Out and then Refused.Exit_Status /= 0
+                 and then Ada.Strings.Fixed.Index (To_String (Refused.Error_Output),
+                   "baseline audit verification must retain its seven gates") > 0,
+                 "an unprepared baseline task was allowed to certify implementation");
+         Assert (Quality_Manager.Release_Policy.Read_Regular_File
+                   (To_String (Item.Workspace) & "/tree/authored.txt") = Before,
+                 "refused baseline completion modified authored source");
+      end;
    end Replay;
 
    procedure Invalid_Catalogues (Item : in out Fixture) is

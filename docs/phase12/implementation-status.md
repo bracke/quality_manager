@@ -8,10 +8,20 @@ evidence. The absence of a code gap never substitutes for the absence of product
 | prerequisite review corrections | committed | 6134fed8a975c4d06b36f967de884eb44487320f; prior validation in source-review-remediation.md |
 | TASK-1200-01 | complete | five exact revisions/version probes/schemas and eight programme documents committed in 530d1e2; TASK-001 completed through native gates on VER-000002 |
 | TASK-1200-02 | complete | 545c31720088f2b156439bdb8ce094489a62006c; 94 programme tasks and 19 requirements; three acceptance cases pass; TASK-002 completed through native gates on VER-000003 |
-| TASK-1200-03 | frozen producer qualification verified; native audit pending | all five exact source revisions and 33 retained artifacts are bound by baseline-proof.json and baseline-evidence.sha256; coverage is QM 90.09%, AQ 90.96%, AQS 96.62%, Improve 91.31%, MR 90.02%; Improve's complete Phase 9 gate passes; project-level native receipt VER-000005 passes/current; TASK-003 now has a bounded audit kind with all seven gates and one permitted audit-document write |
+| TASK-1200-03 | complete | TASK-003 completed through all seven native gates on VER-000016, with no completion waiver; the default Qwen4 model published baseline-audit.md and the harness captured its real change; all five exact producer revisions and 33 artifacts are frozen by baseline-proof.json and baseline-evidence.sha256; coverage is QM 90.09%, AQ 90.96%, AQS 96.62%, Improve 91.31%, MR 90.02% |
 | TASK-12A-01 | owner implementation validated; native receipt pending | AQ 444db18801f22ac7f36df6340e16eb6fd7cb3a29 implements the request domain and all seven required lifecycle states; strict build, 61/61 AUnit cases, 12,386/13,616 production lines (90.96%), API documentation and the independent release check pass on the clean committed tree; durable execution remains unavailable |
-| TASK-12A-02 | owner implementation validated on feature branch; integration/native receipt pending | AQ 0ef5f1f7ebfbb6e1601c3bd73db827cbe454aa35 on phase12-assessment-preparation-20261210 implements atomic registered-source preparation, exact replay, schema-7 migration and legacy ownership protection; strict compilation, 63/63 tests, 12,789/14,022 production lines (91.20%), full GNATdoc and the unchanged independent release checker pass; execution and terminal publication remain unavailable |
-| TASK-12A-03 through TASK-12G-12 | planned / prerequisite-gated | the remaining 89 downstream tasks are defined in task-catalog.json; no production completion claimed |
+| TASK-12A-02 | qualified owner contract integrated; native receipt pending | AQ main fast-forwarded to 0ef5f1f7ebfbb6e1601c3bd73db827cbe454aa35 after baseline completion; atomic registered-source preparation, exact replay, schema-7 migration and legacy ownership protection retain the qualified strict build, 63/63 tests, 12,789/14,022 production lines (91.20%), documentation and independent release evidence; Summary freshly passes strict compilation and 75/75 compatibility tests against it; the unrelated CLI workspace is preserved |
+| TASK-12A-03 | implementation in progress on isolated branch | the shared atomic assessment publisher is extracted with its legacy ownership guard intact; strict compilation and all 63 existing tests pass; typed worker identities and the canonical fenced-journal codec are being tested; durable operation execution, heartbeat, publication and recovery are not yet integrated or advertised |
+| TASK-12A-04 through TASK-12G-12 | planned / prerequisite-gated | the remaining 88 downstream tasks are defined in task-catalog.json; no production completion claimed |
+
+Baseline completion retains the failed model invocations and the failed nested check. The successful model work is
+INV-000005, generation 6; the independent recheck completes the retained artifact in generation 7 on VER-000016.
+Its native runtime record retains the actual audit-document change and the completion receipt, with no `set_aside`
+or `completed_by` waiver marker. Nested Alire execution originally changed PATH and made the otherwise current
+MR VER-000011 appear stale. Restoring only Alire's leading compiler/build-tool prefixes makes the nested native
+receipt pass; an unrelated path prefix still produces a stale-environment refusal. All five adapter acceptance
+groups pass, including refusal of an unprepared baseline completion. The frozen implementation baseline remains
+the five original pins; subsequent producer integration does not rewrite that historical qualification.
 
 Earlier qualification on 10 December retained the passing 90.03% coverage audit for MR `c88e092e`.
 Native producer `VER-000003` passed the aggregate but was inapplicable. The later `VER-000004` failed one of 1,222
