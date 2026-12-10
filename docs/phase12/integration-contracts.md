@@ -35,6 +35,16 @@ strict schemas and acceptance evidence are committed and entered in compatibilit
 
 ## Enforcement
 
+`tools/bin/phase12_native verify-producer PROJECT COMMIT` runs the supported Model Runner aggregate release checker
+through that producer's existing native verification API. It requires a clean, exact revision and an initialized
+workflow whose policy already permits Alire. A dedicated profile is added to full verification without replacing
+existing profiles or expanding source permissions. Successful output is a schema-1 `phase12-producer-verification`
+reference to the actual native verification record; completed failing checks retain their native evidence.
+It does not complete
+programme implementation tasks or substitute for the separate exact-source coverage gate.
+The reference envelope is defined in `schemas/phase12-producer-verification-v1.schema.json`; its record must be
+resolved in the pinned producer's native store before it can establish eligibility.
+
 Canonical request encoding uses length-framed SHA-256 with an explicit domain/version; identity algorithm/domain
 must be preserved, not inferred from digest length. Existing native/quality opaque source fingerprints are not
 silently treated as SHA-256 manifest digests. Unsupported fields, enums, schemas and discriminator/identity mismatches

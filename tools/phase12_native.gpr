@@ -1,5 +1,6 @@
 with "../../model_runner/model_runner.gpr";
 with "jsonlib";
+with "versionlib";
 
 --  Development workflow tooling in this crate, using the existing native framework.
 project Phase12_Native is

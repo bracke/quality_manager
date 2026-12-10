@@ -23,8 +23,10 @@ with Model_Runner.Framework.Tasks;
 with Model_Runner.Framework.Templates;
 with Model_Runner.Framework.Transitions;
 with Model_Runner.Framework.Verification;
+with Version.Refs;
+with Version.Repository;
 
---  Registers programme definitions through public native APIs. It does not execute coding agents or qualify releases.
+--  Registers programme definitions and runs producer-owned checks through public native APIs.
 procedure Phase12_Native is
    package E renames Model_Runner.Errors;
    package F renames Model_Runner.Framework;
@@ -594,6 +596,82 @@ procedure Phase12_Native is
       end if;
    end Start_Task;
 
+   procedure Verify_Producer (Project, Revision : String) is
+      Profile : constant String := "phase12_baseline";
+      Definition : constant String :=
+        "release[timeout=7200, keep=summary]: alr exec -- env MR_EXPECT_DEVICE=1 " &
+        "MODEL_RUNNER_INKLING_REFERENCE_GPU=1 tools/bin/check_all";
+      Root : constant String := Ada.Directories.Full_Name (Project);
+      Recovery : F.Stores.Recovery_Report;
+      Current : F.Records.Item;
+      Changes : F.Configurations.Value_Maps.Map;
+      Planned : F.Configurations.Change_Plan;
+      Configuration_Revision : Natural;
+      Change : F.Stores.Transaction;
+      Evidence : Unbounded_String;
+      Passed : Boolean;
+
+      procedure Check_Source is
+         View : constant F.Git.Status_Report := F.Git.Status_Of (Root);
+         Repo : constant Version.Repository.Repository_Handle := Version.Repository.Open_Git_Dir
+           (Version.Repository.Resolve_Git_Dir (Root));
+         Head : constant String := Version.Refs.Current_Commit_Id (Repo);
+      begin
+         Check (View.Found and then View.Changes.Is_Empty, "producer source must remain clean");
+         Check (Head = Revision,
+                "producer revision does not match the requested binding: expected " & Revision
+                & "; observed " & Head);
+      end Check_Source;
+   begin
+      Check (Revision'Length = 40
+             and then (for all C of Revision => C in '0' .. '9' | 'a' .. 'f'),
+             "producer revision must be an exact lowercase Git commit");
+      Check (Ada.Directories.Simple_Name (Root) = "model_runner"
+             and then F.Git.Top_Level (Root) = Root,
+             "only the model_runner repository root has a supported producer check contract");
+      Check_Source;
+      Check (F.Stores.Is_Initialized (Root), "producer native workflow is not initialized");
+      F.Stores.Open (Native, Root, Recovery, Status);
+      Must ("open producer native workflow");
+      F.Configurations.Read (Native, Current, Status);
+      Must ("read producer verification configuration");
+      Check (F.Lines_Of (F.Records.Get (Current, "set.execution.allowed")).Contains ("alr"),
+             "producer policy does not authorize the Alire release checker");
+      if F.Records.Get (Current, "profile." & Profile) = "" then
+         Changes.Include ("profile." & Profile, Definition);
+         Changes.Include ("list.verification.full",
+                          F.Records.Get (Current, "list.verification.full") & ASCII.LF & Profile);
+         F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+         Must ("plan producer verification profile");
+         F.Configurations.Reconfigure (Native, Planned, Configuration_Revision, Status);
+         Must ("record producer verification profile");
+      else
+         Check (F.Records.Get (Current, "profile." & Profile) = Definition,
+                "existing producer verification profile has a different contract");
+      end if;
+      Check_Source;
+      Change := F.Stores.No_Changes;
+      F.Verification.Run_Profile (Native, Change, Profile, "", Evidence, Passed, Status);
+      Must ("run producer-owned release checks");
+      F.Stores.Commit (Native, Change, Status);
+      Must ("retain producer verification evidence");
+      Check_Source;
+      Check (Passed, "producer release checks failed: " & To_String (Evidence));
+      declare
+         Applicability : constant F.Verification.Applicability_Report :=
+           F.Verification.Applicable (Native, To_String (Evidence));
+         use type F.Verification.Applicability;
+      begin
+         Check (Applicability.Kind = F.Verification.Current,
+                "producer verification is not applicable to its current source");
+      end;
+      Ada.Text_IO.Put_Line
+        ("{""schema_version"":1,""kind"":""phase12-producer-verification"","
+         & """repository"":""model_runner"",""commit"":""" & Revision & ""","
+         & """profile"":""" & Profile & """,""verification_id"":""" & To_String (Evidence) & """}");
+      F.Stores.Close (Native);
+   end Verify_Producer;
+
    procedure Verify (Id : String) is
       Change : F.Stores.Transaction;
       Evidence : Unbounded_String;
@@ -629,8 +707,12 @@ begin
       Ada.Text_IO.Put_Line ("phase12-native 1");
       return;
    end if;
+   if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "verify-producer" then
+      Verify_Producer (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+      return;
+   end if;
    Check (Ada.Command_Line.Argument_Count >= 2,
-          "usage: phase12_native check|register|verify CATALOG [PROJECT TEMPLATE TASK]");
+          "usage: phase12_native check|register|verify CATALOG ... | verify-producer PROJECT COMMIT");
    Check (Ada.Command_Line.Argument (1) in "check" | "register" | "verify" | "repair-registration" | "start-baseline",
           "unsupported command");
    Check ((Ada.Command_Line.Argument (1) = "check" and then Ada.Command_Line.Argument_Count = 2)

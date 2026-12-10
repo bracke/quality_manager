@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "phase12-producer-verification-v1.schema.json",
+  "title": "Native producer verification reference",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "repository",
+    "commit",
+    "profile",
+    "verification_id"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "kind": { "const": "phase12-producer-verification" },
+    "repository": { "const": "model_runner" },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "profile": { "const": "phase12_baseline" },
+    "verification_id": { "type": "string", "pattern": "^VER-[0-9]{6,}$" }
+  }
+}

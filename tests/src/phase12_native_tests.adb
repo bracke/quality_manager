@@ -24,6 +24,8 @@ procedure Phase12_Native_Tests is
    Root : constant String := Ada.Directories.Current_Directory;
    Catalogue : constant String := Root & "/docs/phase12/task-catalog.json";
    Template : constant String := Root & "/docs/phase12/native-workflow.template";
+   Producer_Only : constant Boolean := Ada.Command_Line.Argument_Count = 1
+     and then Ada.Command_Line.Argument (1) = "--producer-preconditions";
    type Fixture is new AUnit.Test_Fixtures.Test_Fixture with record
       Workspace : Unbounded_String;
    end record;
@@ -142,17 +144,106 @@ procedure Phase12_Native_Tests is
       end;
    end Conflict;
 
+   procedure Producer_Preconditions (Item : in out Fixture) is
+      Parent : constant String := To_String (Item.Workspace) & "/model_runner";
+      Absent : constant String := [1 .. 40 => '0'];
+
+      function Producer (Project, Revision : String) return P.Execution_Result is
+         Request : P.Request;
+         Result : P.Execution_Result;
+      begin
+         Request.Executable := To_Unbounded_String (Root & "/tools/bin/phase12_native");
+         Request.Working_Directory := To_Unbounded_String (Root);
+         Request.Timeout_Seconds := 30;
+         Request.Arguments.Append (To_Unbounded_String ("verify-producer"));
+         Request.Arguments.Append (To_Unbounded_String (Project));
+         Request.Arguments.Append (To_Unbounded_String (Revision));
+         P.Execute (Request, Result);
+         Assert (Result.Started and then not Result.Timed_Out and then not Result.Output_Exceeded,
+                 "producer precondition check did not stop safely");
+         return Result;
+      end Producer;
+
+      function Git (Words : P.String_Vectors.Vector) return P.Execution_Result is
+         Request : P.Request;
+         Result : P.Execution_Result;
+      begin
+         Request.Executable := To_Unbounded_String ("git");
+         Request.Working_Directory := To_Unbounded_String (Parent);
+         Request.Timeout_Seconds := 30;
+         Request.Arguments := Words;
+         P.Execute (Request, Result);
+         Assert (Result.Started and then not Result.Timed_Out and then Result.Exit_Status = 0,
+                 "prepare clean producer fixture: " & To_String (Result.Error_Output));
+         return Result;
+      end Git;
+
+      procedure Refused (Project, Revision, Reason : String) is
+         Result : constant P.Execution_Result := Producer (Project, Revision);
+      begin
+         Assert (Result.Exit_Status /= 0
+                 and then Ada.Strings.Fixed.Index (To_String (Result.Error_Output), Reason) > 0,
+                 "producer precondition was not enforced: " & To_String (Result.Error_Output));
+         Assert (not Ada.Directories.Exists (Project & "/.model_runner"),
+                 "failed producer precondition initialized native state");
+      end Refused;
+   begin
+      Refused (To_String (Item.Workspace) & "/tree", "not-a-commit", "exact lowercase Git commit");
+      Refused (To_String (Item.Workspace) & "/tree", Absent, "supported producer check contract");
+      Ada.Directories.Create_Directory (Parent);
+      Write (Parent & "/authored.txt", "producer source stays unchanged");
+      declare
+         Initialized : constant P.Execution_Result := Git ([To_Unbounded_String ("init"),
+                                                            To_Unbounded_String ("-q")]);
+         Added : constant P.Execution_Result := Git ([To_Unbounded_String ("add"),
+                                                      To_Unbounded_String ("authored.txt")]);
+         Committed : constant P.Execution_Result := Git
+           ([To_Unbounded_String ("-c"), To_Unbounded_String ("user.name=Phase12 Test"),
+             To_Unbounded_String ("-c"), To_Unbounded_String ("user.email=phase12@example.invalid"),
+             To_Unbounded_String ("commit"), To_Unbounded_String ("-qm"), To_Unbounded_String ("fixture")]);
+         Head : constant P.Execution_Result := Git ([To_Unbounded_String ("rev-parse"),
+                                                     To_Unbounded_String ("HEAD")]);
+         pragma Unreferenced (Initialized, Added, Committed);
+         Revision : constant String := To_String (Head.Standard_Output);
+         Before : constant String := Quality_Manager.Release_Policy.Read_Regular_File (Parent & "/authored.txt");
+      begin
+         Refused (Parent, Absent, "requested binding");
+         Assert (Revision'Length >= 40, "fixture commit is not available");
+         Refused (Parent, Revision (Revision'First .. Revision'First + 39), "not initialized");
+         Assert (Quality_Manager.Release_Policy.Read_Regular_File (Parent & "/authored.txt") = Before,
+                 "producer preflight changed existing source");
+         Write (Parent & "/authored.txt", "uncommitted producer change");
+         declare
+            Dirty : constant String := Quality_Manager.Release_Policy.Read_Regular_File (Parent & "/authored.txt");
+         begin
+            Refused (Parent, Revision (Revision'First .. Revision'First + 39), "must remain clean");
+            Assert (Quality_Manager.Release_Policy.Read_Regular_File (Parent & "/authored.txt") = Dirty,
+                    "producer preflight overwrote uncommitted source");
+         end;
+      end;
+   end Producer_Preconditions;
+
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
       Result : constant AUnit.Test_Suites.Access_Test_Suite := new AUnit.Test_Suites.Test_Suite;
    begin
-      Result.Add_Test (Caller.Create ("native programme registration and replay", Replay'Access));
-      Result.Add_Test (Caller.Create ("native catalogue validation before state creation", Invalid_Catalogues'Access));
-      Result.Add_Test (Caller.Create ("native registration rejects conflicting definitions", Conflict'Access));
+      if not Producer_Only then
+         Result.Add_Test (Caller.Create ("native programme registration and replay", Replay'Access));
+         Result.Add_Test (Caller.Create
+           ("native catalogue validation before state creation", Invalid_Catalogues'Access));
+         Result.Add_Test (Caller.Create ("native registration rejects conflicting definitions", Conflict'Access));
+      end if;
+      Result.Add_Test (Caller.Create ("producer checks reject wrong identities before state changes",
+                                     Producer_Preconditions'Access));
       return Result;
    end Suite;
    function Execute is new AUnit.Run.Test_Runner_With_Status (Suite);
    Reporter : AUnit.Reporter.Text.Text_Reporter;
 begin
+   if Ada.Command_Line.Argument_Count /= 0 and then not Producer_Only then
+      Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, "usage: phase12_native_tests [--producer-preconditions]");
+      Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
+      return;
+   end if;
    if Execute (Reporter) = AUnit.Failure then
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
    end if;
