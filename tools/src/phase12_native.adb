@@ -820,9 +820,12 @@ procedure Phase12_Native is
          for Producer in Phase12_Baseline.Producer_Id loop
             declare
                Name : constant String := Phase12_Baseline.Name (Producer);
-               Path : constant String := Root & "/" & Name;
+               Path : constant String := GNAT.OS_Lib.Normalize_Pathname
+                 (Root & "/" & Name, Resolve_Links => True);
             begin
                Check (Ada.Directories.Exists (Path), "missing baseline producer: " & Name);
+               Check (Ada.Directories.Simple_Name (Path) = Name,
+                      "baseline producer has a different repository name: " & Name);
                Check (F.Git.Top_Level (Path) = Path, "baseline producer is not a repository root: " & Name);
                declare
                   View : constant F.Git.Status_Report := F.Git.Status_Of (Path);
@@ -839,7 +842,9 @@ procedure Phase12_Native is
       end Check_Sources;
    begin
       Check_Sources;
-      Resolve_Producer (Root & "/model_runner", To_String (Inputs.Model_Runner_Reference), Reference_Is_Text => True);
+      Resolve_Producer
+        (GNAT.OS_Lib.Normalize_Pathname (Root & "/model_runner", Resolve_Links => True),
+         To_String (Inputs.Model_Runner_Reference), Reference_Is_Text => True);
       Check_Sources;
       Ada.Text_IO.Put_Line
         ("baseline source bindings and native runner reference resolve; remaining producer gates pending");

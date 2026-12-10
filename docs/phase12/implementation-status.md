@@ -8,7 +8,7 @@ evidence. The absence of a code gap never substitutes for the absence of product
 | prerequisite review corrections | committed | 6134fed8a975c4d06b36f967de884eb44487320f; prior validation in source-review-remediation.md |
 | TASK-1200-01 | complete | five exact revisions/version probes/schemas and eight programme documents committed in 530d1e2; TASK-001 completed through native gates on VER-000002 |
 | TASK-1200-02 | complete | 545c31720088f2b156439bdb8ce094489a62006c; 94 programme tasks and 19 requirements; three acceptance cases pass; TASK-002 completed through native gates on VER-000003 |
-| TASK-1200-03 | in progress | QM strict build and 27/27 pass; MR c88e092e has the 1,222/1,222 suite, 35,122 repository checks and 151,780/168,594 production-line coverage audit (90.03%); MR ccc35804 repairs reasoning output and completes real Qwen4 default-model headless work with independent grading, native verification and exact replay; current-source qualification, compatible producer freeze and programme verification remain pending |
+| TASK-1200-03 | in progress | QM strict build, 27/27 and five native adapter acceptance cases pass; MR 23fbea99 retains byte-identical production sources to 76d4423f, with 1,223/1,223 tests, exact 151,737/168,594 line coverage (90.00%), zero authored GNATdoc warnings, real default-Qwen4 work and 28 passing frozen CPU samples; native aggregate, compatible producer freeze and programme verification remain pending |
 | TASK-12A-01 | owner implementation validated; native receipt pending | AQ 444db18801f22ac7f36df6340e16eb6fd7cb3a29 implements the request domain and all seven required lifecycle states; strict build, 61/61 AUnit cases, 12,386/13,616 production lines (90.96%), API documentation and the independent release check pass on the clean committed tree; durable execution remains unavailable |
 | TASK-12A-02 | owner implementation validated on feature branch; integration/native receipt pending | AQ 0ef5f1f7ebfbb6e1601c3bd73db827cbe454aa35 on phase12-assessment-preparation-20261210 implements atomic registered-source preparation, exact replay, schema-7 migration and legacy ownership protection; strict compilation, 63/63 tests, 12,789/14,022 production lines (91.20%), full GNATdoc and the unchanged independent release checker pass; execution and terminal publication remain unavailable |
 | TASK-12A-03 through TASK-12G-12 | planned / prerequisite-gated | the remaining 89 downstream tasks are defined in task-catalog.json; no production completion claimed |
@@ -34,8 +34,14 @@ the retained repository fingerprint, fingerprint of its retained file list and c
 The final-source instrumented suite passes 1,223/1,223 with no failures or unexpected errors. Short conformance,
 the seed-1200 2,000-container/8,000-text campaign, all 79,875 fixture tensors, real Mamba2 parity and real RWKV
 CPU/device generation and saved-session recovery pass. A first complete-inventory audit covers 151,403/168,594
-lines (89.80%); reconciliation of the completed supplemental campaigns is pending. All 666 production source files
-still match the frozen source manifest.
+lines (89.80%). The final accepted union covers 151,737/168,594 lines (90.00%), all 595 selected Linux sources,
+258 required production objects and 390 compiled validation objects. Its 148 base processes and 13 explicitly
+validated supplements exclude exploratory and failed assertions; a separately instrumented consumer emits no
+additional selected production records. All 666 production source files still match the frozen source manifest.
+The complete accepted receipt is retained in
+`model_runner/artifacts/inkling2/obj/phase12-76d4423f-20261210/current-coverage/`; summary SHA-256 is
+`2a9c052dcebe8dd63a8c5f124e75fb8b8eb7306a1dcd4216400c9fb8b51aa0fe`.
+The earlier mixed-counter report is preserved separately as provisional.
 
 A fresh final-source default-Qwen4 headless task completes in 187 seconds through native independent verification.
 The separate seven-boundary grader passes, protected files are unchanged, and replay preserves generation 1 and
@@ -43,9 +49,20 @@ the exact recorded outcome. Evidence is retained in
 `model_runner/artifacts/inkling2/obj/phase12-76d4423f-20261210/qwen4-headless/observations.json`,
 SHA-256 `170dd84003ff755bbe4f55ad249dea78fcd372e4c28f1fa3cfa7087bbe60db03`.
 
-The final repository preflight fails 2/35,127 checks: the repairs need a changelog entry and a new source-bound
-no-adapter performance measurement. The changelog is updated; the unchanged frozen comparison protocol is being
-prepared for the current source. No full release reference or baseline completion is claimed.
+The first final-source repository preflight fails 2/35,127 checks: the repairs need a changelog entry and a new
+source-bound no-adapter performance measurement. MR `23fbea991952ed0a45354fb6d8c7e4a7b4e8e172` records both repairs.
+All 28 frozen CPU samples pass, with paired prompt/decode medians 0.224085/0.406783 and 0.225110/0.407921 against
+the unchanged 1.05 limits. Both batches retain the original throughput floor. All digests, fixed-work bindings,
+source hashes, binaries, input files, archived libraries and directly linked Ada objects reverify unchanged.
+The new receipt is `model_runner/docs/phase12-final-no-adapter-evidence.json`, SHA-256
+`8afac8dc7463498696f9012c3a4930a03bb756301acacb3f92d71615b8b8138e`; its complete raw campaign is retained under
+`model_runner/artifacts/inkling2/obj/phase12-final-cpu-20261210/`. Historical receipts remain intact.
+The committed revision then passes 35,128 repository checks with zero failures. The full native aggregate is running
+on that exact clean revision; no full release reference or baseline completion is claimed before it passes.
+
+QM `845f5e4` adds bounded strict baseline-input parsing and checks all five exact clean producer bindings before
+and after resolving the current native runner reference. All five native acceptance cases and the existing 27-case
+coordinator suite pass. These checks do not certify the other producers or waive programme completion gates.
 
 The third real headless coding attempt produced an edit that passes the independent boundary grader, but its native
 operation timed out after 240 seconds and remains blocked. The edit appeared after 42 seconds; retained output does
