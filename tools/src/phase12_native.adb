@@ -985,6 +985,23 @@ procedure Phase12_Native is
       Check (F.Tasks.State_Of (Native, Task_Ids ("TASK-1200-01")) = "complete",
              "repository baseline must complete before its audit");
       Id := To_Unbounded_String (Task_Ids ("TASK-1200-03"));
+      if F.Tasks.State_Of (Native, To_String (Id)) = "cancelled" then
+         declare
+            Definition : F.Records.Item;
+         begin
+            F.Tasks.Definition (Native, To_String (Id), Definition, Status);
+            Must ("read cancelled baseline audit");
+            Check (F.Records.Get (Definition, "kind") = Baseline_Kind,
+                   "only the bounded baseline audit may be reopened for retry");
+            Change := F.Stores.No_Changes;
+            F.Tasks.Move (Native, Change, To_String (Id), "accepted", "retry cancelled bounded baseline audit",
+                          Granted => [F.Transitions.Ordinary => True, F.Transitions.Reopen => True, others => False],
+                          Status => Status, Actor => "user");
+            Must ("reopen cancelled baseline audit");
+            F.Stores.Commit (Native, Change, Status);
+            Must ("commit baseline audit reopening");
+         end;
+      end if;
       Check (F.Tasks.State_Of (Native, To_String (Id)) in "accepted" | "blocked",
              "baseline audit must be idle and editable");
       F.Configurations.Read (Native, Current, Status);
@@ -1006,7 +1023,15 @@ procedure Phase12_Native is
       Check (Ada.Directories.Exists (Ada.Command_Line.Argument (6)), "selected baseline audit model is absent");
       Fixed ("scalar.work.model", Ada.Directories.Full_Name (Ada.Command_Line.Argument (6)));
       Fixed ("scalar.task.max_seconds." & Baseline_Kind, "1200");
-      Fixed ("map.model." & Baseline_Kind, "context=32768,reserve=12288,overhead=4096,tools=true");
+      if Canonical_Set (F.Records.Get (Current, "map.model." & Baseline_Kind))
+        = Canonical_Set ("context=32768,reserve=12288,overhead=4096,tools=true")
+      then
+         --  The observed host cannot submit the larger GPU allocation. Keep the mandatory context
+         --  and reserve conversation space instead of filling the window with optional source excerpts.
+         Changes.Include ("map.model." & Baseline_Kind, "context=16384,reserve=8192,overhead=4096,tools=true");
+      else
+         Fixed ("map.model." & Baseline_Kind, "context=16384,reserve=8192,overhead=4096,tools=true");
+      end if;
       Fixed ("scalar.work.profile", Baseline_Kind);
       Fixed ("set.task.gates." & Baseline_Kind, Programme_Gates);
       Fixed ("scalar.task.isolation." & Baseline_Kind, "project");

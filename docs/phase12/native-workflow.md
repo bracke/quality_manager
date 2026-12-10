@@ -111,6 +111,9 @@ network use and integration requests are denied. All other implementation tasks 
 profile and disabled source authority. The recovered blocked task returns to accepted with native history retained.
 Headless execution still requires the explicit user-selected model and exact inspected task, policy, project and
 source bindings. Preparing the audit does not execute or complete it.
-The audit's model profile has a 32,768-token window, reserving 12,288 tokens for replies and subsequent turns and
+The audit's model profile has a 16,384-token window, reserving 8,192 tokens for replies and subsequent turns and
 4,096 for tool definitions. This avoids filling the default 8,192-token window with the programme context before
-the audit can finish. It changes no sampling setting, model identity, quality threshold or source permission.
+the audit can finish. The larger attempted 32,768-token allocation exhausted this host's GPU command memory;
+the smaller prompt drops optional source excerpts while preserving mandatory context. It changes no sampling
+setting, model identity, quality threshold or source permission. An explicitly cancelled bounded baseline audit
+can be reopened through the public transition API for retry; its prior invocations remain retained.
