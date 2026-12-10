@@ -44,6 +44,16 @@ It does not complete
 programme implementation tasks or substitute for the separate exact-source coverage gate.
 The reference envelope is defined in `schemas/phase12-producer-verification-v1.schema.json`; its record must be
 resolved in the pinned producer's native store before it can establish eligibility.
+`tools/bin/phase12_native resolve-producer PROJECT REFERENCE` performs that resolution. It rejects malformed or
+extended envelopes, a different or dirty revision, missing or failed native records, stale applicability and
+superseded release checks. It does not accept a caller-supplied success flag.
+`prepare-producer PROJECT` preserves existing scope rules and configures complete log retention. It excludes only
+the existing ignored scratch tree and three derived Alire files, after checking Git's ignore rules and index;
+tracked inputs are refused. Verification requires a complete snapshot before invoking expensive checks. Producer
+commands use a stable PATH containing the resolved Alire directory and standard system directories. Build the
+adapter before warming the owner's validation builds; keep shared dependency builds idle during verification.
+`inspect-producer PROJECT` diagnoses native applicability; `producer-result PROJECT RESULT` exports an
+integrity-checked retained result through the supported native API.
 
 Canonical request encoding uses length-framed SHA-256 with an explicit domain/version; identity algorithm/domain
 must be preserved, not inferred from digest length. Existing native/quality opaque source fingerprints are not

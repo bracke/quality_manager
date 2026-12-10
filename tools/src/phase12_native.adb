@@ -2,12 +2,14 @@ with Ada.Command_Line;
 with Ada.Containers.Indefinite_Ordered_Maps;
 with Ada.Containers.Indefinite_Ordered_Sets;
 with Ada.Directories;
+with Ada.Environment_Variables;
 with Ada.Exceptions;
 with Ada.Streams;
 with Ada.Streams.Stream_IO;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO;
+with GNAT.OS_Lib;
 with Jsonlib.Documents;
 with Jsonlib.Errors;
 with Jsonlib.Parsers;
@@ -18,6 +20,8 @@ with Model_Runner.Framework.Consistency;
 with Model_Runner.Framework.Git;
 with Model_Runner.Framework.Intent;
 with Model_Runner.Framework.Records;
+with Model_Runner.Framework.Repository;
+with Model_Runner.Framework.Results;
 with Model_Runner.Framework.Stores;
 with Model_Runner.Framework.Tasks;
 with Model_Runner.Framework.Templates;
@@ -25,6 +29,8 @@ with Model_Runner.Framework.Transitions;
 with Model_Runner.Framework.Verification;
 with Version.Refs;
 with Version.Repository;
+with Version.Ignore;
+with Version.Staging;
 
 --  Registers programme definitions and runs producer-owned checks through public native APIs.
 procedure Phase12_Native is
@@ -48,6 +54,12 @@ procedure Phase12_Native is
      "no_blocking_issue" & ASCII.LF & "integration";
    Programme_Gates : constant String := Catalogue_Gates & ASCII.LF & "implementation_present" & ASCII.LF &
      "traceability_sufficient" & ASCII.LF & "documentation_current";
+   Producer_Profile : constant String := "phase12_baseline";
+   Producer_Command : constant String :=
+     "alr exec -- env MR_EXPECT_DEVICE=1 " &
+     "MODEL_RUNNER_INKLING_REFERENCE_GPU=1 tools/bin/check_all";
+   Producer_Definition : constant String := "release[timeout=7200, keep=whole]: " & Producer_Command;
+   Legacy_Producer_Definition : constant String := "release[timeout=7200, keep=summary]: " & Producer_Command;
 
    function Read_Text (Path : String) return String is
       package IO renames Ada.Streams.Stream_IO;
@@ -85,6 +97,22 @@ procedure Phase12_Native is
              & " " & E.Text_Of (Status, "name") & " " & E.Text_Of (Status, "detail")
              & " " & E.Text_Of (Status, "expected") & " " & E.Text_Of (Status, "value"));
    end Must;
+
+   procedure Stable_Producer_Environment is
+      Alr : GNAT.OS_Lib.String_Access := GNAT.OS_Lib.Locate_Exec_On_Path ("alr");
+      use type GNAT.OS_Lib.String_Access;
+   begin
+      Check (Alr /= null, "producer verification requires Alire on PATH");
+      declare
+         Directory : constant String := Ada.Directories.Containing_Directory
+           (GNAT.OS_Lib.Normalize_Pathname (Alr.all, Resolve_Links => True));
+      begin
+         Ada.Environment_Variables.Set ("PATH", Directory & ":/usr/local/bin:/usr/bin:/bin");
+      end;
+      GNAT.OS_Lib.Free (Alr);
+   exception
+      when others => GNAT.OS_Lib.Free (Alr); raise;
+   end Stable_Producer_Environment;
 
    function Field (Parent : D.Node; Name : String) return String is
      (Document.As_String (Document.Member (Parent, Name)));
@@ -597,10 +625,8 @@ procedure Phase12_Native is
    end Start_Task;
 
    procedure Verify_Producer (Project, Revision : String) is
-      Profile : constant String := "phase12_baseline";
-      Definition : constant String :=
-        "release[timeout=7200, keep=summary]: alr exec -- env MR_EXPECT_DEVICE=1 " &
-        "MODEL_RUNNER_INKLING_REFERENCE_GPU=1 tools/bin/check_all";
+      Profile : constant String := Producer_Profile;
+      Definition : constant String := Producer_Definition;
       Root : constant String := Ada.Directories.Full_Name (Project);
       Recovery : F.Stores.Recovery_Report;
       Current : F.Records.Item;
@@ -631,10 +657,19 @@ procedure Phase12_Native is
              "only the model_runner repository root has a supported producer check contract");
       Check_Source;
       Check (F.Stores.Is_Initialized (Root), "producer native workflow is not initialized");
+      Stable_Producer_Environment;
       F.Stores.Open (Native, Root, Recovery, Status);
       Must ("open producer native workflow");
       F.Configurations.Read (Native, Current, Status);
       Must ("read producer verification configuration");
+      declare
+         Source : constant F.Repository.Graph := F.Repository.Now (Native);
+      begin
+         Check (F.Repository.Unread_Count (Source) = 0,
+                "producer source snapshot is incomplete: "
+                & (if F.Repository.Unread_Count (Source) = 0 then ""
+                   else F.Repository.Unread_At (Source, 1)));
+      end;
       Check (F.Lines_Of (F.Records.Get (Current, "set.execution.allowed")).Contains ("alr"),
              "producer policy does not authorize the Alire release checker");
       if F.Records.Get (Current, "profile." & Profile) = "" then
@@ -663,7 +698,8 @@ procedure Phase12_Native is
          use type F.Verification.Applicability;
       begin
          Check (Applicability.Kind = F.Verification.Current,
-                "producer verification is not applicable to its current source");
+                "producer verification " & To_String (Evidence) & " is not applicable: "
+                & F.Verification.Kind_Said (Applicability.Kind));
       end;
       Ada.Text_IO.Put_Line
         ("{""schema_version"":1,""kind"":""phase12-producer-verification"","
@@ -671,6 +707,220 @@ procedure Phase12_Native is
          & """profile"":""" & Profile & """,""verification_id"":""" & To_String (Evidence) & """}");
       F.Stores.Close (Native);
    end Verify_Producer;
+
+   procedure Resolve_Producer (Project, Reference_Path : String) is
+      Root : constant String := Ada.Directories.Full_Name (Project);
+      Error : Jsonlib.Errors.Error_Info;
+      Recovery : F.Stores.Recovery_Report;
+      Settings, Evidence : F.Records.Item;
+      use type F.Verification.Applicability;
+   begin
+      Jsonlib.Parsers.Parse
+        (Read_Text (Reference_Path), Document, Error,
+         (Max_Depth => 4, Max_Length => 16_384, Duplicates => Jsonlib.Parsers.Refuse_Duplicates));
+      Check (not Jsonlib.Errors.Failed (Error), "producer reference is not strict JSON");
+      Check (Document.Kind (Document.Root) = D.Object_Value and then Document.Length (Document.Root) = 6,
+             "producer reference must contain exactly the six schema-1 fields");
+      Check (Document.As_Integer (Document.Member (Document.Root, "schema_version")) = 1,
+             "unsupported producer reference schema");
+      Check (Field (Document.Root, "kind") = "phase12-producer-verification"
+             and then Field (Document.Root, "repository") = "model_runner"
+             and then Field (Document.Root, "profile") = Producer_Profile,
+             "unsupported producer reference contract");
+      declare
+         Revision : constant String := Field (Document.Root, "commit");
+         Id : constant String := Field (Document.Root, "verification_id");
+
+         procedure Check_Source is
+            View : constant F.Git.Status_Report := F.Git.Status_Of (Root);
+            Repo : constant Version.Repository.Repository_Handle := Version.Repository.Open_Git_Dir
+              (Version.Repository.Resolve_Git_Dir (Root));
+         begin
+            Check (View.Found and then View.Changes.Is_Empty, "producer source must remain clean");
+            Check (Version.Refs.Current_Commit_Id (Repo) = Revision,
+                   "producer revision does not match the requested binding");
+         end Check_Source;
+      begin
+         Check (Revision'Length = 40
+                and then (for all C of Revision => C in '0' .. '9' | 'a' .. 'f'),
+                "producer revision must be an exact lowercase Git commit");
+         Check (Id'Length >= 10 and then Id (Id'First .. Id'First + 3) = "VER-"
+                and then (for all C of Id (Id'First + 4 .. Id'Last) => C in '0' .. '9'),
+                "producer reference must name a native verification record");
+         Check (Ada.Directories.Simple_Name (Root) = "model_runner" and then F.Git.Top_Level (Root) = Root,
+                "only the model_runner repository root has a supported producer check contract");
+         Check_Source;
+         Check (F.Stores.Is_Initialized (Root), "producer native workflow is not initialized");
+         Stable_Producer_Environment;
+         F.Stores.Open (Native, Root, Recovery, Status);
+         Must ("open producer native workflow");
+         F.Configurations.Read (Native, Settings, Status);
+         Must ("read producer verification configuration");
+         Check (F.Lines_Of (F.Records.Get (Settings, "set.execution.allowed")).Contains ("alr"),
+                "producer policy no longer authorizes the Alire release checker");
+         Check (F.Records.Get (Settings, "profile." & Producer_Profile) = Producer_Definition,
+                "producer verification profile has a different contract");
+         F.Stores.Read (Native, F.Verification_Area, Id, Evidence, Status);
+         Must ("resolve producer verification record");
+         Check (F.Records.Get (Evidence, "profile") = Producer_Profile
+                and then F.Records.Get (Evidence, "task") = ""
+                and then F.Records.Get (Evidence, "passed") = "true",
+                "producer verification record did not pass the required release contract");
+         Check (F.Verification.Applicable (Native, Id).Kind = F.Verification.Current,
+                "producer verification no longer applies to its current source");
+         Check (not F.Verification.Found_No_Tests (Native, Id), "producer verification found no tests");
+         Check (F.Verification.Latest (Native, "", Producer_Profile) = Id,
+                "producer reference has been superseded by a later release check");
+         Check_Source;
+         Ada.Text_IO.Put_Line ("producer verification resolves: " & Revision & " " & Id);
+      end;
+      F.Stores.Close (Native);
+   end Resolve_Producer;
+
+   procedure Inspect_Producer (Project : String) is
+      Root : constant String := Ada.Directories.Full_Name (Project);
+      Recovery : F.Stores.Recovery_Report;
+      Evidence : F.Records.Item;
+   begin
+      Check (Ada.Directories.Simple_Name (Root) = "model_runner" and then F.Git.Top_Level (Root) = Root,
+             "only the model_runner repository root has a supported producer check contract");
+      Check (F.Stores.Is_Initialized (Root), "producer native workflow is not initialized");
+      Stable_Producer_Environment;
+      F.Stores.Open (Native, Root, Recovery, Status);
+      Must ("open producer native workflow");
+      declare
+         Id : constant String := F.Verification.Latest (Native, "", Producer_Profile);
+         Applicability : constant F.Verification.Applicability_Report := F.Verification.Applicable (Native, Id);
+      begin
+         Check (Id /= "", "producer has no release verification record");
+         F.Stores.Read (Native, F.Verification_Area, Id, Evidence, Status);
+         Must ("read producer verification record");
+         Ada.Text_IO.Put_Line (Id & " passed=" & F.Records.Get (Evidence, "passed")
+                               & " applicability=" & F.Verification.Kind_Said (Applicability.Kind));
+         Ada.Text_IO.Put_Line ("recorded files=" & F.Lines_Of (F.Records.Get (Evidence, "files")).Length'Image);
+         Ada.Text_IO.Put_Line ("changed during checks=" & F.Records.Get (Evidence, "changed_during"));
+         for Reason of Applicability.Reasons loop Ada.Text_IO.Put_Line (Reason); end loop;
+         for Index in 1 .. F.Records.Field_Count (Evidence) loop
+            declare
+               Name : constant String := F.Records.Field_Name (Evidence, Index);
+            begin
+               if Name'Length > 6 and then Name (Name'First .. Name'First + 5) = "check." then
+                  Ada.Text_IO.Put_Line (Name & "=" & F.Records.Get (Evidence, Name));
+               end if;
+            end;
+         end loop;
+      end;
+      F.Stores.Close (Native);
+   end Inspect_Producer;
+
+   procedure Producer_Result (Project, Result_Id : String) is
+      Root : constant String := Ada.Directories.Full_Name (Project);
+      Recovery : F.Stores.Recovery_Report;
+      Value : F.Results.Result;
+   begin
+      Check (Ada.Directories.Simple_Name (Root) = "model_runner" and then F.Git.Top_Level (Root) = Root,
+             "only the model_runner repository root has a supported producer check contract");
+      Check (F.Stores.Is_Initialized (Root), "producer native workflow is not initialized");
+      F.Stores.Open (Native, Root, Recovery, Status);
+      Must ("open producer native workflow");
+      F.Results.Read (Native, Result_Id, Value, Status);
+      Must ("read integrity-checked producer result");
+      Check (Value.Retired = Null_Unbounded_String, "producer result payload has been retired");
+      Ada.Text_IO.Put (To_String (Value.Payload));
+      F.Stores.Close (Native);
+   end Producer_Result;
+
+   procedure Prepare_Producer (Project : String) is
+      use type F.Name_Lists.Vector;
+      Root : constant String := Ada.Directories.Full_Name (Project);
+      Scratch : constant String := ".phase12-cli-full-current";
+      Exclusions : constant F.Name_Lists.Vector := F.Lines_Of
+        (Scratch & ASCII.LF & "config/model_runner_config.ads" & ASCII.LF
+         & "config/model_runner_config.gpr" & ASCII.LF & "config/model_runner_config.h");
+      Recovery : F.Stores.Recovery_Report;
+      Settings : F.Records.Item;
+      Changes : F.Configurations.Value_Maps.Map;
+      Planned : F.Configurations.Change_Plan;
+      Revision : Natural;
+      Skip : Unbounded_String;
+   begin
+      Check (Ada.Directories.Simple_Name (Root) = "model_runner" and then F.Git.Top_Level (Root) = Root,
+             "only the model_runner repository root has a supported producer check contract");
+      Check (F.Git.Status_Of (Root).Changes.Is_Empty, "producer source must remain clean");
+      declare
+         Repo : constant Version.Repository.Repository_Handle := Version.Repository.Open_Git_Dir
+           (Version.Repository.Resolve_Git_Dir (Root));
+      begin
+         for Excluded of Exclusions loop
+            Check (Version.Ignore.Is_Ignored
+                     (Version.Ignore.Load (Repo), Excluded, Is_Directory => Excluded = Scratch),
+                   "producer derived-input exclusion must already be ignored by Git");
+            for Entry_Item of Version.Staging.Load (Repo) loop
+               declare
+                  Path : constant String := To_String (Entry_Item.Path);
+               begin
+                  Check (Path /= Excluded
+                         and then not (Path'Length > Excluded'Length
+                                       and then Path (Path'First .. Path'First + Excluded'Length) = Excluded & "/"),
+                         "producer derived-input exclusion would omit a tracked input");
+               end;
+            end loop;
+         end loop;
+      end;
+      Check (F.Stores.Is_Initialized (Root), "producer native workflow is not initialized");
+      Stable_Producer_Environment;
+      F.Stores.Open (Native, Root, Recovery, Status);
+      Must ("open producer native workflow");
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read producer verification configuration");
+      declare
+         Definition : constant String := F.Records.Get (Settings, "profile." & Producer_Profile);
+      begin
+         Check (Definition in "" | Producer_Definition | Legacy_Producer_Definition,
+                "existing producer verification profile has a different contract");
+         if Definition /= Producer_Definition then
+            Changes.Include ("profile." & Producer_Profile, Producer_Definition);
+            if Definition = "" then
+               Changes.Include ("list.verification.full",
+                                F.Records.Get (Settings, "list.verification.full") & ASCII.LF & Producer_Profile);
+            end if;
+         end if;
+      end;
+      declare
+         Roots : constant F.Repository.Roots := F.Repository.Roots_Of (Native);
+      begin
+         for Name of Roots.Skip loop
+            if Length (Skip) > 0 then Append (Skip, ASCII.LF); end if;
+            Append (Skip, Name);
+         end loop;
+         for Excluded of Exclusions loop
+            if not Roots.Skip.Contains (Excluded) then Append (Skip, ASCII.LF & Excluded); end if;
+         end loop;
+         if F.Lines_Of (To_String (Skip)) /= Roots.Skip then
+            Changes.Include ("set.repository.skip", To_String (Skip));
+         end if;
+      end;
+      if not Changes.Is_Empty then
+         F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+         Must ("plan complete producer verification context");
+         F.Configurations.Reconfigure (Native, Planned, Revision, Status);
+         Must ("record complete producer verification context");
+      end if;
+      declare
+         Source : constant F.Repository.Graph := F.Repository.Now (Native);
+      begin
+         Check (F.Repository.Unread_Count (Source) = 0,
+                "producer snapshot still has unread inputs: "
+                & (if F.Repository.Unread_Count (Source) = 0 then ""
+                   else F.Repository.Unread_At (Source, 1)));
+         for Index in 1 .. F.Repository.File_Count (Source) loop
+            Check (not Exclusions.Contains (To_String (F.Repository.File_At (Source, Index).Path)),
+                   "producer snapshot still includes a declared derived input");
+         end loop;
+         Ada.Text_IO.Put_Line ("producer snapshot complete: " & F.Repository.File_Count (Source)'Image & " files");
+      end;
+      F.Stores.Close (Native);
+   end Prepare_Producer;
 
    procedure Verify (Id : String) is
       Change : F.Stores.Transaction;
@@ -711,8 +961,25 @@ begin
       Verify_Producer (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
       return;
    end if;
+   if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "resolve-producer" then
+      Resolve_Producer (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+      return;
+   end if;
+   if Ada.Command_Line.Argument_Count = 2 and then Ada.Command_Line.Argument (1) = "inspect-producer" then
+      Inspect_Producer (Ada.Command_Line.Argument (2));
+      return;
+   end if;
+   if Ada.Command_Line.Argument_Count = 2 and then Ada.Command_Line.Argument (1) = "prepare-producer" then
+      Prepare_Producer (Ada.Command_Line.Argument (2));
+      return;
+   end if;
+   if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "producer-result" then
+      Producer_Result (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+      return;
+   end if;
    Check (Ada.Command_Line.Argument_Count >= 2,
-          "usage: phase12_native check|register|verify CATALOG ... | verify-producer PROJECT COMMIT");
+          "usage: phase12_native check|register|verify CATALOG ... | verify-producer PROJECT COMMIT"
+          & " | resolve-producer PROJECT REFERENCE");
    Check (Ada.Command_Line.Argument (1) in "check" | "register" | "verify" | "repair-registration" | "start-baseline",
           "unsupported command");
    Check ((Ada.Command_Line.Argument (1) = "check" and then Ada.Command_Line.Argument_Count = 2)

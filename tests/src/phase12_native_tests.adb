@@ -148,16 +148,19 @@ procedure Phase12_Native_Tests is
       Parent : constant String := To_String (Item.Workspace) & "/model_runner";
       Absent : constant String := [1 .. 40 => '0'];
 
-      function Producer (Project, Revision : String) return P.Execution_Result is
+      function Producer
+        (Project, Revision : String; Command : String := "verify-producer") return P.Execution_Result is
          Request : P.Request;
          Result : P.Execution_Result;
       begin
          Request.Executable := To_Unbounded_String (Root & "/tools/bin/phase12_native");
          Request.Working_Directory := To_Unbounded_String (Root);
          Request.Timeout_Seconds := 30;
-         Request.Arguments.Append (To_Unbounded_String ("verify-producer"));
+         Request.Arguments.Append (To_Unbounded_String (Command));
          Request.Arguments.Append (To_Unbounded_String (Project));
-         Request.Arguments.Append (To_Unbounded_String (Revision));
+         if Command /= "prepare-producer" then
+            Request.Arguments.Append (To_Unbounded_String (Revision));
+         end if;
          P.Execute (Request, Result);
          Assert (Result.Started and then not Result.Timed_Out and then not Result.Output_Exceeded,
                  "producer precondition check did not stop safely");
@@ -187,6 +190,26 @@ procedure Phase12_Native_Tests is
          Assert (not Ada.Directories.Exists (Project & "/.model_runner"),
                  "failed producer precondition initialized native state");
       end Refused;
+
+      procedure Reference_Refused (Value, Reason : String) is
+         Path : constant String := To_String (Item.Workspace) & "/producer.json";
+      begin
+         Write (Path, Value);
+         declare
+            Result : constant P.Execution_Result := Producer (Parent, Path, "resolve-producer");
+         begin
+            Assert (Result.Exit_Status /= 0
+                    and then Ada.Strings.Fixed.Index (To_String (Result.Error_Output), Reason) > 0,
+                    "producer reference was not rejected: " & To_String (Result.Error_Output));
+            Assert (not Ada.Directories.Exists (Parent & "/.model_runner"),
+                    "rejected producer reference initialized native state");
+         end;
+      end Reference_Refused;
+
+      function Reference (Revision : String) return String is
+        ("{""schema_version"":1,""kind"":""phase12-producer-verification"","
+         & """repository"":""model_runner"",""profile"":""phase12_baseline"","
+         & """commit"":""" & Revision & """,""verification_id"":""VER-000001""}");
    begin
       Refused (To_String (Item.Workspace) & "/tree", "not-a-commit", "exact lowercase Git commit");
       Refused (To_String (Item.Workspace) & "/tree", Absent, "supported producer check contract");
@@ -212,6 +235,20 @@ procedure Phase12_Native_Tests is
          Refused (Parent, Revision (Revision'First .. Revision'First + 39), "not initialized");
          Assert (Quality_Manager.Release_Policy.Read_Regular_File (Parent & "/authored.txt") = Before,
                  "producer preflight changed existing source");
+         Reference_Refused ("{", "not strict JSON");
+         Reference_Refused (Replaced (Reference (Absent), """schema_version"":1", """schema_version"":2"),
+                            "unsupported producer reference schema");
+         Reference_Refused (Replaced (Reference (Absent), "{", "{""passed"":true,"), "six schema-1 fields");
+         Reference_Refused (Replaced (Reference (Absent), "VER-000001", "VER-1"), "native verification record");
+         Reference_Refused (Reference (Absent), "requested binding");
+         Reference_Refused (Reference (Revision (Revision'First .. Revision'First + 39)), "not initialized");
+         declare
+            Prepared : constant P.Execution_Result := Producer (Parent, "", "prepare-producer");
+         begin
+            Assert (Prepared.Exit_Status /= 0
+                    and then Ada.Strings.Fixed.Index (To_String (Prepared.Error_Output), "already be ignored") > 0,
+                    "scope preparation accepted a directory without an existing ignore rule");
+         end;
          Write (Parent & "/authored.txt", "uncommitted producer change");
          declare
             Dirty : constant String := Quality_Manager.Release_Policy.Read_Regular_File (Parent & "/authored.txt");
@@ -219,6 +256,32 @@ procedure Phase12_Native_Tests is
             Refused (Parent, Revision (Revision'First .. Revision'First + 39), "must remain clean");
             Assert (Quality_Manager.Release_Policy.Read_Regular_File (Parent & "/authored.txt") = Dirty,
                     "producer preflight overwrote uncommitted source");
+         end;
+         Assert (Before'Length > 0 and then Before (Before'Last) = ASCII.LF,
+                 "owned one-line fixture has no final newline");
+         Write (Parent & "/authored.txt", Before (Before'First .. Before'Last - 1));
+         Assert (Quality_Manager.Release_Policy.Read_Regular_File (Parent & "/authored.txt") = Before,
+                 "owned fixture restoration changed its bytes");
+         Write (Parent & "/.gitignore", ".phase12-cli-full-current/" & ASCII.LF);
+         Ada.Directories.Create_Directory (Parent & "/.phase12-cli-full-current");
+         Write (Parent & "/.phase12-cli-full-current/tracked.txt", "tracked input must not be excluded");
+         declare
+            Added : constant P.Execution_Result := Git
+              ([To_Unbounded_String ("add"), To_Unbounded_String ("-f"),
+                To_Unbounded_String (".gitignore"), To_Unbounded_String (".phase12-cli-full-current/tracked.txt")]);
+            Committed : constant P.Execution_Result := Git
+              ([To_Unbounded_String ("-c"), To_Unbounded_String ("user.name=Phase12 Test"),
+                To_Unbounded_String ("-c"), To_Unbounded_String ("user.email=phase12@example.invalid"),
+                To_Unbounded_String ("commit"), To_Unbounded_String ("-qm"),
+                To_Unbounded_String ("tracked ignored fixture")]);
+            Prepared : constant P.Execution_Result := Producer (Parent, "", "prepare-producer");
+            pragma Unreferenced (Added, Committed);
+         begin
+            Assert (Prepared.Exit_Status /= 0
+                    and then Ada.Strings.Fixed.Index (To_String (Prepared.Error_Output), "tracked input") > 0,
+                    "scope preparation accepted a tracked input: " & To_String (Prepared.Error_Output));
+            Assert (not Ada.Directories.Exists (Parent & "/.model_runner"),
+                    "rejected scope preparation initialized native state");
          end;
       end;
    end Producer_Preconditions;
