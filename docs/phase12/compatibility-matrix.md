@@ -35,8 +35,19 @@ AQ feature branch `phase12-assessment-preparation-20261210` contains qualified p
 and historical rows. Strict compilation, 63/63 tests, 12,789/14,022 production lines (91.20%), full GNATdoc and the
 unchanged independent release checker pass. Source fingerprint is `796bbb320a7f094a`; release-log SHA-256 is
 `86a12de243f0b7b586d5d5dc9d33033f94bc000854af696c1b9ae084fa3e5de9`. Owner evidence is retained under
-`ada_quality/obj/phase12-assessment-preparation-20261210/observations.json`. Native verification, consumer compatibility
-and integration remain pending; this preparation API supplies no execution, lease or terminal quality result.
+`ada_quality/obj/phase12-assessment-preparation-20261210/observations.json`. This preparation-only qualification preceded
+main integration and 75/75 Summary compatibility; its native receipt remains pending. Execution is supplied by the
+successor contract below, rather than inferred from the preparation result.
+
+AQ `33803a1bf452269d6de8f8572a7e57bd4ec656ad` is now integrated on main. It adds registered-source execution and
+reconciliation over the existing assessor, fenced producer-clock leases and atomic terminal publication. Schema 8
+migrates prepared schema-7 operations without rebinding database, request or run identities. Its clean qualification
+checkout passes strict builds, 64/64 tests, complete 13,586/14,854 production lines (91.46%) and the owner release
+checker. Summary `acccaf10fc7d15d7db9af4abf4dad64dab7bbbbd` freshly passes strict compilation and 75/75 compatibility
+tests against that exact producer source. New API documentation has no documentation warnings; existing unrelated
+warnings and GNATdoc package-renaming diagnostics are retained. The owner source scan finds no SPARK declaration.
+See [the qualification record](assessment-execution-qualification.md). Native receipts, the operation CLI, candidate
+execution and QM's durable consumer remain pending; the frozen five-producer baseline is unchanged.
 
 MR `c88e092e8c8d895a27555f241ef24cf462f561b2` passes 1,222/1,222 owner tests and 35,122 repository checks.
 Its strict instrumented native program completes a real Qwen3.5-4B coding trial: independent checks reject an
