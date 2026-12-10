@@ -8,7 +8,7 @@ evidence. The absence of a code gap never substitutes for the absence of product
 | prerequisite review corrections | committed | 6134fed8a975c4d06b36f967de884eb44487320f; prior validation in source-review-remediation.md |
 | TASK-1200-01 | complete | five exact revisions/version probes/schemas and eight programme documents committed in 530d1e2; TASK-001 completed through native gates on VER-000002 |
 | TASK-1200-02 | complete | 545c31720088f2b156439bdb8ce094489a62006c; 94 programme tasks and 19 requirements; three acceptance cases pass; TASK-002 completed through native gates on VER-000003 |
-| TASK-1200-03 | in progress | QM strict build, 27/27 and five native adapter acceptance cases pass; MR 23fbea99 retains byte-identical production sources to 76d4423f, with 1,223/1,223 tests, exact 151,737/168,594 line coverage (90.00%), zero authored GNATdoc warnings, real default-Qwen4 work and 28 passing frozen CPU samples; native aggregate, compatible producer freeze and programme verification remain pending |
+| TASK-1200-03 | in progress | fresh QM 27/27, exact 9,079/10,078 lines (90.09%), proof, documentation and release structure checks pass on 8a2cad60; MR 23fbea99 passes its complete native aggregate, but VER-000008 is falsely stale because binary-fixture ordering differs; the ordering repair, compatible producer freeze and programme verification remain pending |
 | TASK-12A-01 | owner implementation validated; native receipt pending | AQ 444db18801f22ac7f36df6340e16eb6fd7cb3a29 implements the request domain and all seven required lifecycle states; strict build, 61/61 AUnit cases, 12,386/13,616 production lines (90.96%), API documentation and the independent release check pass on the clean committed tree; durable execution remains unavailable |
 | TASK-12A-02 | owner implementation validated on feature branch; integration/native receipt pending | AQ 0ef5f1f7ebfbb6e1601c3bd73db827cbe454aa35 on phase12-assessment-preparation-20261210 implements atomic registered-source preparation, exact replay, schema-7 migration and legacy ownership protection; strict compilation, 63/63 tests, 12,789/14,022 production lines (91.20%), full GNATdoc and the unchanged independent release checker pass; execution and terminal publication remain unavailable |
 | TASK-12A-03 through TASK-12G-12 | planned / prerequisite-gated | the remaining 89 downstream tasks are defined in task-catalog.json; no production completion claimed |
@@ -57,8 +57,24 @@ source hashes, binaries, input files, archived libraries and directly linked Ada
 The new receipt is `model_runner/docs/phase12-final-no-adapter-evidence.json`, SHA-256
 `8afac8dc7463498696f9012c3a4930a03bb756301acacb3f92d71615b8b8138e`; its complete raw campaign is retained under
 `model_runner/artifacts/inkling2/obj/phase12-final-cpu-20261210/`. Historical receipts remain intact.
-The committed revision then passes 35,128 repository checks with zero failures. The full native aggregate is running
-on that exact clean revision; no full release reference or baseline completion is claimed before it passes.
+The committed revision then passes 35,128 repository checks with zero failures. Native `VER-000008` passes the
+complete aggregate on that clean revision: 1,223/1,223 AUnit cases, 35,127 native repository checks, all 227,688
+conformance sequences with zero outside tolerance or refused, 79,875 fixture tensors, both long fuzz campaigns and
+the checker self-test. The separate shader reproduction also passes with the host's glslang 16 installation.
+The native record is nevertheless stale: its 3,721 retained file entries and current entries are identical after
+sorting, while incremental cache refresh places `tiny-model.gguf` after the other binary fixtures. Full output and
+the bounded ordering diagnosis are retained in `model_runner/artifacts/inkling2/obj/phase12-23fbea99-native-20261210/`.
+The whole-result SHA-256 is `8cd41952c6a61cb6a52bb4298beefb4735b46368cdfd7682ef3d6ed35f72fe0e`.
+No current release reference or baseline completion is claimed until the ordering defect is repaired and verified.
+
+A clean QM checkout at `8a2cad60f8cfe7661b610d77c701934e83fcf273` freshly passes strict owner compilation, all
+27 AUnit cases, the existing release structure checker, Journal GNATprove and GNATdoc generation. The documentation
+frontend's existing package-renaming diagnostic is retained. The complete compiler-note audit covers 9,079/10,078
+lines (90.09%), all 102 selected production sources, 37 required production objects and 43 compiled objects.
+Source fingerprint is `dc086b6ce08ecf06`; the summary SHA-256 is
+`27ebf1afe3d98024484213277e0809fb34a939792d8d90a9801a7bfd18ce6bc9`. All passing counters, reports, source archive,
+commands and the excluded wrong-directory experiment remain under `obj/phase12-baseline-8a2cad60-20261210/`.
+Its observations SHA-256 is `c5acebf4991d210198058eddab29ee23cdea52d0cf40112b46baa10a77f02cb4`.
 
 QM `845f5e4` adds bounded strict baseline-input parsing and checks all five exact clean producer bindings before
 and after resolving the current native runner reference. All five native acceptance cases and the existing 27-case

@@ -913,6 +913,18 @@ procedure Phase12_Native is
                                   & " current-lines=" & F.Fingerprint (To_String (Lines)));
             Ada.Text_IO.Put_Line ("current graph=" & F.Repository.Graph_Fingerprint (Source));
             Ada.Text_IO.Put_Line ("same line order=" & Boolean'Image (Current_Lines = Prior_Lines));
+            declare
+               Shown : Natural := 0;
+            begin
+               for Index in 1 .. Natural'Min (Natural (Current_Lines.Length), Natural (Prior_Lines.Length)) loop
+                  if Current_Lines (Index) /= Prior_Lines (Index) then
+                     Ada.Text_IO.Put_Line ("order difference" & Index'Image & " recorded=" & Prior_Lines (Index));
+                     Ada.Text_IO.Put_Line ("order difference" & Index'Image & " current=" & Current_Lines (Index));
+                     Shown := Shown + 1;
+                     exit when Shown = 8;
+                  end if;
+               end loop;
+            end;
             Sorting.Sort (Current_Lines);
             Sorting.Sort (Prior_Lines);
             Ada.Text_IO.Put_Line ("same sorted lines=" & Boolean'Image (Current_Lines = Prior_Lines));
