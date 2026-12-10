@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "kind": "phase12-baseline-proof",
+  "producers": {
+    "quality_manager": "8a2cad60f8cfe7661b610d77c701934e83fcf273",
+    "ada_quality": "444db18801f22ac7f36df6340e16eb6fd7cb3a29",
+    "ada_quality_summary": "acccaf10fc7d15d7db9af4abf4dad64dab7bbbbd",
+    "improve": "7305e50e9a05af62947e6d4487f7ee8b569fd6ee",
+    "model_runner": "53bc1c678a75b8194ad5ba62d9d8f2c12f0b8363"
+  },
+  "model_runner_verification": {
+    "schema_version": 1,
+    "kind": "phase12-producer-verification",
+    "repository": "model_runner",
+    "commit": "53bc1c678a75b8194ad5ba62d9d8f2c12f0b8363",
+    "profile": "phase12_baseline",
+    "verification_id": "VER-000011"
+  }
+}

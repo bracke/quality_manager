@@ -17,6 +17,7 @@ with Jsonlib.Serializers;
 with Model_Runner.Errors;
 with Model_Runner.Framework.Configurations;
 with Model_Runner.Framework.Consistency;
+with Model_Runner.Framework.Execution;
 with Model_Runner.Framework.Git;
 with Model_Runner.Framework.Intent;
 with Model_Runner.Framework.Records;
@@ -56,6 +57,7 @@ procedure Phase12_Native is
    Programme_Gates : constant String := Catalogue_Gates & ASCII.LF & "implementation_present" & ASCII.LF &
      "traceability_sufficient" & ASCII.LF & "documentation_current";
    Producer_Profile : constant String := "phase12_baseline";
+   Baseline_Kind : constant String := "phase12_baseline_audit";
    Producer_Command : constant String :=
      "alr exec -- env MR_EXPECT_DEVICE=1 " &
      "MODEL_RUNNER_INKLING_REFERENCE_GPU=1 tools/bin/check_all";
@@ -483,6 +485,21 @@ procedure Phase12_Native is
             Fields.Include ("title", Id & ": " & Field (Node, "goal"));
             Fields.Include ("kind", (if Id in "TASK-1200-01" | "TASK-1200-02"
                                     then "phase12_catalog" else "phase12_program"));
+            if Id = "TASK-1200-03" and then Task_Ids.Contains (Id) then
+               declare
+                  Existing, Settings : F.Records.Item;
+               begin
+                  F.Tasks.Definition (Native, Task_Ids (Id), Existing, Status);
+                  Must ("read baseline task kind");
+                  if F.Records.Get (Existing, "kind") = Baseline_Kind then
+                     F.Configurations.Read (Native, Settings, Status);
+                     Must ("read baseline audit gates");
+                     Check (Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Baseline_Kind))
+                            = Canonical_Set (Programme_Gates), "baseline audit must retain all seven gates");
+                     Fields.Include ("kind", Baseline_Kind);
+                  end if;
+               end;
+            end if;
             Fields.Include ("component", "phase12");
             Fields.Include ("phase12_id", Id);
             Fields.Include ("repository", Encoded (Node, "repositories"));
@@ -832,6 +849,15 @@ procedure Phase12_Native is
                   Repo : constant Version.Repository.Repository_Handle := Version.Repository.Open_Git_Dir
                     (Version.Repository.Resolve_Git_Dir (Path));
                begin
+                  Check (View.Found, "baseline producer Git status is unreadable: " & Name);
+                  if not View.Changes.Is_Empty then
+                     Ada.Text_IO.Put_Line ("baseline source changes: " & Name);
+                     for Index in View.Changes.First_Index ..
+                       Natural'Min (View.Changes.Last_Index, View.Changes.First_Index + 19)
+                     loop
+                        Ada.Text_IO.Put_Line (View.Changes (Index));
+                     end loop;
+                  end if;
                   Check (View.Found and then View.Changes.Is_Empty,
                          "baseline producer source must remain clean: " & Name);
                   Check (Version.Refs.Current_Commit_Id (Repo) = To_String (Inputs.Revisions (Producer)),
@@ -849,6 +875,180 @@ procedure Phase12_Native is
       Ada.Text_IO.Put_Line
         ("baseline source bindings and native runner reference resolve; remaining producer gates pending");
    end Check_Baseline_Bindings;
+
+   procedure Check_Baseline_Evidence (Parent, Proof_Path : String) is
+      Root : constant String := Ada.Directories.Current_Directory;
+      Outcome : F.Execution.Outcome;
+      Arguments : F.Name_Lists.Vector;
+   begin
+      --  This fixed, committed receipt inventory is outside an audit writer's authority.
+      --  It binds the proof itself, the independently executed owner gates, complete coverage
+      --  inventories and the real-model qualification. Caller-supplied verdicts are not read.
+      Check (Ada.Directories.Full_Name (Proof_Path) = Root & "/docs/phase12/baseline-proof.json",
+             "baseline evidence requires the committed proof location");
+      Check_Baseline_Bindings (Parent, Proof_Path);
+      Check (Ada.Directories.Exists (Root & "/docs/phase12/baseline-evidence.sha256"),
+             "baseline qualification receipt inventory is missing");
+      Ada.Directories.Create_Path (Root & "/obj/phase12-baseline-verification");
+      Arguments.Append ("--strict");
+      Arguments.Append ("--check");
+      Arguments.Append ("docs/phase12/baseline-evidence.sha256");
+      F.Execution.Run_Harness
+        (Project => "", Program => "sha256sum", Arguments => Arguments, Directory => Root,
+         Output => Root & "/obj/phase12-baseline-verification/receipts.log", Timeout => 180,
+         Result => Outcome);
+      Check (Outcome.Started and then not Outcome.Timed_Out and then not Outcome.Cancelled
+             and then Outcome.Exit_Status = 0,
+             "baseline qualification receipt integrity failed: " & To_String (Outcome.Output));
+      Check_Baseline_Bindings (Parent, Proof_Path);
+      Ada.Text_IO.Put_Line ("frozen baseline producer qualification receipts verified");
+   end Check_Baseline_Evidence;
+
+   procedure Verify_Baseline (Project, Parent : String) is
+      Root : constant String := Ada.Directories.Full_Name (Project);
+      Producers : constant String := Ada.Directories.Full_Name (Parent);
+      Profile : constant String := "phase12_baseline_frozen";
+      Definition : constant String := "receipts[timeout=600, keep=whole]: tools/bin/phase12_native "
+        & "check-baseline-evidence '" & Producers & "' docs/phase12/baseline-proof.json";
+      Recovery : F.Stores.Recovery_Report;
+      Current : F.Records.Item;
+      Changes : F.Configurations.Value_Maps.Map;
+      Planned : F.Configurations.Change_Plan;
+      Revision : Natural;
+      Change : F.Stores.Transaction;
+      Evidence : Unbounded_String;
+      Passed : Boolean;
+   begin
+      Check (Root = Ada.Directories.Current_Directory, "baseline verification must run from its programme root");
+      Check ((for all C of Producers => C >= ' ' and then C /= '''), "unsupported producer parent spelling");
+      Check (F.Stores.Is_Initialized (Root), "baseline programme is not initialized");
+      F.Stores.Open (Native, Root, Recovery, Status);
+      Must ("open baseline programme");
+      F.Configurations.Read (Native, Current, Status);
+      Must ("read baseline verification configuration");
+      if F.Records.Get (Current, "profile." & Profile) = "" then
+         Changes.Include ("profile." & Profile, Definition);
+         Changes.Include ("list.verification.full",
+                          F.Records.Get (Current, "list.verification.full") & ASCII.LF & Profile);
+         F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+         Must ("plan independent baseline verification profile");
+         F.Configurations.Reconfigure (Native, Planned, Revision, Status);
+         Must ("record independent baseline verification profile");
+      else
+         Check (F.Records.Get (Current, "profile." & Profile) = Definition,
+                "existing baseline profile has a different binding");
+      end if;
+      Change := F.Stores.No_Changes;
+      F.Verification.Run_Profile (Native, Change, Profile, "", Evidence, Passed, Status);
+      Must ("run independent baseline receipt verification");
+      F.Stores.Commit (Native, Change, Status);
+      Must ("retain baseline receipt verification");
+      Check (Passed, "baseline receipt verification failed: " & To_String (Evidence));
+      declare
+         Applicability : constant F.Verification.Applicability_Report :=
+           F.Verification.Applicable (Native, To_String (Evidence));
+         use type F.Verification.Applicability;
+      begin
+         Check (Applicability.Kind = F.Verification.Current, "baseline verification is already stale");
+      end;
+      Ada.Text_IO.Put_Line ("baseline receipt verification current: " & To_String (Evidence));
+      Ada.Text_IO.Put_Line ("programme task completion and its seven gates remain separate");
+      F.Stores.Close (Native);
+   end Verify_Baseline;
+
+   procedure Prepare_Baseline_Audit is
+      Root : constant String := Ada.Command_Line.Argument (3);
+      Current : F.Records.Item;
+      Changes : F.Configurations.Value_Maps.Map;
+      Planned : F.Configurations.Change_Plan;
+      Revision : Natural;
+      Fields : F.Tasks.Field_Map;
+      Change : F.Stores.Transaction;
+      Id : Unbounded_String;
+
+      procedure Fixed (Name, Value : String) is
+         Existing : constant String := F.Records.Get (Current, Name);
+      begin
+         Check (not F.Records.Has (Current, Name) or else Existing = Value
+                or else (Name'Length > 4 and then Name (Name'First .. Name'First + 3) = "set."
+                         and then Canonical_Set (Existing) = Canonical_Set (Value)),
+                "baseline audit configuration conflict: " & Name);
+         if not F.Records.Has (Current, Name) then Changes.Include (Name, Value); end if;
+      end Fixed;
+   begin
+      Validate (Ada.Command_Line.Argument (2));
+      --  Qualification must pass before any implementation-task authority is granted.
+      Verify_Baseline (Root, Ada.Command_Line.Argument (5));
+      Open_Project (Root, Ada.Command_Line.Argument (4));
+      Register;
+      Check (F.Tasks.State_Of (Native, Task_Ids ("TASK-1200-01")) = "complete",
+             "repository baseline must complete before its audit");
+      Id := To_Unbounded_String (Task_Ids ("TASK-1200-03"));
+      Check (F.Tasks.State_Of (Native, To_String (Id)) in "accepted" | "blocked",
+             "baseline audit must be idle and editable");
+      F.Configurations.Read (Native, Current, Status);
+      Must ("read baseline audit configuration");
+      if not F.Records.Has (Current, "task_kind." & Baseline_Kind) then
+         --  The public change planner resolves permission levels against existing kinds.
+         --  Introduce the unused kind first; no task receives it until its restrictions are committed.
+         Changes.Include ("task_kind." & Baseline_Kind, F.Records.Get (Current, "task_kind.phase12_program"));
+         F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+         Must ("plan baseline audit kind");
+         F.Configurations.Reconfigure (Native, Planned, Revision, Status);
+         Must ("record unused baseline audit kind");
+         Changes.Clear;
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read baseline audit kind configuration");
+      end if;
+      Fixed ("task_kind." & Baseline_Kind, F.Records.Get (Current, "task_kind.phase12_program"));
+      Fixed ("scalar.task.profile." & Baseline_Kind, "phase12_baseline_frozen");
+      Check (Ada.Directories.Exists (Ada.Command_Line.Argument (6)), "selected baseline audit model is absent");
+      Fixed ("scalar.work.model", Ada.Directories.Full_Name (Ada.Command_Line.Argument (6)));
+      Fixed ("scalar.task.max_seconds." & Baseline_Kind, "1200");
+      Fixed ("set.task.gates." & Baseline_Kind, Programme_Gates);
+      Fixed ("scalar.task.isolation." & Baseline_Kind, "project");
+      Fixed ("map.permission.kind." & Baseline_Kind & ".write_source",
+             "roots=docs/phase12/baseline-audit.md");
+      Fixed ("map.permission.kind." & Baseline_Kind & ".read_source", "roots=docs/phase12/");
+      Fixed ("map.permission.kind." & Baseline_Kind & ".write_specs", "off");
+      Fixed ("map.permission.kind." & Baseline_Kind & ".run_build", "off");
+      Fixed ("map.permission.kind." & Baseline_Kind & ".run_tests", "profiles=phase12_baseline_frozen");
+      Fixed ("map.permission.kind." & Baseline_Kind & ".run_static_analysis", "off");
+      Fixed ("map.permission.kind." & Baseline_Kind & ".execute_external_process", "off");
+      Fixed ("map.permission.kind." & Baseline_Kind & ".create_children", "off");
+      Fixed ("map.permission.kind." & Baseline_Kind & ".request_integration", "off");
+      Fixed ("map.permission.kind." & Baseline_Kind & ".use_network", "off");
+      if not Changes.Is_Empty then
+         F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+         Must ("plan bounded baseline audit authority");
+         F.Configurations.Reconfigure (Native, Planned, Revision, Status);
+         Must ("record bounded baseline audit authority");
+      end if;
+      Fields.Include ("kind", Baseline_Kind);
+      Fields.Include ("notes", "Publish docs/phase12/baseline-audit.md from the frozen source snapshot table in "
+                      & "baseline.md and baseline-proof.json, available within the granted read roots. "
+                      & "Include each exact commit, "
+                      & "AUnit count and production coverage ratio, MR VER-000011, the default-Qwen4 boundary "
+                      & "grader and exact replay, retained-counter limitations, and no production activation. "
+                      & "Only the audit document may change. The independent native receipt profile judges "
+                      & "the producer evidence; do not edit the proof, inventory, gates, tests or native state.");
+      Change := F.Stores.No_Changes;
+      F.Tasks.Revise (Native, Change, To_String (Id), Fields, Status);
+      Must ("bind baseline task to bounded audit kind");
+      F.Stores.Commit (Native, Change, Status);
+      Must ("commit baseline task revision");
+      if F.Tasks.State_Of (Native, To_String (Id)) = "blocked" then
+         Change := F.Stores.No_Changes;
+         F.Tasks.Move (Native, Change, To_String (Id), "accepted", "qualified baseline audit can resume",
+                       Status => Status, Actor => "user");
+         Must ("accept recovered baseline audit");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("commit baseline audit acceptance");
+      end if;
+      Check_Consistency;
+      Ada.Text_IO.Put_Line ("baseline audit ready: " & To_String (Id) & "; seven native gates retained");
+      F.Stores.Close (Native);
+   end Prepare_Baseline_Audit;
 
    procedure Inspect_Producer (Project : String; Profile : String := Producer_Profile) is
       Root : constant String := Ada.Directories.Full_Name (Project);
@@ -1082,6 +1282,18 @@ procedure Phase12_Native is
       Ada.Text_IO.Put_Line (Id & " " & Native_Id & " " & To_String (Evidence));
    end Verify;
 begin
+   if Ada.Command_Line.Argument_Count = 6 and then Ada.Command_Line.Argument (1) = "prepare-baseline" then
+      Prepare_Baseline_Audit;
+      return;
+   end if;
+   if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "verify-baseline" then
+      Verify_Baseline (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+      return;
+   end if;
+   if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "check-baseline-evidence" then
+      Check_Baseline_Evidence (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+      return;
+   end if;
    if Ada.Command_Line.Argument_Count = 4 and then Ada.Command_Line.Argument (1) = "check-coverage-format" then
       declare
          Counts : constant Phase12_Baseline.Coverage_Counts := Phase12_Baseline.Read_Coverage

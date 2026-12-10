@@ -409,6 +409,24 @@ procedure Phase12_Native_Tests is
                  "missing producer must not resolve: " & To_String (Result.Error_Output));
          Assert (not Ada.Directories.Exists (To_String (Item.Workspace) & "/quality_manager"),
                  "binding validation created a producer checkout");
+         Request.Arguments (1) := To_Unbounded_String ("check-baseline-evidence");
+         P.Execute (Request, Result);
+         Assert (Result.Started and then not Result.Timed_Out and then Result.Exit_Status /= 0
+                 and then Ada.Strings.Fixed.Index (To_String (Result.Error_Output),
+                   "baseline evidence requires the committed proof location") > 0,
+                 "receipt verification accepted a caller-selected proof: " & To_String (Result.Error_Output));
+         Assert (not Ada.Directories.Exists (To_String (Item.Workspace) & "/tree/.model_runner"),
+                 "refused receipt verification created workflow state");
+         Request.Working_Directory := Item.Workspace & "/tree";
+         Request.Arguments := [To_Unbounded_String ("verify-baseline"), Request.Working_Directory,
+                               Item.Workspace];
+         P.Execute (Request, Result);
+         Assert (Result.Started and then not Result.Timed_Out and then Result.Exit_Status /= 0
+                 and then Ada.Strings.Fixed.Index (To_String (Result.Error_Output),
+                   "baseline programme is not initialized") > 0,
+                 "baseline verification silently initialized a programme: " & To_String (Result.Error_Output));
+         Assert (not Ada.Directories.Exists (To_String (Item.Workspace) & "/tree/.model_runner"),
+                 "baseline verification initialized an unregistered programme");
       end;
    end Baseline_Envelope;
 

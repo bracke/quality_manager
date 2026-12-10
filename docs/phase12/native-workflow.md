@@ -81,9 +81,33 @@ Model Runner release-verification reference. The envelope contains no caller-pro
 ```text
 tools/bin/phase12_native check-baseline-format PROOF
 tools/bin/phase12_native check-baseline-bindings PRODUCER_PARENT PROOF
+tools/bin/phase12_native check-baseline-evidence PRODUCER_PARENT docs/phase12/baseline-proof.json
+tools/bin/phase12_native verify-baseline . PRODUCER_PARENT
 ```
 
 The first command validates bounded, duplicate-free version-1 JSON only. The second requires all five fixed repository
 names to be clean roots at their exact commits, resolves the runner reference through its public verification API,
 then checks all source bindings again. A missing, failed, stale or superseded runner receipt is refused. Neither
 command completes the programme task or substitutes for the other producers' build, coverage, proof and release gates.
+
+`check-baseline-evidence` additionally verifies the fixed committed SHA-256 receipt inventory, including the proof
+itself, all five producers' retained qualifying measurements and owner checks, and the independent real-model
+results. It repeats source and native-reference checks after the receipt audit. Receipt verification is separate
+from executing those owner campaigns. Missing or changed artifacts fail; no caller verdict is accepted.
+`verify-baseline` records this audit with the public native verification API as `phase12_baseline_frozen`, requires
+the retained receipt to pass and remain current, and never changes implementation-task gates or permissions.
+It refuses to replace an existing profile with different producer bindings. The absolute artifact paths in the
+receipt inventory refer to the current qualification host; relocation requires a reviewed inventory change and
+fresh native verification, while retaining the original receipt.
+
+```text
+tools/bin/phase12_native prepare-baseline CATALOG . TEMPLATE PRODUCER_PARENT MODEL_PATH
+```
+
+After qualification passes, this command revises only TASK-1200-03 through the public task API to use the
+`phase12_baseline_audit` kind and the frozen receipt profile. Its seven gates are unchanged. The source-write grant
+permits only `docs/phase12/baseline-audit.md`; specification writes, external process execution, child creation,
+network use and integration requests are denied. All other implementation tasks retain their failing pending
+profile and disabled source authority. The recovered blocked task returns to accepted with native history retained.
+Headless execution still requires the explicit user-selected model and exact inspected task, policy, project and
+source bindings. Preparing the audit does not execute or complete it.

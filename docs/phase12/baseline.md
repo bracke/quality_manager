@@ -1,5 +1,41 @@
 # Phase 12 implementation baseline
 
+## Qualified source snapshot, 10 December 2026
+
+The refreshed baseline is frozen by `baseline-proof.json`. Independently executed owner gates and their complete
+coverage reports are bound by `baseline-evidence.sha256`; generated logs, archives and measurements remain in
+ignored owner artifact directories. The inventory includes the exact proof, so another set of producer revisions
+cannot reuse these receipts. `check-baseline-evidence` checks all five clean canonical roots and the current native
+runner reference before and after verifying every retained SHA-256 binding. It verifies retained qualification;
+it does not rerun the model or the release campaigns.
+
+| Producer | Exact revision | Passing AUnit cases | Production lines covered |
+| --- | --- | ---: | ---: |
+| quality_manager | 8a2cad60f8cfe7661b610d77c701934e83fcf273 | 27 | 9,079/10,078 (90.09%) |
+| ada_quality | 444db18801f22ac7f36df6340e16eb6fd7cb3a29 | 61 | 12,386/13,616 (90.96%) |
+| ada_quality_summary | acccaf10fc7d15d7db9af4abf4dad64dab7bbbbd | 75 | 3,347/3,464 (96.62%) |
+| improve | 7305e50e9a05af62947e6d4487f7ee8b569fd6ee | 135 | 8,794/9,630 (91.31%) |
+| model_runner | 53bc1c678a75b8194ad5ba62d9d8f2c12f0b8363 | 1,223 | 151,770/168,597 (90.02%) |
+
+Model Runner's complete native aggregate passes in `VER-000011` and remains current after store reopening.
+Its separate default-Qwen4 headless run, independent seven-boundary grader, protected-file checks and exact replay
+also pass. Coverage retains earlier successful counters only for byte-identical complete compiler notes; all data
+for rebuilt notes is fresh. This is not a claim that every retained coverage process ran again on 10 December.
+
+Improve's unchanged full Phase 9 gate passes with genuine private Fish 3.7.0 and Zsh 5.9 installations. It includes
+strict builds, 135 AUnit cases, CLI publication fault injection, optional model runtime integration, GNATdoc,
+GNATprove, complete coverage and release checks. Its coverage driver removes scratch counters after publishing the
+source-bound report; raw Improve counters are not claimed as retained. Its proof reports 289 proved checks and
+zero unproved checks. Existing documentation frontend limitations for QM and MR remain recorded in their owner
+logs; the successful exit statuses do not imply those frontend limitations disappeared.
+
+The native project-level receipt profile is `phase12_baseline_frozen`. It supplies no completion waiver, changes
+no implementation-task profile or permission, and leaves TASK-1200-03's seven completion gates intact. Formal
+programme completion remains pending until its actual work is captured and accepted through the native workflow.
+The qualified assessment-preparation branch is subsequent work, outside this frozen baseline.
+
+## Historical inspection, 3 December 2026
+
 Inspection date: 3 December 2026. Revisions identify local source, not a claim about GitHub HEAD. Worktrees were clean
 at inspection after committing the validated targeted review corrections as quality_manager 6134fed. Phase 12
 programme/documentation commits will be recorded separately and do not retroactively change this implementation baseline.
@@ -37,7 +73,7 @@ mutable sibling path pins. Quality Manager's exact immutable library pins are in
 | Telemetry | durable attempts and native outcome records | verified strategy scoring and actual adaptive production comparison missing |
 | Production evidence | earlier source/fixture/selected live exercises documented in legacy records | no Phase 12 5-project/30-remediation/7-day qualification evidence established |
 
-## Baseline verification status
+## Historical baseline verification status
 
 TASK-1200-03 is in progress. Actual commands and failures belong in implementation-status.md and native verification
 records. Historical coverage/release reports are labelled historical rather than substituted for fresh evidence.
