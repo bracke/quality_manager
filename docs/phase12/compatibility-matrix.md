@@ -24,6 +24,12 @@ contract decision neither implements producer additions nor supplies the require
 
 ## Validated baseline compatibility repair
 
+AQ `444db18801f22ac7f36df6340e16eb6fd7cb3a29` adds the pure `Assessment_Operations` domain API without changing schema 6
+or the existing CLI. Strict changed-unit compilation, 61/61 AUnit cases, exact 12,386/13,616 production line coverage
+(90.96%), API documentation and the independent release check pass on its clean committed tree. The release log is
+SHA-256 `b0b4db80fc8c93f6d3e3532e630b675f9c634c3d33f6110e4ea0b4736b354afc`.
+Native producer verification and a consuming revision remain pending; this does not enable durable operation dispatch.
+
 AQS `acccaf10fc7d15d7db9af4abf4dad64dab7bbbbd` migrates its test fixtures from removed AQ root Storage calls to
 `Storage.Registry` and `Storage.Assessments`, consuming AQ `d7d9cfb272838e34b6c1e6923ca593281cd72378`. Production reporting
 and schemas are unchanged. The owner suite passes 75/75, changed units compile with -gnatwe, production coverage is

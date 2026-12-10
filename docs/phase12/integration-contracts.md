@@ -22,7 +22,7 @@ strict schemas and acceptance evidence are committed and entered in compatibilit
 
 | Contract | Producer | Consumer | Mandatory binding | Status |
 | --- | --- | --- | --- | --- |
-| assessment-operation-v1 | AQ | QM | operation/request digest, project, scope, source/policy/toolchain/dependency/profile/attempt, fenced state/run | missing |
+| assessment-operation-v1 | AQ | QM | operation/request digest, project, scope, source/policy/toolchain/dependency/profile/attempt, fenced state/run | request domain implemented in AQ 444db18; durable service and consumer eligibility remain missing |
 | candidate-assessment-v1 | AQ | QM, IMP | registered project/policy, immutable candidate descriptor, source/manifest, candidate run scope | missing |
 | candidate-workspace-v1 | MR | QM | execution/task/revision/workspace/generation/baseline/candidate/manifest/policy/changed files | missing |
 | qualified-integration-v1 | QM / MR | MR / QM | exact qualified candidate, baseline, task/execution generation, verification, policy, fence/expiry | missing |
