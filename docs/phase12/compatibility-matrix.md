@@ -46,6 +46,14 @@ retained under `model_runner/artifacts/inkling2/obj/phase12-c88e092e-20261210/`.
 passes at 151,780/168,594 lines (90.03%); its report and corrected counters are in `current-coverage/` there. Native
 programme verification remains pending; this temporary-project trial does not qualify candidate integration or activation.
 
+MR `ccc358044282e8c23a2d79e50eee65d310d692b3` requests the existing reasoning-output filter for model-backed work,
+so `</think>status: done` reaches the strict report parser as a final claim. The operator's Qwen4-35B-A3B default,
+with normal sampling and thinking settings, completes fresh headless work in 154 seconds through native independent
+verification. A separate boundary grader passes, protected sources stay unchanged, and identical operation replay
+returns the retained outcome without advancing generation 1. The validation build and 30/30 native workflow command
+cases pass. Evidence is in `model_runner/artifacts/inkling2/obj/phase12-ccc35804-20261210/qwen4-headless/`.
+The preceding full-suite and coverage receipts apply to `c88e092e`; full qualification of this repair remains pending.
+
 AQS `acccaf10fc7d15d7db9af4abf4dad64dab7bbbbd` migrates its test fixtures from removed AQ root Storage calls to
 `Storage.Registry` and `Storage.Assessments`, consuming AQ `d7d9cfb272838e34b6c1e6923ca593281cd72378`. Production reporting
 and schemas are unchanged. The owner suite passes 75/75, changed units compile with -gnatwe, production coverage is

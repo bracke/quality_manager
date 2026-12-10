@@ -8,7 +8,7 @@ evidence. The absence of a code gap never substitutes for the absence of product
 | prerequisite review corrections | committed | 6134fed8a975c4d06b36f967de884eb44487320f; prior validation in source-review-remediation.md |
 | TASK-1200-01 | complete | five exact revisions/version probes/schemas and eight programme documents committed in 530d1e2; TASK-001 completed through native gates on VER-000002 |
 | TASK-1200-02 | complete | 545c31720088f2b156439bdb8ce094489a62006c; 94 programme tasks and 19 requirements; three acceptance cases pass; TASK-002 completed through native gates on VER-000003 |
-| TASK-1200-03 | in progress | QM strict build and 27/27 pass; MR c88e092e passes 1,222/1,222 owner tests, 35,122 repository checks, a real-model coding trial with an independent hidden grader, and the complete 151,780/168,594 production-line coverage audit (90.03%); compatible producer freeze and native verification remain pending |
+| TASK-1200-03 | in progress | QM strict build and 27/27 pass; MR c88e092e has the 1,222/1,222 suite, 35,122 repository checks and 151,780/168,594 production-line coverage audit (90.03%); MR ccc35804 repairs reasoning output and completes real Qwen4 default-model headless work with independent grading, native verification and exact replay; current-source qualification, compatible producer freeze and programme verification remain pending |
 | TASK-12A-01 | owner implementation validated; native receipt pending | AQ 444db18801f22ac7f36df6340e16eb6fd7cb3a29 implements the request domain and all seven required lifecycle states; strict build, 61/61 AUnit cases, 12,386/13,616 production lines (90.96%), API documentation and the independent release check pass on the clean committed tree; durable execution remains unavailable |
 | TASK-12A-02 | owner implementation validated on feature branch; integration/native receipt pending | AQ 0ef5f1f7ebfbb6e1601c3bd73db827cbe454aa35 on phase12-assessment-preparation-20261210 implements atomic registered-source preparation, exact replay, schema-7 migration and legacy ownership protection; strict compilation, 63/63 tests, 12,789/14,022 production lines (91.20%), full GNATdoc and the unchanged independent release checker pass; execution and terminal publication remain unavailable |
 | TASK-12A-03 through TASK-12G-12 | planned / prerequisite-gated | the remaining 89 downstream tasks are defined in task-catalog.json; no production completion claimed |
@@ -29,6 +29,21 @@ The third real headless coding attempt produced an edit that passes the independ
 operation timed out after 240 seconds and remains blocked. The edit appeared after 42 seconds; retained output does
 not explain the remaining time. This test budget is an invocation limit, not a Phase 12 acceptance requirement.
 The passing interactive coding trial and the incomplete headless operation remain separate results.
+
+The operator's configured default is `Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf`, not the 4B model selected
+for those earlier attempts. The first run with this default ends after 180 seconds, with a correct independently
+graded edit, but the report's `</think>status: done` is not recognized. MR
+`ccc358044282e8c23a2d79e50eee65d310d692b3` makes the model adapter request the existing `--hide-reasoning` output filter;
+thinking and sampling retain their normal defaults. The regression reproduces the failure before this change;
+the validation build and all 30 native workflow command cases then pass.
+
+A fresh broken-source Qwen4 run completes through native gates in 154 seconds: `PROJECT-6744D7FC9B85D14D`,
+`TASK-001`, `INV-000001`, `VER-000001`, generation 1, operation `phase12-real-headless-qwen4-filtered`.
+The independent boundary grader passes; protected sources and `Calc.Times` are unchanged. Identical replay returns
+the retained outcome byte for byte and leaves generation 1 complete. Evidence, exact executable and both model-shard
+hashes are retained in `model_runner/artifacts/inkling2/obj/phase12-ccc35804-20261210/qwen4-headless/observations.json`
+(SHA-256 `47dfcefc63cf01d9b8719ebfdc2f99dff4a7c3e8efdfe32903ab9aeec86c4aaf`). This is focused repair evidence:
+the earlier 90.03% coverage audit remains bound to `c88e092e`, and full qualification of the changed source is pending.
 
 ## Structured blockers and decisions
 
