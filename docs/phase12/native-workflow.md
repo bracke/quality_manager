@@ -117,3 +117,6 @@ the audit can finish. The larger attempted 32,768-token allocation exhausted thi
 the smaller prompt drops optional source excerpts while preserving mandatory context. It changes no sampling
 setting, model identity, quality threshold or source permission. An explicitly cancelled bounded baseline audit
 can be reopened through the public transition API for retry; its prior invocations remain retained.
+Read authority is limited to the frozen baseline table and the audit document. The writer publishes that already
+qualified snapshot; it cannot consume the large programme status or catalogue, or replace independent verification
+with its own investigation. The native receipt profile still checks the exact producer evidence after publication.

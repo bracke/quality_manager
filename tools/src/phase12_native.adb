@@ -1037,7 +1037,13 @@ procedure Phase12_Native is
       Fixed ("scalar.task.isolation." & Baseline_Kind, "project");
       Fixed ("map.permission.kind." & Baseline_Kind & ".write_source",
              "roots=docs/phase12/baseline-audit.md");
-      Fixed ("map.permission.kind." & Baseline_Kind & ".read_source", "roots=docs/phase12/");
+      if F.Records.Get (Current, "map.permission.kind." & Baseline_Kind & ".read_source") = "roots=docs/phase12/" then
+         Changes.Include ("map.permission.kind." & Baseline_Kind & ".read_source",
+                          "roots=docs/phase12/baseline-audit.md|docs/phase12/baseline.md");
+      else
+         Fixed ("map.permission.kind." & Baseline_Kind & ".read_source",
+                "roots=docs/phase12/baseline-audit.md|docs/phase12/baseline.md");
+      end if;
       Fixed ("map.permission.kind." & Baseline_Kind & ".write_specs", "off");
       Fixed ("map.permission.kind." & Baseline_Kind & ".run_build", "off");
       Fixed ("map.permission.kind." & Baseline_Kind & ".run_tests", "profiles=phase12_baseline_frozen");
@@ -1053,13 +1059,14 @@ procedure Phase12_Native is
          Must ("record bounded baseline audit authority");
       end if;
       Fields.Include ("kind", Baseline_Kind);
-      Fields.Include ("notes", "Publish docs/phase12/baseline-audit.md from the frozen source snapshot table in "
-                      & "baseline.md and baseline-proof.json, available within the granted read roots. "
-                      & "Include each exact commit, "
-                      & "AUnit count and production coverage ratio, MR VER-000011, the default-Qwen4 boundary "
-                      & "grader and exact replay, retained-counter limitations, and no production activation. "
-                      & "Only the audit document may change. The independent native receipt profile judges "
-                      & "the producer evidence; do not edit the proof, inventory, gates, tests or native state.");
+      Fields.Include ("notes", "Author only docs/phase12/baseline-audit.md. Producer qualification is already "
+                      & "complete; this task publishes its audit document. Read baseline.md within the granted "
+                      & "read roots, copy its five-producer frozen snapshot table, and retain its qualification "
+                      & "limitations. Include MR VER-000011, the default-Qwen4 boundary grader and exact replay, "
+                      & "the retained-counter limitations, and no production activation. Write the audit document "
+                      & "and finish. The harness independently verifies the frozen producer receipts afterwards; "
+                      & "you need no other programme documents, source exploration or manual check execution. "
+                      & "Do not edit the proof, inventory, gates, tests or native state.");
       Change := F.Stores.No_Changes;
       F.Tasks.Revise (Native, Change, To_String (Id), Fields, Status);
       Must ("bind baseline task to bounded audit kind");
