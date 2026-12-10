@@ -50,9 +50,13 @@ superseded release checks. It does not accept a caller-supplied success flag.
 `prepare-producer PROJECT` preserves existing scope rules and configures complete log retention. It excludes only
 the existing ignored scratch tree and three derived Alire files, after checking Git's ignore rules and index;
 tracked inputs are refused. Verification requires a complete snapshot before invoking expensive checks. Producer
-commands use a stable PATH containing the resolved Alire directory and standard system directories. Build the
+commands resolve Alire and retain the caller's SDK/tool directories while removing transient Codex wrapper paths.
+Build the
 adapter before warming the owner's validation builds; keep shared dependency builds idle during verification.
-`inspect-producer PROJECT` diagnoses native applicability; `producer-result PROJECT RESULT` exports an
+`probe-producer PROJECT COMMIT` runs the compiler-version check and the focused template-initialization regression
+under a separate native profile. It emits no release reference. This catches missing SDK tools before a full run.
+`inspect-producer PROJECT [PROFILE]` diagnoses native applicability and compares retained/current file fingerprints;
+`producer-result PROJECT RESULT` exports an
 integrity-checked retained result through the supported native API.
 
 Canonical request encoding uses length-framed SHA-256 with an explicit domain/version; identity algorithm/domain

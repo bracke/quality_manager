@@ -100,6 +100,10 @@ procedure Phase12_Native is
 
    procedure Stable_Producer_Environment is
       Alr : GNAT.OS_Lib.String_Access := GNAT.OS_Lib.Locate_Exec_On_Path ("alr");
+      Original : constant String := Ada.Environment_Variables.Value ("PATH", "");
+      Paths : F.Name_Lists.Vector;
+      Joined : Unbounded_String;
+      Start : Positive := Original'First;
       use type GNAT.OS_Lib.String_Access;
    begin
       Check (Alr /= null, "producer verification requires Alire on PATH");
@@ -107,7 +111,26 @@ procedure Phase12_Native is
          Directory : constant String := Ada.Directories.Containing_Directory
            (GNAT.OS_Lib.Normalize_Pathname (Alr.all, Resolve_Links => True));
       begin
-         Ada.Environment_Variables.Set ("PATH", Directory & ":/usr/local/bin:/usr/bin:/bin");
+         Paths.Append (Directory);
+         for Index in Original'First .. Original'Last + 1 loop
+            if Index > Original'Last or else Original (Index) = ':' then
+               declare
+                  Path : constant String := Original (Start .. Index - 1);
+               begin
+                  if Path /= "" and then Ada.Strings.Fixed.Index (Path, "/.codex/") = 0
+                    and then not Paths.Contains (Path)
+                  then
+                     Paths.Append (Path);
+                  end if;
+               end;
+               Start := Index + 1;
+            end if;
+         end loop;
+         for Path of Paths loop
+            if Length (Joined) > 0 then Append (Joined, ":"); end if;
+            Append (Joined, Path);
+         end loop;
+         Ada.Environment_Variables.Set ("PATH", To_String (Joined));
       end;
       GNAT.OS_Lib.Free (Alr);
    exception
@@ -624,9 +647,13 @@ procedure Phase12_Native is
       end if;
    end Start_Task;
 
-   procedure Verify_Producer (Project, Revision : String) is
-      Profile : constant String := Producer_Profile;
-      Definition : constant String := Producer_Definition;
+   procedure Verify_Producer (Project, Revision : String; Probe : Boolean := False) is
+      Profile : constant String := (if Probe then "phase12_toolchain_probe" else Producer_Profile);
+      Definition : constant String :=
+        (if Probe then "context[timeout=60, keep=whole]: alr exec -- gnatls --version"
+         & ASCII.LF & "template[timeout=120, keep=whole] in tests: alr exec -- bin/tests test --only "
+         & "'command line and generation : init starts a project'"
+         else Producer_Definition);
       Root : constant String := Ada.Directories.Full_Name (Project);
       Recovery : F.Stores.Recovery_Report;
       Current : F.Records.Item;
@@ -701,10 +728,14 @@ procedure Phase12_Native is
                 "producer verification " & To_String (Evidence) & " is not applicable: "
                 & F.Verification.Kind_Said (Applicability.Kind));
       end;
-      Ada.Text_IO.Put_Line
+      if Probe then
+         Ada.Text_IO.Put_Line ("producer context probe is current: " & To_String (Evidence));
+      else
+         Ada.Text_IO.Put_Line
         ("{""schema_version"":1,""kind"":""phase12-producer-verification"","
          & """repository"":""model_runner"",""commit"":""" & Revision & ""","
          & """profile"":""" & Profile & """,""verification_id"":""" & To_String (Evidence) & """}");
+      end if;
       F.Stores.Close (Native);
    end Verify_Producer;
 
@@ -777,7 +808,7 @@ procedure Phase12_Native is
       F.Stores.Close (Native);
    end Resolve_Producer;
 
-   procedure Inspect_Producer (Project : String) is
+   procedure Inspect_Producer (Project : String; Profile : String := Producer_Profile) is
       Root : constant String := Ada.Directories.Full_Name (Project);
       Recovery : F.Stores.Recovery_Report;
       Evidence : F.Records.Item;
@@ -789,7 +820,7 @@ procedure Phase12_Native is
       F.Stores.Open (Native, Root, Recovery, Status);
       Must ("open producer native workflow");
       declare
-         Id : constant String := F.Verification.Latest (Native, "", Producer_Profile);
+         Id : constant String := F.Verification.Latest (Native, "", Profile);
          Applicability : constant F.Verification.Applicability_Report := F.Verification.Applicable (Native, Id);
       begin
          Check (Id /= "", "producer has no release verification record");
@@ -800,6 +831,50 @@ procedure Phase12_Native is
          Ada.Text_IO.Put_Line ("recorded files=" & F.Lines_Of (F.Records.Get (Evidence, "files")).Length'Image);
          Ada.Text_IO.Put_Line ("changed during checks=" & F.Records.Get (Evidence, "changed_during"));
          for Reason of Applicability.Reasons loop Ada.Text_IO.Put_Line (Reason); end loop;
+         declare
+            Source : constant F.Repository.Graph := F.Repository.Now (Native);
+            Lines : Unbounded_String;
+            Current_Lines, Prior_Lines : F.Name_Lists.Vector;
+            package Sorting is new F.Name_Lists.Generic_Sorting;
+            use type F.Name_Lists.Vector;
+
+            procedure Add (Line : String) is
+            begin
+               if Length (Lines) > 0 then Append (Lines, ASCII.LF); end if;
+               Append (Lines, Line);
+            end Add;
+         begin
+            for Index in 1 .. F.Repository.File_Count (Source) loop
+               declare
+                  File : constant F.Repository.File_Entry := F.Repository.File_At (Source, Index);
+                  use type F.Repository.File_Role;
+               begin
+                  if File.Role /= F.Repository.Documentation then
+                     Add (To_String (File.Fingerprint) & ASCII.HT & To_String (File.Path));
+                  end if;
+               end;
+            end loop;
+            for Reason of F.Repository.Unread_Paths (Source) loop Add ("unread" & ASCII.HT & Reason); end loop;
+            for Line of F.Repository.Binary_Files (Source) loop
+               declare
+                  Cut : constant Natural := Ada.Strings.Fixed.Index (Line, [1 => ASCII.HT]);
+               begin
+                  if Cut > Line'First then
+                     Add ("bytes:" & Line (Cut + 1 .. Line'Last) & ASCII.HT & Line (Line'First .. Cut - 1));
+                  end if;
+               end;
+            end loop;
+            Current_Lines := F.Lines_Of (To_String (Lines));
+            Prior_Lines := F.Lines_Of (F.Records.Get (Evidence, "files"));
+            Ada.Text_IO.Put_Line ("stored snapshot=" & F.Records.Get (Evidence, "repository_revision")
+                                  & " recorded-lines=" & F.Fingerprint (F.Records.Get (Evidence, "files"))
+                                  & " current-lines=" & F.Fingerprint (To_String (Lines)));
+            Ada.Text_IO.Put_Line ("current graph=" & F.Repository.Graph_Fingerprint (Source));
+            Ada.Text_IO.Put_Line ("same line order=" & Boolean'Image (Current_Lines = Prior_Lines));
+            Sorting.Sort (Current_Lines);
+            Sorting.Sort (Prior_Lines);
+            Ada.Text_IO.Put_Line ("same sorted lines=" & Boolean'Image (Current_Lines = Prior_Lines));
+         end;
          for Index in 1 .. F.Records.Field_Count (Evidence) loop
             declare
                Name : constant String := F.Records.Field_Name (Evidence, Index);
@@ -961,12 +1036,18 @@ begin
       Verify_Producer (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
       return;
    end if;
+   if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "probe-producer" then
+      Verify_Producer (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3), Probe => True);
+      return;
+   end if;
    if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "resolve-producer" then
       Resolve_Producer (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
       return;
    end if;
-   if Ada.Command_Line.Argument_Count = 2 and then Ada.Command_Line.Argument (1) = "inspect-producer" then
-      Inspect_Producer (Ada.Command_Line.Argument (2));
+   if Ada.Command_Line.Argument_Count in 2 .. 3 and then Ada.Command_Line.Argument (1) = "inspect-producer" then
+      Inspect_Producer
+        (Ada.Command_Line.Argument (2),
+         (if Ada.Command_Line.Argument_Count = 3 then Ada.Command_Line.Argument (3) else Producer_Profile));
       return;
    end if;
    if Ada.Command_Line.Argument_Count = 2 and then Ada.Command_Line.Argument (1) = "prepare-producer" then

@@ -13,6 +13,23 @@ evidence. The absence of a code gap never substitutes for the absence of product
 | TASK-12A-02 | owner implementation validated on feature branch; integration/native receipt pending | AQ 0ef5f1f7ebfbb6e1601c3bd73db827cbe454aa35 on phase12-assessment-preparation-20261210 implements atomic registered-source preparation, exact replay, schema-7 migration and legacy ownership protection; strict compilation, 63/63 tests, 12,789/14,022 production lines (91.20%), full GNATdoc and the unchanged independent release checker pass; execution and terminal publication remain unavailable |
 | TASK-12A-03 through TASK-12G-12 | planned / prerequisite-gated | the remaining 89 downstream tasks are defined in task-catalog.json; no production completion claimed |
 
+Current qualification on 10 December retains the passing 90.03% coverage audit for MR `c88e092e`.
+Native producer `VER-000003` passed the aggregate but was inapplicable. The later `VER-000004` failed one of 1,222
+tests because the adapter's shortened PATH hid npm; it also skipped the optional shader comparison. The adapter now
+preserves SDK directories. The actual failed template case passes in native `VER-000006`, whose evidence remains
+current after reopening the store. A full producer reference is still unavailable: `VER-000004` also records a
+repository fingerprint different from the fingerprint of its own retained file list, despite no remaining file-list
+differences. This inconsistency has not been overridden or accepted as success.
+
+The refreshed GNATdoc run exits zero but reports 123 authored and 11 generated owner warnings, plus the seven known
+frontend limitations. P12-B012's earlier warning-free authored audit is historical evidence for its earlier source;
+it does not establish a warning-free audit for `c88e092e`.
+
+The third real headless coding attempt produced an edit that passes the independent boundary grader, but its native
+operation timed out after 240 seconds and remains blocked. The edit appeared after 42 seconds; retained output does
+not explain the remaining time. This test budget is an invocation limit, not a Phase 12 acceptance requirement.
+The passing interactive coding trial and the incomplete headless operation remain separate results.
+
 ## Structured blockers and decisions
 
 | ID | Affected work | Evidence / reason | Required resolution | Authority |
