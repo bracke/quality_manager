@@ -970,7 +970,8 @@ procedure Phase12_Native is
          Existing : constant String := F.Records.Get (Current, Name);
       begin
          Check (not F.Records.Has (Current, Name) or else Existing = Value
-                or else (Name'Length > 4 and then Name (Name'First .. Name'First + 3) = "set."
+                or else (((Name'Length > 4 and then Name (Name'First .. Name'First + 3) = "set.")
+                          or else (Name'Length > 10 and then Name (Name'First .. Name'First + 9) = "map.model."))
                          and then Canonical_Set (Existing) = Canonical_Set (Value)),
                 "baseline audit configuration conflict: " & Name);
          if not F.Records.Has (Current, Name) then Changes.Include (Name, Value); end if;
@@ -1005,6 +1006,8 @@ procedure Phase12_Native is
       Check (Ada.Directories.Exists (Ada.Command_Line.Argument (6)), "selected baseline audit model is absent");
       Fixed ("scalar.work.model", Ada.Directories.Full_Name (Ada.Command_Line.Argument (6)));
       Fixed ("scalar.task.max_seconds." & Baseline_Kind, "1200");
+      Fixed ("map.model." & Baseline_Kind, "context=32768,reserve=12288,overhead=4096,tools=true");
+      Fixed ("scalar.work.profile", Baseline_Kind);
       Fixed ("set.task.gates." & Baseline_Kind, Programme_Gates);
       Fixed ("scalar.task.isolation." & Baseline_Kind, "project");
       Fixed ("map.permission.kind." & Baseline_Kind & ".write_source",
