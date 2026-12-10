@@ -15,4 +15,18 @@ package Phase12_Baseline is
    function Parse (Text : String) return Bindings;
    --  Read the exact version-1 proof envelope, refusing extensions and caller-supplied verdicts.
    --  This validates only the envelope. It supplies no verification outcome.
+
+   type Coverage_Counts is record
+      Covered : Natural;
+      Total : Positive;
+   end record;
+   --  Parsed measurement counts; these grant no qualification authority.
+   --  @field Covered Covered production lines.
+   --  @field Total Complete nonempty emitted production-line inventory.
+
+   function Read_Coverage
+     (Text, Source_Fingerprint, Toolchain_Fingerprint : String) return Coverage_Counts;
+   --  Validate a source-bound gcov-production-lines-v3 summary and its unchanged 90-percent floor.
+   --  Expected identities must come from the independent verifier, never from the proof envelope.
+   --  This reads measurement evidence; it does not perform a measurement or qualify other gates.
 end Phase12_Baseline;

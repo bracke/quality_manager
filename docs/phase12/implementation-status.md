@@ -8,7 +8,7 @@ evidence. The absence of a code gap never substitutes for the absence of product
 | prerequisite review corrections | committed | 6134fed8a975c4d06b36f967de884eb44487320f; prior validation in source-review-remediation.md |
 | TASK-1200-01 | complete | five exact revisions/version probes/schemas and eight programme documents committed in 530d1e2; TASK-001 completed through native gates on VER-000002 |
 | TASK-1200-02 | complete | 545c31720088f2b156439bdb8ce094489a62006c; 94 programme tasks and 19 requirements; three acceptance cases pass; TASK-002 completed through native gates on VER-000003 |
-| TASK-1200-03 | in progress | fresh QM 27/27, exact 9,079/10,078 lines (90.09%), proof, documentation and release structure checks pass on 8a2cad60; MR 23fbea99 passes its complete native aggregate, but VER-000008 is falsely stale because binary-fixture ordering differs; the ordering repair, compatible producer freeze and programme verification remain pending |
+| TASK-1200-03 | in progress | QM 8a2cad60 passes 27/27 and 90.09% with proof/docs/release checks; AQS acccaf10 freshly passes 75/75 and 96.62% with its full release gate; MR 53bc1c67 passes its complete aggregate in current VER-000011, 90.02% complete production coverage and a fresh independently graded default-Qwen4 task with exact replay; Improve's final cross-project gate, compatible producer freeze and programme verification remain pending |
 | TASK-12A-01 | owner implementation validated; native receipt pending | AQ 444db18801f22ac7f36df6340e16eb6fd7cb3a29 implements the request domain and all seven required lifecycle states; strict build, 61/61 AUnit cases, 12,386/13,616 production lines (90.96%), API documentation and the independent release check pass on the clean committed tree; durable execution remains unavailable |
 | TASK-12A-02 | owner implementation validated on feature branch; integration/native receipt pending | AQ 0ef5f1f7ebfbb6e1601c3bd73db827cbe454aa35 on phase12-assessment-preparation-20261210 implements atomic registered-source preparation, exact replay, schema-7 migration and legacy ownership protection; strict compilation, 63/63 tests, 12,789/14,022 production lines (91.20%), full GNATdoc and the unchanged independent release checker pass; execution and terminal publication remain unavailable |
 | TASK-12A-03 through TASK-12G-12 | planned / prerequisite-gated | the remaining 89 downstream tasks are defined in task-catalog.json; no production completion claimed |
@@ -79,6 +79,42 @@ Its observations SHA-256 is `c5acebf4991d210198058eddab29ee23cdea52d0cf40112b46b
 QM `845f5e4` adds bounded strict baseline-input parsing and checks all five exact clean producer bindings before
 and after resolving the current native runner reference. All five native acceptance cases and the existing 27-case
 coordinator suite pass. These checks do not certify the other producers or waive programme completion gates.
+
+MR `53bc1c678a75b8194ad5ba62d9d8f2c12f0b8363` repairs binary-fixture ordering after incremental refresh.
+The independent-discovery regression fails before the repair and passes after it; all 182 framework cases pass.
+The final O3 regressions also pass. An old standalone-subunit compiler error was preserved and removed from the
+generated logs after the owning parent compiled successfully; native `VER-000010` retains that failed run.
+The corrected preflight passes 35,128 checks. The complete aggregate then passes in `VER-000011`, which resolves
+independently after reopening the store and remains current. Its whole-result SHA-256 is
+`c63fc1fba40276126506514cbf91fe07e7cbb7b685ec91f02647279c05fea29a`.
+
+The exact-source coverage audit for that repair covers 151,770/168,597 production lines (90.02%), all 595 selected
+Linux sources, 258 required production objects and 390 compiled objects. All 666 instrumented production files
+match the committed owner. The prior counters for all eleven rebuilt notes were discarded; only byte-identical
+note records carry forward. The fresh 1,223-case passing suite, context preparation and four loaded-profile
+boundary assertions supply 120 explicitly retained successful processes. The initial 151,722/168,597 audit remains
+retained as below threshold. Accepted summary SHA-256 is
+`f60b2a531d090df36e885a952775a720c546e48f9ee21bb28cac8617a28fb4a7`.
+The complete receipt is under `model_runner/artifacts/inkling2/obj/phase12-binary-order-20261210/current-coverage/`.
+
+A fresh default-Qwen4 task on the repaired binary completes as `PROJECT-3494DDF486468E7A`, `TASK-001`, `INV-000001`,
+generation 1, operation `phase12-real-headless-binary-order-qwen4`. Native checks and the separate seven-boundary
+grader pass. Protected files and `Calc.Times` are unchanged; identical replay returns the exact retained result.
+Observations SHA-256 is `379ef503589367bdc15d1ecda091d43cc4db70098b08422d37881fd9213d6a01` under
+`model_runner/artifacts/inkling2/obj/phase12-binary-order-20261210/qwen4-headless/`.
+
+The clean AQS `acccaf10` baseline freshly covers 3,347/3,464 production lines (96.62%), source fingerprint
+`43aec76fb66cfe55`, after resolving its root Alire context. Its unchanged full checker passes strict validation,
+75/75 tests, proof, documentation and staged release validation. Summary SHA-256 is
+`c2a487ccc22362ac0adca2492a062e8d87399bccb5ba0c88537004645649e762`; owner observations SHA-256 is
+`e0ca6b59b006efaaa11e1121af582fc43be3b2ceea2290c9751054ed85186312`. Generated evidence remains in
+`ada_quality_summary/obj/phase12-baseline-acccaf10-20261210/`; the generated tracked summary was restored afterward.
+Improve's mandatory 135-case suite also passes with genuine privately installed Fish 3.7.0 and Zsh 5.9. Its complete
+Phase 9 gate is running against the repaired runner. No baseline programme completion is inferred from these results.
+
+The coordinator adapter now validates source/toolchain-bound coverage envelopes, rejecting unsupported formats,
+duplicates, caller verdicts, incomplete per-file counts, impossible arithmetic and evidence below 90 percent.
+All five native adapter acceptance groups pass. These format checks remain separate from producer qualification.
 
 The third real headless coding attempt produced an edit that passes the independent boundary grader, but its native
 operation timed out after 240 seconds and remains blocked. The edit appeared after 42 seconds; retained output does

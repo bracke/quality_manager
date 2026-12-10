@@ -309,7 +309,68 @@ procedure Phase12_Native_Tests is
                     "baseline format validation created native state");
          end;
       end Refused;
+
+      procedure Coverage_Envelopes is
+         Coverage_Path : constant String := To_String (Item.Workspace) & "/coverage.txt";
+         Summary : constant String := "covered=9" & ASCII.LF & "total=10" & ASCII.LF
+           & "complete=true" & ASCII.LF & "inventory=gcov-production-lines-v3" & ASCII.LF
+           & "source_fingerprint=source" & ASCII.LF & "toolchain_fingerprint=toolchain" & ASCII.LF;
+
+         function Check_Coverage (Text : String) return P.Execution_Result is
+            Request : P.Request;
+            Result : P.Execution_Result;
+         begin
+            Write (Coverage_Path, Text);
+            Request.Executable := To_Unbounded_String (Root & "/tools/bin/phase12_native");
+            Request.Working_Directory := To_Unbounded_String (Root);
+            Request.Timeout_Seconds := 30;
+            Request.Arguments := [To_Unbounded_String ("check-coverage-format"),
+                                  To_Unbounded_String (Coverage_Path), To_Unbounded_String ("source"),
+                                  To_Unbounded_String ("toolchain")];
+            P.Execute (Request, Result);
+            Assert (Result.Started and then not Result.Timed_Out, "coverage envelope check did not finish");
+            return Result;
+         end Check_Coverage;
+
+         procedure Rejected (Text : String) is
+            Result : constant P.Execution_Result := Check_Coverage (Text);
+         begin
+            Assert (Result.Exit_Status /= 0, "invalid coverage evidence was accepted: " & Text);
+         end Rejected;
+      begin
+         declare
+            Result : constant P.Execution_Result := Check_Coverage (Summary);
+         begin
+            Assert (Result.Exit_Status = 0, "the exact 90-percent boundary must pass");
+            Assert (Ada.Strings.Fixed.Index (To_String (Result.Standard_Output),
+                    "qualification has not been verified") > 0, "coverage parsing claimed qualification");
+         end;
+         declare
+            Result : constant P.Execution_Result := Check_Coverage
+              (Summary & "file_one_covered=9" & ASCII.LF & "file_one_total=10" & ASCII.LF);
+         begin
+            Assert (Result.Exit_Status = 0, "standard per-file evidence must remain supported");
+         end;
+         Rejected (Replaced (Summary, "covered=9", "covered=8"));
+         Rejected (Replaced (Summary, "covered=9", "covered=11"));
+         Rejected (Replaced (Summary, "total=10", "total=0"));
+         Rejected (Replaced (Summary, "covered=9", "covered=+9"));
+         Rejected (Replaced (Summary, "covered=9", "covered=9999999999"));
+         Rejected (Replaced (Summary, "complete=true", "complete=false"));
+         Rejected (Replaced (Summary, "complete=true" & ASCII.LF, ""));
+         Rejected (Replaced (Summary, "lines-v3", "lines-v4"));
+         Rejected (Replaced (Summary, "fingerprint=source", "fingerprint=other"));
+         Rejected (Replaced (Summary, "fingerprint=toolchain", "fingerprint=other"));
+         Rejected (Summary & "covered=9" & ASCII.LF);
+         Rejected (Summary & "passed=true" & ASCII.LF);
+         Rejected (Summary & "file_one_total=unknown" & ASCII.LF);
+         Rejected (Summary & "file_one_covered=9" & ASCII.LF);
+         Rejected (Summary & "file_one_covered=11" & ASCII.LF & "file_one_total=10" & ASCII.LF);
+         Assert (not Ada.Directories.Exists (To_String (Item.Workspace) & "/tree/.model_runner"),
+                 "coverage envelope parsing created native state");
+      end Coverage_Envelopes;
    begin
+      Coverage_Envelopes;
       Write (Path, Original);
       declare
          Result : constant P.Execution_Result := Run (Item, "check-baseline-format", Path);

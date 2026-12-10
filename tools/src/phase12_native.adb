@@ -1082,6 +1082,16 @@ procedure Phase12_Native is
       Ada.Text_IO.Put_Line (Id & " " & Native_Id & " " & To_String (Evidence));
    end Verify;
 begin
+   if Ada.Command_Line.Argument_Count = 4 and then Ada.Command_Line.Argument (1) = "check-coverage-format" then
+      declare
+         Counts : constant Phase12_Baseline.Coverage_Counts := Phase12_Baseline.Read_Coverage
+           (Read_Text (Ada.Command_Line.Argument (2)), Ada.Command_Line.Argument (3), Ada.Command_Line.Argument (4));
+      begin
+         Ada.Text_IO.Put_Line ("coverage envelope valid:" & Counts.Covered'Image & "/" & Counts.Total'Image);
+         Ada.Text_IO.Put_Line ("producer qualification has not been verified");
+      end;
+      return;
+   end if;
    if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "check-baseline-bindings" then
       Check_Baseline_Bindings (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
       return;

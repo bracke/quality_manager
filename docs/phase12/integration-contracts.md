@@ -59,6 +59,12 @@ under a separate native profile. It emits no release reference. This catches mis
 `producer-result PROJECT RESULT` exports an
 integrity-checked retained result through the supported native API.
 
+`check-coverage-format FILE SOURCE TOOLCHAIN` validates the supported `gcov-production-lines-v3` measurement
+envelope against independently supplied identities. It refuses missing or duplicate fields, unknown inventories,
+caller verdicts, malformed or inconsistent counts, incomplete per-file pairs and evidence below the unchanged
+90-percent floor. Its output explicitly supplies no producer qualification. The independent verifier remains
+responsible for resolving the expected identities and running the owner gates.
+
 Canonical request encoding uses length-framed SHA-256 with an explicit domain/version; identity algorithm/domain
 must be preserved, not inferred from digest length. Existing native/quality opaque source fingerprints are not
 silently treated as SHA-256 manifest digests. Unsupported fields, enums, schemas and discriminator/identity mismatches
