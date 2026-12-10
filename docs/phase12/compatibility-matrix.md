@@ -42,8 +42,9 @@ MR `c88e092e8c8d895a27555f241ef24cf462f561b2` passes 1,222/1,222 owner tests and
 Its strict instrumented native program completes a real Qwen3.5-4B coding trial: independent checks reject an
 overflowing first edit, the model repairs it, and the separate hidden grader passes the result. The public inspector
 resolves TASK-001 as complete with execution generation 1. Exact binaries, source hashes and grader artifacts are
-retained under `model_runner/artifacts/inkling2/obj/phase12-c88e092e-20261210/`. Fresh current-source coverage and native
-programme verification remain pending; this temporary-project trial does not qualify candidate integration or activation.
+retained under `model_runner/artifacts/inkling2/obj/phase12-c88e092e-20261210/`. The complete current-source coverage audit
+passes at 151,780/168,594 lines (90.03%); its report and corrected counters are in `current-coverage/` there. Native
+programme verification remains pending; this temporary-project trial does not qualify candidate integration or activation.
 
 AQS `acccaf10fc7d15d7db9af4abf4dad64dab7bbbbd` migrates its test fixtures from removed AQ root Storage calls to
 `Storage.Registry` and `Storage.Assessments`, consuming AQ `d7d9cfb272838e34b6c1e6923ca593281cd72378`. Production reporting
