@@ -74,3 +74,16 @@ their catalogue therefore leaves native model-execution identifiers empty.
 
 `start-baseline CATALOG PROJECT TEMPLATE` starts only TASK-1200-03 after TASK-1200-01 has completed. It records a native
 execution generation for the baseline audit and does not complete the task or claim that failing owner gates passed.
+
+Baseline inputs follow `schemas/phase12-baseline-proof-v1.schema.json`: five exact producer commits and the native
+Model Runner release-verification reference. The envelope contains no caller-provided verdict, command or path.
+
+```text
+tools/bin/phase12_native check-baseline-format PROOF
+tools/bin/phase12_native check-baseline-bindings PRODUCER_PARENT PROOF
+```
+
+The first command validates bounded, duplicate-free version-1 JSON only. The second requires all five fixed repository
+names to be clean roots at their exact commits, resolves the runner reference through its public verification API,
+then checks all source bindings again. A missing, failed, stale or superseded runner receipt is refused. Neither
+command completes the programme task or substitutes for the other producers' build, coverage, proof and release gates.

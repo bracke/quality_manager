@@ -31,6 +31,7 @@ with Version.Refs;
 with Version.Repository;
 with Version.Ignore;
 with Version.Staging;
+with Phase12_Baseline;
 
 --  Registers programme definitions and runs producer-owned checks through public native APIs.
 procedure Phase12_Native is
@@ -739,7 +740,9 @@ procedure Phase12_Native is
       F.Stores.Close (Native);
    end Verify_Producer;
 
-   procedure Resolve_Producer (Project, Reference_Path : String) is
+   procedure Resolve_Producer
+     (Project, Reference : String; Reference_Is_Text : Boolean := False)
+   is
       Root : constant String := Ada.Directories.Full_Name (Project);
       Error : Jsonlib.Errors.Error_Info;
       Recovery : F.Stores.Recovery_Report;
@@ -747,7 +750,7 @@ procedure Phase12_Native is
       use type F.Verification.Applicability;
    begin
       Jsonlib.Parsers.Parse
-        (Read_Text (Reference_Path), Document, Error,
+        ((if Reference_Is_Text then Reference else Read_Text (Reference)), Document, Error,
          (Max_Depth => 4, Max_Length => 16_384, Duplicates => Jsonlib.Parsers.Refuse_Duplicates));
       Check (not Jsonlib.Errors.Failed (Error), "producer reference is not strict JSON");
       Check (Document.Kind (Document.Root) = D.Object_Value and then Document.Length (Document.Root) = 6,
@@ -807,6 +810,40 @@ procedure Phase12_Native is
       end;
       F.Stores.Close (Native);
    end Resolve_Producer;
+
+   procedure Check_Baseline_Bindings (Parent, Proof_Path : String) is
+      Root : constant String := Ada.Directories.Full_Name (Parent);
+      Inputs : constant Phase12_Baseline.Bindings := Phase12_Baseline.Parse (Read_Text (Proof_Path));
+
+      procedure Check_Sources is
+      begin
+         for Producer in Phase12_Baseline.Producer_Id loop
+            declare
+               Name : constant String := Phase12_Baseline.Name (Producer);
+               Path : constant String := Root & "/" & Name;
+            begin
+               Check (Ada.Directories.Exists (Path), "missing baseline producer: " & Name);
+               Check (F.Git.Top_Level (Path) = Path, "baseline producer is not a repository root: " & Name);
+               declare
+                  View : constant F.Git.Status_Report := F.Git.Status_Of (Path);
+                  Repo : constant Version.Repository.Repository_Handle := Version.Repository.Open_Git_Dir
+                    (Version.Repository.Resolve_Git_Dir (Path));
+               begin
+                  Check (View.Found and then View.Changes.Is_Empty,
+                         "baseline producer source must remain clean: " & Name);
+                  Check (Version.Refs.Current_Commit_Id (Repo) = To_String (Inputs.Revisions (Producer)),
+                         "baseline producer revision mismatch: " & Name);
+               end;
+            end;
+         end loop;
+      end Check_Sources;
+   begin
+      Check_Sources;
+      Resolve_Producer (Root & "/model_runner", To_String (Inputs.Model_Runner_Reference), Reference_Is_Text => True);
+      Check_Sources;
+      Ada.Text_IO.Put_Line
+        ("baseline source bindings and native runner reference resolve; remaining producer gates pending");
+   end Check_Baseline_Bindings;
 
    procedure Inspect_Producer (Project : String; Profile : String := Producer_Profile) is
       Root : constant String := Ada.Directories.Full_Name (Project);
@@ -1028,6 +1065,20 @@ procedure Phase12_Native is
       Ada.Text_IO.Put_Line (Id & " " & Native_Id & " " & To_String (Evidence));
    end Verify;
 begin
+   if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "check-baseline-bindings" then
+      Check_Baseline_Bindings (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+      return;
+   end if;
+   if Ada.Command_Line.Argument_Count = 2 and then Ada.Command_Line.Argument (1) = "check-baseline-format" then
+      declare
+         Parsed : constant Phase12_Baseline.Bindings := Phase12_Baseline.Parse
+           (Read_Text (Ada.Command_Line.Argument (2)));
+         pragma Unreferenced (Parsed);
+      begin
+         Ada.Text_IO.Put_Line ("baseline envelope valid; producer evidence has not been verified");
+      end;
+      return;
+   end if;
    if Ada.Command_Line.Argument_Count = 1 and then Ada.Command_Line.Argument (1) = "--version" then
       Ada.Text_IO.Put_Line ("phase12-native 1");
       return;

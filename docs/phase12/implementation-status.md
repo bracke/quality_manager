@@ -19,11 +19,33 @@ tests because the adapter's shortened PATH hid npm; it also skipped the optional
 preserves SDK directories. The actual failed template case passes in native `VER-000006`, whose evidence remains
 current after reopening the store. A full producer reference is still unavailable: `VER-000004` also records a
 repository fingerprint different from the fingerprint of its own retained file list, despite no remaining file-list
-differences. This inconsistency has not been overridden or accepted as success.
+differences. This failed record remains retained.
 
-The refreshed GNATdoc run exits zero but reports 123 authored and 11 generated owner warnings, plus the seven known
-frontend limitations. P12-B012's earlier warning-free authored audit is historical evidence for its earlier source;
-it does not establish a warning-free audit for `c88e092e`.
+The original refreshed GNATdoc run reports 123 authored and 11 generated owner warnings, plus seven known frontend
+limitations. MR `76d4423fc4f57ab8da77634b296360746bb587b6` documents the owning declarations; its warnings-enabled
+audit exits zero with zero authored warnings and 11 generated warnings. The four missing rendered specifications
+are private generic units; the frontend limitations remain retained.
+
+MR `6b08b94a` repairs the verification writer to derive its source bindings from one immutable snapshot.
+A deterministic concurrent-edit regression fails before the repair and passes after it; all 182 framework cases
+pass. The final strict build passes, and native toolchain probe `VER-000007` remains current after store reopening:
+the retained repository fingerprint, fingerprint of its retained file list and current file-list fingerprint agree.
+
+The final-source instrumented suite passes 1,223/1,223 with no failures or unexpected errors. Short conformance,
+the seed-1200 2,000-container/8,000-text campaign, all 79,875 fixture tensors, real Mamba2 parity and real RWKV
+CPU/device generation and saved-session recovery pass. A first complete-inventory audit covers 151,403/168,594
+lines (89.80%); reconciliation of the completed supplemental campaigns is pending. All 666 production source files
+still match the frozen source manifest.
+
+A fresh final-source default-Qwen4 headless task completes in 187 seconds through native independent verification.
+The separate seven-boundary grader passes, protected files are unchanged, and replay preserves generation 1 and
+the exact recorded outcome. Evidence is retained in
+`model_runner/artifacts/inkling2/obj/phase12-76d4423f-20261210/qwen4-headless/observations.json`,
+SHA-256 `170dd84003ff755bbe4f55ad249dea78fcd372e4c28f1fa3cfa7087bbe60db03`.
+
+The final repository preflight fails 2/35,127 checks: the repairs need a changelog entry and a new source-bound
+no-adapter performance measurement. The changelog is updated; the unchanged frozen comparison protocol is being
+prepared for the current source. No full release reference or baseline completion is claimed.
 
 The third real headless coding attempt produced an edit that passes the independent boundary grader, but its native
 operation timed out after 240 seconds and remains blocked. The edit appeared after 42 seconds; retained output does

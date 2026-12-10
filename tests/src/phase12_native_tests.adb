@@ -286,6 +286,71 @@ procedure Phase12_Native_Tests is
       end;
    end Producer_Preconditions;
 
+   procedure Baseline_Envelope (Item : in out Fixture) is
+      Revision : constant String := [1 .. 40 => 'a'];
+      Path : constant String := To_String (Item.Workspace) & "/baseline.json";
+      Original : constant String :=
+        "{""schema_version"":1,""kind"":""phase12-baseline-proof"",""producers"":{"
+        & """quality_manager"":""" & Revision & """,""ada_quality"":""" & Revision
+        & """,""ada_quality_summary"":""" & Revision & """,""improve"":""" & Revision
+        & """,""model_runner"":""" & Revision & """},""model_runner_verification"":{"
+        & """schema_version"":1,""kind"":""phase12-producer-verification"","
+        & """repository"":""model_runner"",""profile"":""phase12_baseline"","
+        & """commit"":""" & Revision & """,""verification_id"":""VER-000001""}}";
+
+      procedure Refused (Value : String) is
+      begin
+         Write (Path, Value);
+         declare
+            Result : constant P.Execution_Result := Run (Item, "check-baseline-format", Path);
+         begin
+            Assert (Result.Exit_Status /= 0, "invalid baseline envelope was accepted");
+            Assert (not Ada.Directories.Exists (To_String (Item.Workspace) & "/tree/.model_runner"),
+                    "baseline format validation created native state");
+         end;
+      end Refused;
+   begin
+      Write (Path, Original);
+      declare
+         Result : constant P.Execution_Result := Run (Item, "check-baseline-format", Path);
+      begin
+         Assert (Result.Exit_Status = 0, "valid baseline envelope: " & To_String (Result.Error_Output));
+         Assert (Ada.Strings.Fixed.Index (To_String (Result.Standard_Output),
+                 "producer evidence has not been verified") > 0,
+                 "format validation must not claim producer qualification");
+      end;
+      Refused ("{");
+      Refused (Replaced (Original, """schema_version"":1", """schema_version"":2"));
+      Refused (Replaced (Original, "{", "{""passed"":true,"));
+      Refused (Replaced (Original, "{", "{""schema_version"":1,"));
+      Refused (Replaced (Original, """improve""", """unexpected"""));
+      Refused (Replaced (Original, """quality_manager"":""" & Revision,
+                         """quality_manager"":""" & Revision (1 .. 39)));
+      Refused (Replaced (Original, """commit"":""" & Revision,
+                         """commit"":""" & [1 .. 40 => 'b']));
+      Refused (Replaced (Original, "VER-000001", "VER-1"));
+      Refused (Replaced (Original, "phase12_baseline", "other_profile"));
+      Refused (Original & [1 .. 16_384 => ' ']);
+      declare
+         Request : P.Request;
+         Result : P.Execution_Result;
+      begin
+         Write (Path, Original);
+         Request.Executable := To_Unbounded_String (Root & "/tools/bin/phase12_native");
+         Request.Working_Directory := To_Unbounded_String (Root);
+         Request.Timeout_Seconds := 30;
+         Request.Arguments := [To_Unbounded_String ("check-baseline-bindings"), Item.Workspace,
+                               To_Unbounded_String (Path)];
+         P.Execute (Request, Result);
+         Assert (Result.Started and then not Result.Timed_Out and then Result.Exit_Status /= 0
+                 and then Ada.Strings.Fixed.Index (To_String (Result.Error_Output),
+                   "missing baseline producer: quality_manager") > 0,
+                 "missing producer must not resolve: " & To_String (Result.Error_Output));
+         Assert (not Ada.Directories.Exists (To_String (Item.Workspace) & "/quality_manager"),
+                 "binding validation created a producer checkout");
+      end;
+   end Baseline_Envelope;
+
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
       Result : constant AUnit.Test_Suites.Access_Test_Suite := new AUnit.Test_Suites.Test_Suite;
    begin
@@ -297,6 +362,8 @@ procedure Phase12_Native_Tests is
       end if;
       Result.Add_Test (Caller.Create ("producer checks reject wrong identities before state changes",
                                      Producer_Preconditions'Access));
+      Result.Add_Test (Caller.Create ("baseline envelopes bind producers without certifying them",
+                                     Baseline_Envelope'Access));
       return Result;
    end Suite;
    function Execute is new AUnit.Run.Test_Runner_With_Status (Suite);

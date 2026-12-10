@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "phase12-baseline-proof-v1.schema.json",
+  "title": "Phase 12 baseline inputs for independent verification",
+  "description": "Exact producer revisions and a producer-owned release reference, without a success claim.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "kind", "producers", "model_runner_verification"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "kind": {"const": "phase12-baseline-proof"},
+    "producers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quality_manager", "ada_quality", "ada_quality_summary", "improve", "model_runner"],
+      "properties": {
+        "quality_manager": {"$ref": "#/$defs/commit"},
+        "ada_quality": {"$ref": "#/$defs/commit"},
+        "ada_quality_summary": {"$ref": "#/$defs/commit"},
+        "improve": {"$ref": "#/$defs/commit"},
+        "model_runner": {"$ref": "#/$defs/commit"}
+      }
+    },
+    "model_runner_verification": {"$ref": "phase12-producer-verification-v1.schema.json"}
+  },
+  "$defs": {
+    "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+  }
+}
