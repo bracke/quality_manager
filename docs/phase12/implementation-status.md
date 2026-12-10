@@ -8,9 +8,10 @@ evidence. The absence of a code gap never substitutes for the absence of product
 | prerequisite review corrections | committed | 6134fed8a975c4d06b36f967de884eb44487320f; prior validation in source-review-remediation.md |
 | TASK-1200-01 | complete | five exact revisions/version probes/schemas and eight programme documents committed in 530d1e2; TASK-001 completed through native gates on VER-000002 |
 | TASK-1200-02 | complete | 545c31720088f2b156439bdb8ce094489a62006c; 94 programme tasks and 19 requirements; three acceptance cases pass; TASK-002 completed through native gates on VER-000003 |
-| TASK-1200-03 | in progress | QM forced strict build and 27/27 pass again on 9 December; MR's complete current-source aggregate passes; earlier AQ, AQS and Improve results remain bound to their recorded sources; the 8 December MR coverage pass is historical after changes to 14 production files; current-source coverage and a committed compatible producer freeze remain required |
+| TASK-1200-03 | in progress | QM strict build and 27/27 pass; MR's recorded aggregate passes and its current owner suite passes 1,220/1,220; complete current-source MR coverage is 151,279/168,518, leaving 388 lines to the unchanged 90% gate; compatible producer freeze and native verification remain pending |
 | TASK-12A-01 | owner implementation validated; native receipt pending | AQ 444db18801f22ac7f36df6340e16eb6fd7cb3a29 implements the request domain and all seven required lifecycle states; strict build, 61/61 AUnit cases, 12,386/13,616 production lines (90.96%), API documentation and the independent release check pass on the clean committed tree; durable execution remains unavailable |
-| TASK-12A-02 through TASK-12G-12 | planned / prerequisite-gated | the remaining 90 downstream tasks are defined in task-catalog.json; no production completion claimed |
+| TASK-12A-02 | owner implementation validated on feature branch; integration/native receipt pending | AQ 0ef5f1f7ebfbb6e1601c3bd73db827cbe454aa35 on phase12-assessment-preparation-20261210 implements atomic registered-source preparation, exact replay, schema-7 migration and legacy ownership protection; strict compilation, 63/63 tests, 12,789/14,022 production lines (91.20%), full GNATdoc and the unchanged independent release checker pass; execution and terminal publication remain unavailable |
+| TASK-12A-03 through TASK-12G-12 | planned / prerequisite-gated | the remaining 89 downstream tasks are defined in task-catalog.json; no production completion claimed |
 
 ## Structured blockers and decisions
 

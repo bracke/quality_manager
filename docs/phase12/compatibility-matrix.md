@@ -30,6 +30,14 @@ or the existing CLI. Strict changed-unit compilation, 61/61 AUnit cases, exact 1
 SHA-256 `b0b4db80fc8c93f6d3e3532e630b675f9c634c3d33f6110e4ea0b4736b354afc`.
 Native producer verification and a consuming revision remain pending; this does not enable durable operation dispatch.
 
+AQ feature branch `phase12-assessment-preparation-20261210` contains qualified preparation commit
+`0ef5f1f7ebfbb6e1601c3bd73db827cbe454aa35`: schema 7 atomically adds operation tables while preserving schema-6 UUIDs
+and historical rows. Strict compilation, 63/63 tests, 12,789/14,022 production lines (91.20%), full GNATdoc and the
+unchanged independent release checker pass. Source fingerprint is `796bbb320a7f094a`; release-log SHA-256 is
+`86a12de243f0b7b586d5d5dc9d33033f94bc000854af696c1b9ae084fa3e5de9`. Owner evidence is retained under
+`ada_quality/obj/phase12-assessment-preparation-20261210/observations.json`. Native verification, consumer compatibility
+and integration remain pending; this preparation API supplies no execution, lease or terminal quality result.
+
 AQS `acccaf10fc7d15d7db9af4abf4dad64dab7bbbbd` migrates its test fixtures from removed AQ root Storage calls to
 `Storage.Registry` and `Storage.Assessments`, consuming AQ `d7d9cfb272838e34b6c1e6923ca593281cd72378`. Production reporting
 and schemas are unchanged. The owner suite passes 75/75, changed units compile with -gnatwe, production coverage is
