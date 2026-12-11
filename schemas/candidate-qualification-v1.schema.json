@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quality-manager.invalid/schemas/candidate-qualification-v1.schema.json",
+  "title": "Complete independently evidenced candidate qualification",
+  "description": "Trusted owner-adapter normalization. Valid syntax is not qualification or integration authority; all seven independently established observations must pass evaluation and current consumption checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "contract", "candidate", "policy_sha256", "lease_resource", "lease_owner",
+    "lease_generation", "checked_at", "valid_until", "gates"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract": {"const": "candidate-qualification-v1"},
+    "candidate": {"$ref": "candidate-evidence-v1.schema.json"},
+    "policy_sha256": {"$ref": "#/$defs/digest"},
+    "lease_resource": {"$ref": "#/$defs/text"},
+    "lease_owner": {"$ref": "#/$defs/text"},
+    "lease_generation": {"$ref": "#/$defs/sequence"},
+    "checked_at": {"$ref": "#/$defs/sequence"},
+    "valid_until": {"$ref": "#/$defs/sequence"},
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["NATIVE", "FRESHNESS", "SCOPE", "PROTECTION", "TARGET", "REGRESSION", "IMPACT"],
+      "properties": {
+        "NATIVE": {"$ref": "#/$defs/witness"},
+        "FRESHNESS": {"$ref": "#/$defs/witness"},
+        "SCOPE": {"$ref": "#/$defs/witness"},
+        "PROTECTION": {"$ref": "#/$defs/witness"},
+        "TARGET": {"$ref": "#/$defs/witness"},
+        "REGRESSION": {"$ref": "#/$defs/witness"},
+        "IMPACT": {"$ref": "#/$defs/witness"}
+      }
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "maxLength": 1024, "pattern": "^[^\u0000-\u001f\u007f]*$"},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "sequence": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,19})$", "description": "Canonical unsigned 64-bit decimal; the owner decoder also checks the upper bound."},
+    "witness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "producer", "state", "subject", "policy", "evidence_id", "evidence_digest", "observed_at", "valid_until"],
+      "properties": {
+        "version": {"const": 1},
+        "producer": {"enum": ["NO_PRODUCER", "NATIVE_VERIFIER", "SOURCE_OWNER", "IMPROVE_SCOPE", "PROTECTION_EVALUATOR", "IMPROVE_ACCEPTANCE", "QUALITY_COMPARISON", "DEPENDENCY_QUALIFIER", "CODING_MODEL"]},
+        "state": {"enum": ["MISSING_EVIDENCE", "SATISFIED", "REJECTED", "UNRESOLVED"]},
+        "subject": {"$ref": "#/$defs/text"},
+        "policy": {"$ref": "#/$defs/text"},
+        "evidence_id": {"$ref": "#/$defs/text"},
+        "evidence_digest": {"$ref": "#/$defs/text"},
+        "observed_at": {"$ref": "#/$defs/sequence"},
+        "valid_until": {"$ref": "#/$defs/sequence"}
+      }
+    }
+  }
+}

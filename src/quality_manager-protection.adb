@@ -17,7 +17,8 @@ package body Quality_Manager.Protection is
       Image : constant String := To_String (Value);
    begin
       return Image'Length in 1 .. 1_024 and then
-        (for all Byte of Image => Byte >= ' ' and then Byte /= ASCII.DEL);
+        (for all Byte of Image => Byte >= ' ' and then Byte /= ASCII.DEL)
+        and then (for some Byte of Image => Byte /= ' ');
    end Present;
 
    function SHA256 (Value : Text) return Boolean is

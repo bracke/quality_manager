@@ -57,14 +57,8 @@ begin
    Value.Preliminary_Report := To_Unbounded_String
      ("preliminary-candidate-sha256-v1:" & To_String (Digest ("preliminary")));
    Value.Target_Satisfied := True;
-   Value.Qualification_Digest := Digest ("qualification");
-   Quality_Manager.Storage.Put
-     (Store, (Kind => Quality_Manager.Storage.Verification_Record,
-              Entity_Key => To_Unbounded_String ("candidate-qualification:" & To_String (Value.Qualification_Digest)),
-              State => To_Unbounded_String ("candidate-qualified-v1"),
-              Payload => To_Unbounded_String (C.Qualification_Binding (Value)),
-              Terminal => True, Generation => 1, others => <>), Result);
-   Assert (Result.Kind = Success, "fixture independent qualification receipt retained");
+   Record_Qualification_Fixture (Store, Value, To_String (Owner), Fence, Now, Result);
+   Assert (Result.Kind = Success, "fixture complete independent qualification retained: " & Message (Result));
    Advance (Candidate_Verifying, Candidate_Qualified);
    Advance (Candidate_Qualified, Awaiting_Integration);
 end Qualify_Candidate_Fixture;

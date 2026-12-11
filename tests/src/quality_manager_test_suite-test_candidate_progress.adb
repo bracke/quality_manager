@@ -58,8 +58,9 @@ procedure Test_Candidate_Progress (Item : in out Fixture) is
         (Store, (Kind => Quality_Manager.Storage.Verification_Record, Entity_Key => To_Unbounded_String (Key),
                  State => To_Unbounded_String ("candidate-qualified-v1"), Payload => To_Unbounded_String (Binding),
                  Terminal => True, Generation => 1, others => <>), Result);
-      Assert (Result.Kind = Success, "independent qualification fixture receipt saved");
+      Assert (Result.Kind = Authorization_Required, "generic writes cannot forge independent qualification receipts");
    end Save_Receipt;
+   procedure Test_Qualification_Storage is separate;
 begin
    if Ada.Directories.Exists (Path) then Ada.Directories.Delete_File (Path); end if;
    Quality_Manager.Storage.Open (Store, Path, True, Result);
@@ -235,9 +236,11 @@ begin
    Changed := Value;
    Value.Qualification_Digest := Digest ("wrong-qualification");
    Save_Receipt ("candidate-qualification:" & To_String (Value.Qualification_Digest), "another-subject");
-   Advance (Candidate_Verifying, Candidate_Qualified, Not_Ready);
+   Advance (Candidate_Verifying, Candidate_Qualified, Not_Found);
    Value := Changed;
-   Save_Receipt ("candidate-qualification:" & To_String (Value.Qualification_Digest), C.Qualification_Binding (Value));
+   Record_Qualification_Fixture (Store, Value, "candidate-owner", Fence, Now, Result);
+   Assert (Result.Kind = Success, "complete independent qualification is retained: " & Message (Result));
+   Test_Qualification_Storage;
    Advance (Candidate_Verifying, Candidate_Qualified);
    Advance (Candidate_Qualified, Awaiting_Integration);
    Fence := 0;

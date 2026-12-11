@@ -7,10 +7,10 @@ procedure Read_Candidate
    Guard : Serialization (Item.Gate'Access);
    pragma Unreferenced (Guard);
    Tx : Database.Transactions.Transaction;
-   Work, Candidate, Receipt, Event : Stored_Entity;
+   Work, Candidate, Event : Stored_Entity;
    Status : Database.Status.Result;
    Decoded : Quality_Manager.Candidates.Evidence;
-   Payload, Audit : Unbounded_String;
+   Payload, Audit, Qualification_Payload : Unbounded_String;
 
    procedure Read_Bindings is
    begin
@@ -72,14 +72,9 @@ begin
    if Result.Kind = Success and then To_String (Work.State) in "CANDIDATE_QUALIFIED" | "AWAITING_INTEGRATION" |
      "AWAITING_ASSESSMENT" | "VERIFYING" | "VERIFIED" | "INTEGRATION_RECOVERY"
    then
-      Find_In_Transaction
-        (Item, Tx, "candidate-qualification:" & To_String (Decoded.Qualification_Digest), Receipt, Status);
-      if not Database.Status.Is_Ok (Status) or else Receipt.Kind /= Verification_Record or else not Receipt.Terminal
-        or else To_String (Receipt.State) /= "candidate-qualified-v1"
-        or else To_String (Receipt.Payload) /= Quality_Manager.Candidates.Qualification_Binding (Decoded)
-      then
-         Result := Make_Result (Integrity_Error, "independent qualification receipt changed", "qm.candidate.receipt");
-      end if;
+      Read_Qualification_In_Transaction
+        (Item, Tx, To_String (Decoded.Qualification_Digest),
+         Quality_Manager.Candidates.Qualification_Binding (Decoded), Qualification_Payload, Result);
    end if;
    Database.Transactions.Rollback (Tx);
    if Result.Kind = Success then Value := Decoded; end if;

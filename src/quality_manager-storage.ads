@@ -197,6 +197,25 @@ package Quality_Manager.Storage is
    --  @param Value Validated references, empty on failure.
    --  @param Result Missing or mismatched evidence is never success.
 
+   procedure Record_Qualification
+     (Item : in out Store; Payload : String; Now : Interfaces.Unsigned_64;
+      Digest : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Atomically retain the complete passing predicate and receipt under the current exact work and project fence.
+   --  @param Item Writable coordinator store.
+   --  @param Payload Complete trusted candidate-qualification-v1 owner-adapter evidence, never model assertions.
+   --  @param Now Caller clock; the producer clock also bounds every validity and lease check.
+   --  @param Digest Exact retained complete-evidence identity, absent on failure; not an integration capability.
+   --  @param Result Commit or exact replay result; missing, stale or unresolved gates never publish a receipt.
+   procedure Read_Qualification
+     (Item : in out Store; Digest : String; Payload : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Inspect historical complete qualification in one snapshot, including after its authorization window expired.
+   --  @param Item Open store.
+   --  @param Digest Exact complete qualification identity.
+   --  @param Payload Reassembled immutable evidence, empty on failure; consumers must recheck current authority.
+   --  @param Result Integrity and historical predicate result, never fresh integration authorization.
+
    procedure Complete_Cycle
      (Item           : in out Store;
       Cycle_Key      : String;

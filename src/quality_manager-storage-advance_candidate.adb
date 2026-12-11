@@ -182,6 +182,10 @@ procedure Advance_Candidate
    end Load_Previous;
 
    procedure Check_Qualification is
+      package Q renames Quality_Manager.Qualification;
+      Complete : Unbounded_String;
+      Parsed : Q.Request;
+      Verdict : Q.Decision;
    begin
       if New_State in Candidate_Qualified | Awaiting_Integration | Awaiting_Assessment | Verifying | Verified
         | Integration_Recovery
@@ -195,6 +199,15 @@ procedure Advance_Candidate
          then
             Reject (Not_Ready, "independent qualification receipt does not match", "qm.candidate.receipt");
             return;
+         end if;
+         Read_Qualification_In_Transaction
+           (Item, Tx, To_String (Value.Qualification_Digest),
+            Quality_Manager.Candidates.Qualification_Binding (Value), Complete, Result);
+         if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
+         if New_State in Candidate_Qualified | Awaiting_Integration then
+            Q.Decode (To_String (Complete), Parsed, Result);
+            if Result.Kind = Success then Q.Evaluate (Parsed, Checked_Now, Verdict, Result); end if;
+            if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
          end if;
       end if;
    end Check_Qualification;

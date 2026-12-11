@@ -278,6 +278,7 @@ begin
    Assert (Result.Kind = Authorization_Required and then not Value.Approved,
            "backdated caller clock cannot revive expired protected authority");
    Other_Approval.Approver := Null_Unbounded_String; Save_And_Reject ("anonymous-grant", Integrity_Error);
+   Other_Approval.Approver := To_Unbounded_String ("   "); Save_And_Reject ("blank-approver");
    Grants (Modify_Test_Integrity) := To_Unbounded_String ("missing-grant"); Decide (Not_Found);
    Grants (Modify_Test_Integrity) := Approval.Approval_Id;
    Grants (Publish_Release) := Approval.Approval_Id; Decide (Invalid_Request);

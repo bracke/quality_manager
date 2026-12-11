@@ -21,6 +21,7 @@ with Database.Values;
 with Quality_Manager.Transitions;
 with Quality_Manager.Storage.Decoding;
 with Quality_Manager.Storage.Schema;
+with Quality_Manager.Qualification;
 
 package body Quality_Manager.Storage is
    use type Database.Status_Code;
@@ -283,6 +284,10 @@ package body Quality_Manager.Storage is
    function Is_Open (Item : Store) return Boolean is (Item.Opened and then Database.Is_Open (Item.DB));
    function Identity (Item : Store) return String is (To_String (Item.Store_Id));
 
+   function Qualification_Key (Key : String) return Boolean is
+     (Ada.Strings.Fixed.Index (Key, "candidate-qualification:") = 1
+      or else Ada.Strings.Fixed.Index (Key, "qualification-evidence:") = 1);
+
    procedure Put
      (Item   : in out Store;
       Value  : Stored_Entity;
@@ -294,7 +299,7 @@ package body Quality_Manager.Storage is
       Status   : Database.Status.Result;
       New_Item : Stored_Entity := Value;
    begin
-      if Value.Kind = Candidate_Record then
+      if Value.Kind = Candidate_Record or else Qualification_Key (To_String (Value.Entity_Key)) then
          Result := Make_Result
            (Authorization_Required, "candidate progress requires atomic evidence", "qm.storage.candidate-write");
          return;
@@ -350,6 +355,12 @@ package body Quality_Manager.Storage is
       Updated  : Stored_Entity := Value;
       New_Row  : Boolean := False;
    begin
+      if Qualification_Key (To_String (Value.Entity_Key)) then
+         Result := Make_Result
+           (Authorization_Required, "qualification evidence requires the complete predicate",
+            "qm.storage.qualification");
+         return;
+      end if;
       if Value.Kind not in Cycle_Record | Project_Record | Campaign_Record | Campaign_Target_Record
         | Release_Record
       then
@@ -482,6 +493,17 @@ package body Quality_Manager.Storage is
    procedure Read_Blob
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;
       Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result);
+
+   procedure Read_Qualification_In_Transaction
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction;
+      Digest, Expected_Binding : String; Payload : out Unbounded_String; Result : out Operation_Result) is separate;
+
+   procedure Record_Qualification
+     (Item : in out Store; Payload : String; Now : Interfaces.Unsigned_64;
+      Digest : out Unbounded_String; Result : out Operation_Result) is separate;
+
+   procedure Read_Qualification
+     (Item : in out Store; Digest : String; Payload : out Unbounded_String; Result : out Operation_Result) is separate;
 
    procedure Advance_Candidate
      (Item : in out Store;

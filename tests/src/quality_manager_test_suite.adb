@@ -44,6 +44,7 @@ with Quality_Manager.Scheduler;
 with Quality_Manager.Priorities;
 with Quality_Manager.Policies;
 with Quality_Manager.Protection;
+with Quality_Manager.Qualification;
 with Quality_Manager.Schemas;
 with Quality_Manager.Storage.Schema;
 with Quality_Manager.Storage.Decoding;
@@ -104,6 +105,10 @@ package body Quality_Manager_Test_Suite is
       IO.Close (File);
    end Write_Invalid_UTF_8;
 
+   procedure Record_Qualification_Fixture
+     (Store : in out Quality_Manager.Storage.Store; Value : in out Quality_Manager.Candidates.Evidence;
+      Owner : String; Fence, Now : Interfaces.Unsigned_64;
+      Result : out Quality_Manager.Results.Operation_Result) is separate;
    procedure Qualify_Candidate_Fixture
      (Store : in out Quality_Manager.Storage.Store; Work_Id : String) is separate;
 
@@ -157,6 +162,7 @@ package body Quality_Manager_Test_Suite is
 
    procedure Test_Authorization_Policies (Item : in out Fixture) is separate;
    procedure Test_Protected_Resources (Item : in out Fixture) is separate;
+   procedure Test_Candidate_Qualification (Item : in out Fixture) is separate;
 
    procedure Test_Release_Qualification (Item : in out Fixture) is separate;
    procedure Test_Release_Safety (Item : in out Fixture) is separate;
@@ -193,6 +199,8 @@ package body Quality_Manager_Test_Suite is
       Result.Add_Test (Caller.Create ("campaign workflow", Test_Campaign_Workflow'Access));
       Result.Add_Test (Caller.Create ("authorization policies", Test_Authorization_Policies'Access));
       Result.Add_Test (Caller.Create ("protected resource decisions", Test_Protected_Resources'Access));
+      Result.Add_Test
+        (Caller.Create ("complete candidate qualification", Test_Candidate_Qualification'Access));
       Result.Add_Test (Caller.Create ("release qualification", Test_Release_Qualification'Access));
       Result.Add_Test (Caller.Create ("release execution safety", Test_Release_Safety'Access));
       Result.Add_Test (Caller.Create ("signed release artifacts", Test_Release_Artifacts'Access));
