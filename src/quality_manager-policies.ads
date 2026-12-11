@@ -22,7 +22,14 @@ package Quality_Manager.Policies is
       Modify_Public_API,
       Modify_Security_Policy,
       Push_Protected_Branch,
-      Publish_Release);
+      Publish_Release,
+      Modify_Test_Integrity,
+      Modify_Coverage_Controls,
+      Modify_Release_Checks,
+      Modify_Dependency_Manifest,
+      Modify_Native_Permissions,
+      Modify_Quality_Infrastructure,
+      Review_Unknown_Change);
    --  Action Kind values.
    --  @enum Read_Quality_Reports Read Quality Reports.
    --  @enum Run_Quality_Check Run Quality Check.
@@ -38,6 +45,13 @@ package Quality_Manager.Policies is
    --  @enum Modify_Security_Policy Modify Security Policy.
    --  @enum Push_Protected_Branch Push Protected Branch.
    --  @enum Publish_Release Publish Release.
+   --  @enum Modify_Test_Integrity Change test sources, fixtures or execution controls.
+   --  @enum Modify_Coverage_Controls Change coverage configuration or exclusions.
+   --  @enum Modify_Release_Checks Change release qualification controls.
+   --  @enum Modify_Dependency_Manifest Change declared dependencies or build manifests.
+   --  @enum Modify_Native_Permissions Change native agent permissions or workflows.
+   --  @enum Modify_Quality_Infrastructure Change measurement, validation or coordination infrastructure.
+   --  @enum Review_Unknown_Change Review changes whose protected semantics are not independently established.
 
    type Permission is (Allowed, Human_Authorization, Denied);
    --  Permission values.

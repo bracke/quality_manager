@@ -6,7 +6,7 @@ package body Quality_Manager.Policies is
    function Initial_Maximum return Policy_Set is
       Result : Policy_Set;
    begin
-      Result.Digest := To_Unbounded_String ("quality-manager-initial-maximum-v1");
+      Result.Digest := To_Unbounded_String ("quality-manager-initial-maximum-v2");
       Result.Permissions (Read_Quality_Reports) := Allowed;
       Result.Permissions (Run_Quality_Check) := Allowed;
       Result.Permissions (Use_Planning_Model) := Human_Authorization;
@@ -21,6 +21,9 @@ package body Quality_Manager.Policies is
       Result.Permissions (Modify_Security_Policy) := Human_Authorization;
       Result.Permissions (Push_Protected_Branch) := Human_Authorization;
       Result.Permissions (Publish_Release) := Human_Authorization;
+      for Action in Modify_Test_Integrity .. Review_Unknown_Change loop
+         Result.Permissions (Action) := Human_Authorization;
+      end loop;
       return Result;
    end Initial_Maximum;
 

@@ -1,0 +1,120 @@
+with Ada.Containers.Vectors;
+with Ada.Strings.Unbounded;
+with Interfaces;
+with Quality_Manager.Candidates;
+with Quality_Manager.Policies;
+with Quality_Manager.Results;
+with Quality_Manager.Storage;
+with Quality_Manager.Storage.Schema;
+
+--  Conservative protection decisions over independently captured, complete source inventories.
+package Quality_Manager.Protection is
+   --  Classifies exact source changes and evaluates durable operator approvals without integrating candidates.
+   subtype Text is Ada.Strings.Unbounded.Unbounded_String;
+   --  Immutable identity or path text.
+   Maximum_Files : constant := 10_000;
+   --  An exhausted inventory bound refuses the decision rather than truncating evidence.
+
+   type File_Kind is (Regular_File, Symbolic_Link, Unsupported_File);
+   --  Supported source inventory entry classifications.
+   --  @enum Regular_File Independently hashed regular file.
+   --  @enum Symbolic_Link Unsupported indirection; never followed by this evaluator.
+   --  @enum Unsupported_File Unsupported owner inventory entry.
+   type File_Entry is record
+      Path, SHA256 : Text;
+      Size : Interfaces.Unsigned_64 := 0;
+      Executable : Boolean := False;
+      Kind : File_Kind := Regular_File;
+   end record;
+   --  One entry in a complete, strictly sorted owner inventory.
+   --  @field Path Canonical relative path with no traversal or empty components.
+   --  @field SHA256 Exact lowercase SHA-256 of the file bytes.
+   --  @field Size Exact byte length.
+   --  @field Executable Exact executable permission evidence.
+   --  @field Kind Only regular files are supported in version one.
+   package File_Vectors is new Ada.Containers.Vectors (Positive, File_Entry);
+   --  Complete owner file inventory; omitted files must never be treated as unchanged.
+   type Inventory is record
+      Version : Natural := 1;
+      Source_Identity, Manifest_Digest : Text;
+      Files : File_Vectors.Vector;
+   end record;
+   --  Trusted adapter output, never a model-supplied claim of completeness.
+   --  @field Version Supported normalization contract, exactly one.
+   --  @field Source_Identity Original AQ source for baseline, candidate AQ source for candidate.
+   --  @field Manifest_Digest Independently verified owner manifest SHA-256.
+   --  @field Files Entire independently captured regular-file closure, sorted by canonical path.
+
+   type Action_Set is array (Quality_Manager.Policies.Action_Kind) of Boolean;
+   --  All required permissions, including overlapping resource protections.
+   type Approval_Ids is array (Quality_Manager.Policies.Action_Kind) of Text;
+   --  Explicit durable operator approval for each required action; no approval search or latest selection.
+   type Decision is record
+      Request_Digest, Policy_Digest, Evidence_Digest : Text;
+      Required : Action_Set := [others => False];
+      Changed_Files : Natural := 0;
+      Approved : Boolean := False;
+      Checked_At, Valid_Until : Interfaces.Unsigned_64 := 0;
+   end record;
+   --  Inspectable decision evidence; this record is not an integration authorization.
+   --  @field Request_Digest Exact candidate, baseline, inventories, plan, task and policy request binding.
+   --  @field Policy_Digest Binding of both declared policy identities and every effective permission.
+   --  @field Evidence_Digest Successful decision binding including exact durable approvals and validity window.
+   --  @field Required Every protected action needed for the observed file changes.
+   --  @field Changed_Files Number of additions, removals and byte or executable changes.
+   --  @field Approved True only after all required durable approvals are validated.
+   --  @field Checked_At Evaluation time; not a claim that the source remains fresh later.
+   --  @field Valid_Until Earliest required approval expiry; zero when no approval is required.
+
+   function Effective_Policy
+     (Global, Project : Quality_Manager.Policies.Policy_Set) return Quality_Manager.Policies.Policy_Set;
+   --  Intersect fixed maximum, global and project permissions; bind actual map contents as well as policy names.
+   --  @param Global Global operator policy.
+   --  @param Project Project restriction.
+   --  @return Effective policy whose permissions cannot enlarge the fixed maximum.
+   function Action_Name (Action : Quality_Manager.Policies.Action_Kind) return String;
+   --  Name the exact protected permission for an operator approval.
+   --  @param Action Required permission.
+   --  @return Versioned protected-action approval name, distinct from publication authority.
+   function Inventory_Digest (Value : Inventory) return String;
+   --  Bind the complete inventory without inferring owner validation from its digest.
+   --  @param Value Entire owner inventory including source and manifest identities.
+   --  @return Domain-separated length-framed SHA-256; hashing alone does not validate completeness.
+   procedure Assess
+     (Work : Quality_Manager.Storage.Schema.Work_Item;
+      Candidate : Quality_Manager.Candidates.Evidence;
+      Baseline, Proposed : Inventory;
+      Global, Project : Quality_Manager.Policies.Policy_Set;
+      Value : out Decision;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Classify complete exact-bound evidence without granting authority or changing any state.
+   --  @param Work Exact immutable work snapshot read by the trusted coordinator.
+   --  @param Candidate Exact retained native and measurement provenance.
+   --  @param Baseline Complete independent original source inventory.
+   --  @param Proposed Complete validated immutable candidate inventory.
+   --  @param Global Global operator policy.
+   --  @param Project Project restriction.
+   --  @param Value Review request and required actions; Approved remains false.
+   --  @param Result Missing, malformed, incompatible or denied evidence fails closed.
+   procedure Decide
+     (Store : in out Quality_Manager.Storage.Store;
+      Work_Id : String;
+      Baseline, Proposed : Inventory;
+      Global, Project : Quality_Manager.Policies.Policy_Set;
+      Grants : Approval_Ids;
+      Now : Interfaces.Unsigned_64;
+      Value : out Decision;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Re-read retained work/candidate and exact durable grants, rejecting revocations and out-of-window grants.
+   --  This read-only decision cannot integrate; its grants, freshness and fence must be rechecked at consumption.
+   --  @param Store Coordinator evidence and operator approval store.
+   --  @param Work_Id Exact owning work identity.
+   --  @param Baseline Complete independent original inventory.
+   --  @param Proposed Complete validated candidate inventory.
+   --  @param Global Global operator policy.
+   --  @param Project Project restriction.
+   --  @param Grants Explicit approval identity for each required action.
+   --  @param Now Trusted coordinator evaluation time.
+   --  @param Value Inspectable evidence, Approved false on every failure.
+   --  @param Result Normalized decision result; no source or store mutations occur.
+end Quality_Manager.Protection;

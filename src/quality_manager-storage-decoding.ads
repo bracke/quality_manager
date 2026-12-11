@@ -4,7 +4,16 @@ with Quality_Manager.Storage.Schema;
 
 --  Decodes typed records from persistent entities.
 package Quality_Manager.Storage.Decoding is
-   --  Public contract for this Quality Manager unit.
+   --  Decodes typed snapshots without granting authority or opening nested transactions.
+   procedure Decode_Approval
+     (Stored : Quality_Manager.Storage.Stored_Entity;
+      Value  : out Quality_Manager.Storage.Schema.Approval;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Decode a durable approval without granting authority or opening a transaction.
+   --  @param Stored Exact persisted approval row.
+   --  @param Value Typed approval; callers must check Result before use.
+   --  @param Result Normalized decode result.
+
    procedure Decode_Work
      (Stored : Quality_Manager.Storage.Stored_Entity;
       Value  : out Quality_Manager.Storage.Schema.Work_Item;
