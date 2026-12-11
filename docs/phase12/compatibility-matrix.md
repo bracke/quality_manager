@@ -9,7 +9,7 @@ that resemble proposed contracts. A dirty worktree or successful version probe i
 | IMP 4db56761ed76139368bb8f9857a24ec585d0f387 | exact plan/content/revision, JSON v2, storage 8, distinct preliminary candidate API | read-only exact candidate verification; snapshots remain pending | candidate API qualified against AQ 7f33114 and MR efe5dd86; native programme receipt and pin-free publication remain pending |
 | MR f88d6ffed848ca26234405ff7dec1c68757bbdda | native Framework API and headless work-v1 capabilities probed | candidate export, qualified integration, resources, telemetry, snapshots | proposed, not available |
 | AQS d342411b9d1f4c7ad708cff975e32c5b64f0e982 | registered-source Reporting/read-only JSON v1 | explicit candidate isolation against changed AQ scope | depends on committed AQ change |
-| QM 6134fed8a975c4d06b36f967de884eb44487320f | legacy integrations and hardened release contract 4 | guarded candidate orchestration and Phase 12 operations | not implemented |
+| QM b647b9d0043164ba2f4b208874eb7cb0dc617ec8 | fenced lifecycle persistence, schema 3, candidate-evidence-v1 references | protected scope, full qualification predicate, native authorization/source-domain consumer and operations | A10 persistence contract qualified; schemas 1/2 require explicit writable migration; full runtime consumer and native programme receipt remain pending |
 
 ## Verification receipt for each new producer contract
 

@@ -1,6 +1,7 @@
 # Candidate lifecycle persistence
 
-TASK-12A-10 implementation is in progress. This document describes the contract; it is not a qualification receipt.
+TASK-12A-10's implementation is qualified at `b647b9d0043164ba2f4b208874eb7cb0dc617ec8`;
+see [the separate qualification receipt](candidate-lifecycle-qualification.md).
 The independent qualification producer belongs to the later protected-scope and qualification tasks. Component tests
 explicitly simulate its receipts. No production candidate is approved by these fixtures.
 
