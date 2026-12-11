@@ -3,6 +3,7 @@ procedure Resolve_Provenance
   (Item : in out Context; Candidate : Storage.Schema.Release;
    References : out Evidence_References; Chain : out Unbounded_String;
    Create_Missing : Boolean; Result : out Operation_Result) is
+   use type Storage.Operation_Binding_Kind;
    Invalid_Provenance : exception;
    Maximum_References : constant Positive := 2_048;
    Total : Natural := 0;
@@ -60,21 +61,50 @@ procedure Resolve_Provenance
          Append (Hashes, Record_Digest (Reference));
       end Pin;
 
-      procedure Pin_Journal (Operation : Identities.Operation_Id; Kind : String; External : String := "") is
+      procedure Pin_Assessment_Binding (Operation : Identities.Operation_Id; Key, Work_Id : String) is
+         Request : Verification.Assessment_Request;
+         Blob : Unbounded_String;
+      begin
+         Verification.Read_Assessment_Request (Item.Database.all, Operation, Request, Result);
+         Require (Result.Kind = Success and then To_String (Request.Work_Id) = Work_Id
+           and then Identities.Equal (Request.Project, Candidate.Project)
+           and then To_String (Request.Candidate_Source) = JSON_String (To_String (Current.Payload), "source")
+           and then To_String (Request.Policy_Fingerprint) = JSON_String (To_String (Current.Payload), "policy")
+           and then To_String (Request.Toolchain_Fingerprint) =
+             JSON_String (To_String (Current.Payload), "toolchain"), "durable assessment bindings");
+         for Binding in Storage.Operation_Binding_Kind loop
+            Storage.Read_Operation_Binding (Item.Database.all, Operation, Binding, Blob, Result);
+            Require (Result.Kind = Success, "durable assessment chunks");
+            for Index in 1 .. (Length (Blob) + 255) / 256 loop
+               Pin (Key & ":" & (if Binding = Storage.Producer_Request then "request_binding" else "request_context")
+                    & ":" & N (Index), Storage.Metadata_Record);
+            end loop;
+         end loop;
+      end Pin_Assessment_Binding;
+
+      procedure Pin_Journal
+        (Operation : Identities.Operation_Id; Kind : String; External : String := ""; Work_Id : String := "") is
          Key : constant String := "journal:" & Ada.Strings.Fixed.Trim (Operation'Image, Ada.Strings.Both);
          Expected : constant String :=
            (if External /= "" then External
             elsif Kind = "improve-task-verification" then
               "improve-verification:" & Ada.Strings.Fixed.Trim (Operation'Image, Ada.Strings.Both)
             else Dispatch.Operation_Name (Operation));
+         Durable : Boolean := False;
       begin
          Read (Key, Storage.Journal_Record, Value);
+         Durable := Kind = "authoritative-assessment" and then
+           Ada.Strings.Fixed.Index (To_String (Value.Payload), "kind=authoritative-assessment-v2" & ASCII.LF) = 1;
          Require (Value.Terminal and then To_String (Value.State) = Journal.Journal_State'Image (Journal.Committed)
-           and then Ada.Strings.Fixed.Index (To_String (Value.Payload), "kind=" & Kind & ASCII.LF) = 1
+           and then (Durable or else
+             Ada.Strings.Fixed.Index (To_String (Value.Payload), "kind=" & Kind & ASCII.LF) = 1)
            and then Ada.Strings.Fixed.Index
              (To_String (Value.Payload) & ASCII.LF, ASCII.LF & "external_id=" & Expected & ASCII.LF) > 0,
            "committed " & Kind & ": " & Key);
          Pin (Key, Storage.Journal_Record);
+         if Durable then
+            Pin_Assessment_Binding (Operation, Key, Work_Id);
+         end if;
       end Pin_Journal;
 
       procedure Capture is
@@ -205,7 +235,7 @@ procedure Resolve_Provenance
                        "improve-publication:" & To_String (Mapping.Dispatch_Id));
                      Pin_Journal (Identities.Operation_Identity
                        ("post-remediation-assessment", To_String (Work.Work_Id)), "authoritative-assessment",
-                       "assessment:" & N (JSON_Natural (Payload, "assessment_run")));
+                       "assessment:" & N (JSON_Natural (Payload, "assessment_run")), To_String (Work.Work_Id));
                      Pin_Journal (Identities.Operation_Identity
                        ("post-remediation-verification", To_String (Work.Work_Id)), "improve-task-verification");
                      Found := True;

@@ -8,6 +8,10 @@ without changing its physical schema.
 
 Schema metadata contains a durable installation UUID. Opening an existing store validates that identity and the exact
 schema version. A newer schema is a compatibility error; unknown or corrupt files are rejected without repair.
+The current coordinator schema is 2. Schema 1 requires an explicit writable
+`Storage.Open (..., Upgrade_Schema => True)` call. The upgrade validates existing rows, preserves the installation
+UUID and history, and publishes the version marker in one transaction. Ordinary and read-only opens never migrate.
+The new version prevents an older coordinator from treating a durable assessment intent as a legacy check.
 
 Work transitions are compare-and-set operations. The new work state and append-only event commit in one database
 transaction. Terminal work cannot be reopened. Active dispatches use the global remediation identity as their unique
@@ -33,11 +37,23 @@ External operations follow a durable journal:
 
 Recovery scanning is bounded. Lease acquisition and renewal require the caller’s observed generation and a strictly
 larger new generation, so an obsolete owner cannot renew after another owner advances the fence.
-Ada Quality assessments are treated as non-idempotent after invocation: a committed run is adopted by exact run ID,
-while a crash with no durable run identity moves the journal to Needs intervention instead of repeating the check.
-Exit code 3 is not an ambiguous crash when its versioned JSON contains a completed assessment. The coordinator adopts
-that run identity, commits the journal, and separately records the evidence as incomplete and therefore inconclusive.
-For an older ambiguous invocation, `reconcile-assessment OPERATION RUN` recomputes the complete original intent from
+New Ada Quality assessments use `assessment-operation-v1` at producer revision `71ac77c`. The coordinator asks the
+owner to derive the immutable request, validates its database/project/path/source/policy/toolchain identities, then
+persists the exact producer request and original coordinator context before invocation. Both documents use bounded
+256-byte chunks in protected metadata rows. Length-framed SHA-256 references bind their exact bytes. The prepared
+journal, references and all chunks commit atomically; missing or changed chunks are integrity failures.
+
+Recovery queries the same caller operation. Absence starts the original stored request; allocated work resumes through
+the owner's recovery action; completion adopts the original assessment run. Live ownership remains a bounded deferral.
+No recovery path derives a fresh request, logical attempt or replacement cycle. Every receipt must match the complete
+stored request and its SHA-256, with explicit state, ownership and unsigned fence validation. Assessment reports must
+also match the exact run, project, source, policy and toolchain. Execution completion is separate from compliance;
+incomplete assessment evidence remains inconclusive. Maintenance reconstructs pending work from its original context
+and resumes finalization after interruption. Release lineage validates and pins the immutable request chunks.
+
+Legacy assessments without a producer request retain their conservative recovery behaviour. A crash without a durable
+run identity requires intervention. For an older ambiguous invocation, `reconcile-assessment OPERATION RUN` recomputes
+the complete original intent from
 the work identity and supplied assessment. An exact match is adopted. A confirmed run with different source, policy,
 or toolchain evidence is recorded as an aborted journal operation and blocked work; it is never relabeled as current.
 Improve plan generation is bound to an explicit assessment run. Improve's deterministic storage returns the existing

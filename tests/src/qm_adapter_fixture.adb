@@ -7,12 +7,14 @@ with Hostkit.Process;
 with Quality_Manager.Identities;
 with Quality_Manager.Results;
 with Quality_Manager.Storage;
+with QM_Assessment_Operation_Fixture;
 
 procedure QM_Adapter_Fixture is
    use type Quality_Manager.Results.Result_Kind;
 
    Status : Integer := 0;
    Numeric_Mode : Boolean := False;
+   Assessment_Handled : Boolean := False;
    Integrated_Marker : constant String := "/tmp/qm-adapter-project-integrated";
    Retry_Marker : constant String := "/tmp/qm-adapter-retry-three";
 
@@ -864,24 +866,26 @@ procedure QM_Adapter_Fixture is
         (Text : String; Done : out Boolean) is
          function Is_Assessment_Command return Boolean is
            (Ada.Strings.Fixed.Index (Text, "check ") = 1
-            or else Text in "assessment show 2 --json" | "assessment show 3 --json"
-            or else (Text = "assessment show 4 --json" and then Ada.Strings.Fixed.Index
-              (To_String (Database_Path), "release-remediation") > 0));
+            or else Text in "assessment show 2 --json" | "assessment show 3 --json" |
+              "assessment show 4 --json" | "assessment show 9 --json");
 
          function Assessment_Id return String is
-           (if Text = "assessment show 3 --json" then "3"
+           (if Text = "assessment show 9 --json" then "9"
+            elsif Text = "assessment show 3 --json" then "3"
             elsif Ada.Directories.Exists (Integrated_Marker) then "4"
             else "2");
 
          function Project_Id return String is
-           (if Ada.Strings.Fixed.Index (Text, "--project 9") > 0 then "9" else "7");
+           (if Ada.Strings.Fixed.Index (Text, "--project 9") > 0 or else Text = "assessment show 9 --json"
+            then "9" else "7");
 
          function Project_Path return String is
            (if To_String (Database_Path) = "release-quality.db"
              or else Ada.Strings.Fixed.Index
                (To_String (Database_Path), "release-remediation") > 0
             then Ada.Directories.Current_Directory
-            elsif Ada.Strings.Fixed.Index (Text, "--project 9") > 0 then "/second"
+            elsif Ada.Strings.Fixed.Index (Text, "--project 9") > 0 or else Text = "assessment show 9 --json"
+            then "/second"
             else "/project");
 
          function Source_Fingerprint return String is
@@ -894,9 +898,11 @@ procedure QM_Adapter_Fixture is
          begin
             if Text = "assessment show 3 --json" and then First then
                return "unknown";
-            elsif Ada.Strings.Fixed.Index (Text, "--project 9") > 0 and then First then
+            elsif (Ada.Strings.Fixed.Index (Text, "--project 9") > 0 or else Text = "assessment show 9 --json")
+              and then First
+            then
                return "unknown";
-            elsif Ada.Strings.Fixed.Index (Text, "--project 7") > 0
+            elsif (Ada.Strings.Fixed.Index (Text, "--project 7") > 0 or else Text = "assessment show 2 --json")
               and then (To_String (Database_Path) = "quality.db"
                 or else Ada.Strings.Fixed.Index
                   (To_String (Database_Path), "release-remediation") > 0)
@@ -1078,6 +1084,7 @@ begin
       Run_Numeric_Output;
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Exit_Status (Status));
    else
-      Run_Structured;
+      QM_Assessment_Operation_Fixture (Assessment_Handled);
+      if not Assessment_Handled then Run_Structured; end if;
    end if;
 end QM_Adapter_Fixture;

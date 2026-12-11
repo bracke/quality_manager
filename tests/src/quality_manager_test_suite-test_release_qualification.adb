@@ -1,3 +1,5 @@
+with QM_Storage_Faults;
+
 separate (Quality_Manager_Test_Suite)
 procedure Test_Release_Qualification (Item : in out Fixture) is
    pragma Unreferenced (Item);
@@ -553,7 +555,8 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
            "completed failing release commands remain negative gate outcomes");
    declare
       Release_Project : constant Quality_Manager.Identities.Project_Key :=
-        (To_Unbounded_String ("database-a"), 7, To_Unbounded_String (Release_Fixture));
+        (To_Unbounded_String ("123e4567-e89b-12d3-a456-426614174000"),
+         7, To_Unbounded_String (Release_Fixture));
       Candidate_Commit : constant String := "fixture-commit";
       Release_Quality : Quality_Manager.Integrations.Quality.Adapter;
       Qualified_Id    : Unbounded_String;
@@ -680,7 +683,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
                 Quality_Manager.Identities.Number_Value (7),
                 Quality_Manager.Identities.Text_Value (Release_Fixture),
                 Quality_Manager.Identities.Text_Value ("7"),
-                Quality_Manager.Identities.Text_Value ("fixture-commit-remediated"),
+                Quality_Manager.Identities.Text_Value ("integrated-source"),
                 Quality_Manager.Identities.Text_Value ("policy"),
                 Quality_Manager.Identities.Text_Value ("toolchain"),
                 Quality_Manager.Identities.Text_Value ("release")]);
@@ -688,50 +691,35 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
             Quality_Manager.Reproducibility.Prepare_Clean_Workspace
               (Release_Fixture, 998, Workspace, Result, Copy_Source => False);
             Assert (Result.Kind = Quality_Manager.Results.Success, "private observation recovery workspace");
-            Quality_Manager.Storage.Open (Copy_Store, To_String (Workspace) & "/recovery.db", True, Result);
-            for Kind in Quality_Manager.Storage.Record_Kind loop
-               if Kind /= Quality_Manager.Storage.Metadata_Record then
-                  Quality_Manager.Storage.List (Store, Kind, Records, 100_000, Result);
-                  Assert (Result.Kind = Quality_Manager.Results.Success, "observation checkpoint records load");
-                  for Stored of Records loop
+            Quality_Manager.Storage.Close (Store, Result);
+            Ada.Directories.Copy_File (Path, To_String (Workspace) & "/recovery.db");
+            Quality_Manager.Storage.Open (Store, Path, True, Result);
+            QM_Storage_Faults.Restore (To_String (Workspace) & "/recovery.db", Initial_Head);
+            QM_Storage_Faults.Delete
+              (To_String (Workspace) & "/recovery.db",
+               "release-attempt:" & To_String (Remediation_Id) & ":2:1:result");
+            Quality_Manager.Storage.List (Store, Quality_Manager.Storage.Journal_Record, Records, 100_000, Result);
+            for Stored of Records loop
+               if Ada.Strings.Fixed.Index (To_String (Stored.Payload), "intent=" & Intent & ASCII.LF) > 0 then
+                  Observation_Key := Stored.Entity_Key;
+                  if Ambiguous then
                      declare
                         Value : Quality_Manager.Storage.Stored_Entity := Stored;
+                        Text : constant String := To_String (Stored.Payload);
+                        Last : constant Natural := Ada.Strings.Fixed.Index
+                          (Text, ASCII.LF & "external_id=assessment:4");
                      begin
-                        if To_String (Value.Entity_Key) = "release:" & To_String (Remediation_Id) then
-                           Value := Initial_Head;
-                        elsif Kind = Quality_Manager.Storage.Journal_Record
-                          and then Ada.Strings.Fixed.Index (To_String (Value.Payload), "intent=" & Intent) > 0
-                        then
-                           Observation_Key := Value.Entity_Key;
-                           if Ambiguous then
-                              declare
-                                 Text : constant String := To_String (Value.Payload);
-                                 Newlines : Natural := 0;
-                              begin
-                                 for Position in Text'Range loop
-                                    if Text (Position) = ASCII.LF then Newlines := Newlines + 1; end if;
-                                    if Newlines = 3 then
-                                       Value.Payload := To_Unbounded_String (Text (Text'First .. Position - 1));
-                                       exit;
-                                    end if;
-                                 end loop;
-                              end;
-                              Value.State := To_Unbounded_String (Quality_Manager.Journal.Invoking'Image);
-                              Value.Generation := 2;
-                              Value.Terminal := False;
-                           end if;
-                        end if;
-                        if To_String (Value.Entity_Key) /=
-                          "release-attempt:" & To_String (Remediation_Id) & ":2:1:result"
-                        then
-                           Quality_Manager.Storage.Put (Copy_Store, Value, Result);
-                           Assert (Result.Kind = Quality_Manager.Results.Success,
-                                   "observation checkpoint preserves durable phase history");
-                        end if;
+                        Assert (Last > 0, "checkpoint retains the complete prepared request before adoption");
+                        Value.Payload := To_Unbounded_String (Text (Text'First .. Last - 1));
+                        Value.State := To_Unbounded_String ("INVOKING");
+                        Value.Generation := 2;
+                        Value.Terminal := False;
+                        QM_Storage_Faults.Restore (To_String (Workspace) & "/recovery.db", Value);
                      end;
-                  end loop;
+                  end if;
                end if;
             end loop;
+            Quality_Manager.Storage.Open (Copy_Store, To_String (Workspace) & "/recovery.db", True, Result);
             Assert (Length (Observation_Key) > 0, "candidate observation uses the authoritative assessment journal");
             Touch (No_Assessment_Marker);
             Quality_Manager.Releases.Initialize (Copy_Context, Copy_Store'Unchecked_Access);
@@ -743,18 +731,13 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
             Quality_Manager.Releases.Qualify_With_Remediation
               (Copy_Context, Copy_Maintenance, Release_Quality, To_String (Remediation_Id),
                Tool_Fixture, Tool_Fixture, 2, Decision, Result);
-            if Ambiguous then
-               Assert (Result.Kind = Quality_Manager.Results.Authorization_Required and then not Decision.Qualified,
-                       "an assessment completed without a durable run requires reconciliation, never another check");
-               Quality_Manager.Storage.Read (Copy_Store, To_String (Observation_Key), Candidate, Result);
-               Assert (Result.Kind = Quality_Manager.Results.Success
-                       and then To_String (Candidate.State) = Quality_Manager.Journal.Needs_Intervention'Image,
-                       "ambiguous candidate observation has an explicit intervention journal state");
-            else
-               Assert (Result.Kind = Quality_Manager.Results.Success and then Decision.Qualified,
-                       "recovery after observation adopts its run and completed phases without another assessment: "
-                       & Quality_Manager.Results.Message (Result));
-            end if;
+            Assert (Result.Kind = Quality_Manager.Results.Success and then Decision.Qualified,
+                    "recovery adopts the producer's original run without another assessment: " &
+                    Quality_Manager.Results.Message (Result));
+            Quality_Manager.Storage.Read (Copy_Store, To_String (Observation_Key), Candidate, Result);
+            Assert (Result.Kind = Quality_Manager.Results.Success and then
+                      To_String (Candidate.State) = Quality_Manager.Journal.Committed'Image,
+                    "both lost-response and adopted observations recover to the same committed journal");
             Delete_If_Present (No_Assessment_Marker);
             Quality_Manager.Scheduler.Shutdown (Copy_Queue);
             Quality_Manager.Storage.Close (Copy_Store, Result);
@@ -774,14 +757,13 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
             Quality_Manager.Reproducibility.Prepare_Clean_Workspace
               (Release_Fixture, 999, Workspace, Result, Copy_Source => False);
             Assert (Result.Kind = Quality_Manager.Results.Success, "private provenance fault-injection workspace");
-            Quality_Manager.Storage.Open (Copy_Store, To_String (Workspace) & "/fault.db", True, Result);
-            Quality_Manager.Releases.Initialize (Copy_Context, Copy_Store'Unchecked_Access);
+            Quality_Manager.Storage.Close (Store, Result);
+            Ada.Directories.Copy_File (Path, To_String (Workspace) & "/fault.db");
+            Quality_Manager.Storage.Open (Store, Path, True, Result);
             Quality_Manager.Storage.List
               (Store, Quality_Manager.Storage.Release_Record, Records, 100_000, Result);
             for Record_Item of Records loop
                if Ada.Strings.Fixed.Index (To_String (Record_Item.Entity_Key), To_String (Remediation_Id)) > 0 then
-                  Quality_Manager.Storage.Put (Copy_Store, Record_Item, Result);
-                  Assert (Result.Kind = Quality_Manager.Results.Success, "release lineage copied for fault injection");
                   if To_String (Record_Item.State) = "REFERENCE" then
                      declare
                         Document : Jsonlib.Documents.Document;
@@ -793,22 +775,30 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
                           (Store, Document.As_String (Document.Member (Document.Root, "key")), Target, Result);
                         Assert (Result.Kind = Quality_Manager.Results.Success,
                                 "lineage resolves a real durable record");
-                        if not Corrupt and then Target.Kind = Quality_Manager.Storage.Approval_Record then
+                        if not Omitted and then not Corrupt
+                          and then Target.Kind = Quality_Manager.Storage.Approval_Record
+                        then
+                           QM_Storage_Faults.Delete
+                             (To_String (Workspace) & "/fault.db", To_String (Target.Entity_Key));
                            Omitted := True;
-                        else
-                           if Corrupt and then Target.Kind = Quality_Manager.Storage.Verification_Record then
-                              Append (Target.Payload, ASCII.LF);
-                              Omitted := True;
-                           end if;
-                           Quality_Manager.Storage.Put (Copy_Store, Target, Result);
-                           Assert (Result.Kind = Quality_Manager.Results.Success,
-                                   "audit record copied for fault injection");
+                        elsif not Omitted and then Corrupt
+                          and then Target.Kind = Quality_Manager.Storage.Verification_Record
+                        then
+                           declare
+                              Ignored : constant String := QM_Storage_Faults.Replace
+                                (To_String (Workspace) & "/fault.db", To_String (Target.Entity_Key), 4,
+                                 To_String (Target.Payload) & ASCII.LF);
+                              pragma Unreferenced (Ignored);
+                           begin null; end;
+                           Omitted := True;
                         end if;
                      end;
                   end if;
                end if;
             end loop;
             Assert (Omitted, "required audit evidence was removed or corrupted");
+            Quality_Manager.Storage.Open (Copy_Store, To_String (Workspace) & "/fault.db", True, Result);
+            Quality_Manager.Releases.Initialize (Copy_Context, Copy_Store'Unchecked_Access);
             Quality_Manager.Releases.Export_Evidence
               (Copy_Context, To_String (Remediation_Id), To_String (Workspace) & "/rejected.json", Result);
             Assert (Result.Kind = Quality_Manager.Results.Integrity_Error

@@ -3,7 +3,8 @@ procedure Open
   (Item     : in out Store;
    Path     : String;
    Writable : Boolean;
-   Result   : out Operation_Result) is
+   Result   : out Operation_Result;
+   Upgrade_Schema : Boolean := False) is
    Guard : Serialization (Item.Gate'Access);
    pragma Unreferenced (Guard);
    Exists  : constant Boolean := Ada.Directories.Exists (Path);
@@ -136,7 +137,9 @@ procedure Open
       Payload : constant String := To_String (Entity.Payload);
    begin
       if Entity.Kind /= Metadata_Record then return False;
-      elsif To_String (Entity.State) /= Number_Image (Current_Schema_Version) then return False;
+      elsif To_String (Entity.State) /= Number_Image (Current_Schema_Version)
+        and then not (Upgrade_Schema and then Writable and then To_String (Entity.State) = "1")
+      then return False;
       elsif Payload'Length <= Prefix'Length then return False;
       else return Payload (Payload'First .. Payload'First + Prefix'Length - 1) = Prefix;
       end if;
@@ -147,19 +150,23 @@ procedure Open
       Cursor   : Entity_Tables.Cursor;
       Entity   : Stored_Entity;
       Metadata_Found : Boolean := False;
+      Upgrade : Boolean := False;
+      Metadata : Stored_Entity;
       Prefix   : constant String := "installation_identity=";
-   begin
-      if Result.Kind /= Success then
-         return;
-      end if;
-      Begin_Read (Item, Tx, Result);
-      if Result.Kind /= Success then
-         return;
-      end if;
-      Status := Entity_Tables.Scan
-        (Tx, Item.DB, Item.Table, Database.Predicates.True_Predicate, Cursor);
-      while Database.Status.Is_Ok (Status) and then Entity_Tables.Has_Element (Cursor) loop
-         Entity := Entity_Tables.Element (Cursor);
+
+      procedure Read_Metadata is
+      begin
+         Find_In_Transaction (Item, Tx, "metadata:schema", Metadata, Status);
+         if not Database.Status.Is_Ok (Status) or else not Valid_Metadata (Metadata, Prefix) then
+            Database.Transactions.Rollback (Tx);
+            Result := Make_Result
+              (Incompatible_Contract, "unsupported coordinator schema metadata", "qm.storage.schema");
+         else Upgrade := To_String (Metadata.State) = "1";
+         end if;
+      end Read_Metadata;
+
+      procedure Observe_Row is
+      begin
          if Entity.Internal_Id >= Item.Next_Id then
             if Entity.Internal_Id = Positive'Last then
                Result := Make_Result
@@ -180,22 +187,60 @@ procedure Open
             end if;
             Item.Store_Id := To_Unbounded_String
               (To_String (Entity.Payload) (Prefix'Length + 1 .. To_String (Entity.Payload)'Last));
+            Upgrade := To_String (Entity.State) = "1";
+            Metadata := Entity;
+         elsif Upgrade then
+            if Entity.Kind = Metadata_Record then
+               Result := Make_Result
+                 (Incompatible_Contract, "unexpected metadata in schema-1 migration", "qm.storage.migration");
+            else
+               Result := Validate_Entity (Entity);
+            end if;
+            if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
          end if;
+      end Observe_Row;
+
+      procedure Finish_Transaction is
+      begin
+         if not Database.Status.Is_Ok (Status) then
+            Database.Transactions.Rollback (Tx);
+            Result := Database_Failure (Status, "scan coordinator records");
+         elsif not Metadata_Found or else Length (Item.Store_Id) = 0 then
+            Database.Transactions.Rollback (Tx);
+            Result := Make_Result
+              (Integrity_Error, "coordinator metadata is missing", "qm.storage.metadata");
+         else
+            if Upgrade then
+               Metadata.State := To_Unbounded_String (Number_Image (Current_Schema_Version));
+               Metadata.Generation := Metadata.Generation + 1;
+               Status := Entity_Tables.Update (Tx, Item.DB, Item.Table, Metadata);
+               if Database.Status.Is_Ok (Status) then Status := Database.Transactions.Commit (Tx);
+               else Database.Transactions.Rollback (Tx);
+               end if;
+               Result := (if Database.Status.Is_Ok (Status) then Make_Result (Success)
+                          else Database_Failure (Status, "upgrade coordinator schema"));
+            else
+               Database.Transactions.Rollback (Tx);
+               Result := Make_Result (Success);
+            end if;
+         end if;
+      end Finish_Transaction;
+   begin
+      if Result.Kind /= Success then return; end if;
+      if Upgrade_Schema then Begin_Write (Item, Tx, Result); else Begin_Read (Item, Tx, Result); end if;
+      if Result.Kind /= Success then return; end if;
+      Read_Metadata;
+      if Result.Kind /= Success then return; end if;
+      Status := Entity_Tables.Scan
+        (Tx, Item.DB, Item.Table, Database.Predicates.True_Predicate, Cursor);
+      while Database.Status.Is_Ok (Status) and then Entity_Tables.Has_Element (Cursor) loop
+         Entity := Entity_Tables.Element (Cursor);
+         Observe_Row;
+         if Result.Kind /= Success then return; end if;
          Status := Entity_Tables.Next
            (Tx, Item.DB, Item.Table, Database.Predicates.True_Predicate, Cursor);
       end loop;
-      Database.Transactions.Rollback (Tx);
-      if not Database.Status.Is_Ok (Status) then
-         Result := Database_Failure (Status, "scan coordinator records");
-      elsif not Metadata_Found then
-         Result := Make_Result
-           (Integrity_Error, "coordinator metadata is missing", "qm.storage.metadata");
-      elsif Length (Item.Store_Id) = 0 then
-         Result := Make_Result
-           (Integrity_Error, "coordinator metadata is missing", "qm.storage.metadata");
-      else
-         Result := Make_Result (Success);
-      end if;
+      Finish_Transaction;
    end Load_Existing_Store;
 begin
    Result := Make_Result (Success);
@@ -207,6 +252,14 @@ begin
       Initialize_New_Store;
    else
       Load_Existing_Store;
+   end if;
+   if Result.Kind /= Success then
+      declare
+         Failed : constant Operation_Result := Result;
+      begin
+         Close_Store (Item, Result);
+         Result := Failed;
+      end;
    end if;
 exception
    when others =>  --  AQ: audited exception boundary

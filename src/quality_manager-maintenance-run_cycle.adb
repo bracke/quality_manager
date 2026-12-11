@@ -10,6 +10,7 @@ procedure Run_Cycle
    Document : Jsonlib.Documents.Document;
    Error    : Jsonlib.Errors.Error_Info;
    Selected_Count : Natural := 0;
+   Pending : Quality_Manager.Storage.Entity_Vectors.Vector;
    procedure Load_Inventory is
    begin
       if Item.Database = null or else Item.Queue = null then
@@ -23,6 +24,10 @@ procedure Run_Cycle
       end if;
       if Result.Kind = Success and then not Dry_Run then
          Reconcile_Cycles (Item, Result);
+      end if;
+      if Result.Kind = Success and then not Dry_Run then
+         Quality_Manager.Storage.List
+           (Item.Database.all, Quality_Manager.Storage.Work_Item_Record, Pending, 100_000, Result);
       end if;
       if Result.Kind = Success then
          Quality_Manager.Integrations.Quality.Resolve_Database_Identity
@@ -100,6 +105,36 @@ procedure Run_Cycle
       Result := Quality_Manager.Scheduler.Last_Result (Item.Queue.all);
    end Save_Assessment_Work;
 
+   procedure Reuse_Assessment_Work
+     (Project : Quality_Manager.Identities.Project_Key; Found : out Boolean) is
+      Match : Unbounded_String;
+      Existing_Project : Quality_Manager.Identities.Project_Key;
+   begin
+      Found := False;
+      for Work of Pending loop
+         if Pending_Assessment (Work) then
+            Decode_Work_Project (Work, Existing_Project, Result);
+            if Result.Kind /= Success then return; end if;
+            if Quality_Manager.Identities.Equal (Existing_Project, Project) then
+               if Length (Match) > 0 then
+                  Result := Make_Result
+                    (Integrity_Error, "project has multiple pending assessments", "qm.maintenance.assessment-pending");
+                  return;
+               end if;
+               Match := Work.Entity_Key;
+            end if;
+         end if;
+      end loop;
+      Found := Length (Match) > 0;
+      if Found then
+         Quality_Manager.Scheduler.Enqueue_Work
+           (Item.Queue.all, To_String (Match), "quality-project:" &
+            Ada.Strings.Fixed.Trim (Project.Quality_Project_Id'Image, Ada.Strings.Both),
+            Quality_Manager.Priorities.New_Regression, 0, Quality_Manager.Scheduler.Assessment_Resource);
+         Result := Quality_Manager.Scheduler.Last_Result (Item.Queue.all);
+      end if;
+   end Reuse_Assessment_Work;
+
    procedure Save_Project
      (Id      : Positive;
       Path    : Unbounded_String;
@@ -111,6 +146,7 @@ procedure Run_Cycle
         ([Quality_Manager.Identities.Text_Value ("maintenance-assessment"),
           Quality_Manager.Identities.Text_Value (Cycle_Id)]);
       Project_Record : Quality_Manager.Storage.Schema.Project;
+      Reused : Boolean;
       Cycle : constant Quality_Manager.Storage.Schema.Cycle :=
         (Cycle_Id => To_Unbounded_String (Cycle_Id),
          Workflow => Quality_Manager.Model.Maintenance,
@@ -127,6 +163,10 @@ procedure Run_Cycle
       if Result.Kind = Success then
          Project_Record.Enabled := Enabled;
          Quality_Manager.Storage.Records.Save (Item.Database.all, Project_Record, Result);
+      end if;
+      if Result.Kind = Success and then Enabled then
+         Reuse_Assessment_Work (Project, Reused);
+         if Result.Kind /= Success or else Reused then return; end if;
       end if;
       if Result.Kind = Success then
          Quality_Manager.Storage.Records.Save (Item.Database.all, Cycle, Result);

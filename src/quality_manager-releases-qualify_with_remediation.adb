@@ -1,3 +1,5 @@
+with Quality_Manager.Integrations.Quality.Operations;
+
 separate (Quality_Manager.Releases)
 procedure Qualify_With_Remediation
   (Item                : in out Context;
@@ -125,6 +127,8 @@ procedure Qualify_With_Remediation
       Descriptor : Storage.Stored_Entity;
       Observation_Cycle : Positive;
       Observed_Commit : Unbounded_String;
+      Saved_Request : Verification.Assessment_Request;
+      Observed_Source : Unbounded_String;
    begin
       Selector := To_Unbounded_String
         (Ada.Strings.Fixed.Trim
@@ -161,13 +165,41 @@ procedure Qualify_With_Remediation
          return;
       end if;
       Observation_Cycle := JSON_Natural (To_String (Descriptor.Payload), "cycle");
+      declare
+         package O renames Quality_Manager.Integrations.Quality.Operations;
+         Operation : constant Identities.Operation_Id := Qualification_Operation
+           (Release_Id, Candidate.Generation, "candidate-observation:" & N (Observation_Cycle), Attempt);
+         Bound : O.Binding;
+         Caller : constant String := "qm:observe:" & Identities.Canonical_Digest
+           ([Identities.Text_Value (Storage.Identity (Item.Database.all)),
+             Identities.Number_Value (Interfaces.Unsigned_64 (Operation))]);
+         Logical_Attempt : constant String := "commit:" & To_String (Commit);
+      begin
+         Verification.Read_Assessment_Request (Item.Database.all, Operation, Saved_Request, Result);
+         if Result.Kind = Success then
+            Observed_Source := Saved_Request.Candidate_Source;
+         elsif Result.Kind = Not_Found then
+            O.Bind_Request (Quality, Candidate.Project.Quality_Project_Id, Caller, Logical_Attempt, "release",
+                            Bound, Result);
+            if Result.Kind /= Success then return; end if;
+            Observed_Source := To_Unbounded_String (O.Source_Fingerprint (Bound));
+            if not O.Matches (Bound, Candidate.Project, Caller, Logical_Attempt, To_String (Observed_Source),
+                              To_String (Candidate.Policy_Digest), To_String (Candidate.Toolchain))
+            then
+               Result := Make_Result
+                 (Stale_Evidence, "candidate observation bindings changed", "qm.release.observation-binding");
+               return;
+            end if;
+         else return;
+         end if;
+      end;
       Verification.Establish_Assessment
         (Item.Database.all, Quality,
          (Operation => Qualification_Operation
             (Release_Id, Candidate.Generation, "candidate-observation:" & N (Observation_Cycle), Attempt),
           Work_Id => To_Unbounded_String ("release:" & Release_Id & ":candidate-observation:" & N (Observation_Cycle)),
           Project => Candidate.Project, Project_Selector => Selector, Profile => To_Unbounded_String ("release"),
-          Candidate_Source => Commit, Policy_Fingerprint => Candidate.Policy_Digest,
+          Candidate_Source => Observed_Source, Policy_Fingerprint => Candidate.Policy_Digest,
           Toolchain_Fingerprint => Candidate.Toolchain), Evidence, Result);
       if Result.Kind /= Success then
          return;

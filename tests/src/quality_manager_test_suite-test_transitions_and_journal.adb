@@ -95,12 +95,15 @@ begin
    declare
       Schema_Check : Quality_Manager.Storage.Schema.Metadata;
    begin
-      Assert (Schema_Check.Schema_Version = 1, "logical schema version is explicit");
+      Assert (Schema_Check.Schema_Version = 2, "logical schema version prevents unsafe legacy assessment replay");
    end;
-   Assert (Quality_Manager.Storage.Migrations.Can_Migrate (0, 1), "initial schema migration is registered");
-   Validation := Quality_Manager.Storage.Migrations.Validate_Current (1);
+   Assert (Quality_Manager.Storage.Migrations.Can_Migrate
+             (0, Quality_Manager.Storage.Current_Schema_Version), "initial schema migration is registered");
+   Assert (Quality_Manager.Storage.Migrations.Can_Migrate (1, 2), "explicit durable-binding migration is registered");
+   Validation := Quality_Manager.Storage.Migrations.Validate_Current (Quality_Manager.Storage.Current_Schema_Version);
    Assert (Validation.Kind = Quality_Manager.Results.Success, "current schema is accepted");
-   Validation := Quality_Manager.Storage.Migrations.Validate_Current (2);
+   Validation := Quality_Manager.Storage.Migrations.Validate_Current
+     (Quality_Manager.Storage.Current_Schema_Version + 1);
    Assert (Validation.Kind = Quality_Manager.Results.Incompatible_Contract, "newer schema is rejected");
    Validation := Quality_Manager.Storage.Migrations.Validate_Current (0);
    Assert (Validation.Kind = Quality_Manager.Results.Not_Ready, "older schema requires a migration");

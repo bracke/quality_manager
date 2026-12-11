@@ -267,7 +267,8 @@ package body Quality_Manager.Storage is
      (Item     : in out Store;
       Path     : String;
       Writable : Boolean;
-      Result   : out Operation_Result) is separate;
+      Result   : out Operation_Result;
+      Upgrade_Schema : Boolean := False) is separate;
 
    procedure Close (Item : in out Store; Result : out Operation_Result) is
       Guard : Serialization (Item.Gate'Access);
@@ -794,28 +795,34 @@ package body Quality_Manager.Storage is
       & Ada.Strings.Fixed.Trim
           (Quality_Manager.Identities.Operation_Id'Image (Operation), Ada.Strings.Both));
 
+   function Binding_Name (Kind : Operation_Binding_Kind) return String is
+     (case Kind is when Producer_Request => "request_binding", when Caller_Context => "request_context");
+
+   function Binding_Reference (Value : String; Kind : Operation_Binding_Kind) return String is
+     (if Value = "" then "" else "journal-blob-v1:" & Quality_Manager.Identities.Canonical_Digest
+        ([Quality_Manager.Identities.Text_Value ("quality-manager-journal-blob-v1"),
+          Quality_Manager.Identities.Text_Value (Binding_Name (Kind)),
+          Quality_Manager.Identities.Text_Value (Value)]) & ":" &
+        Ada.Strings.Fixed.Trim (Value'Length'Image, Ada.Strings.Both));
+
+   procedure Store_Operation_Blob
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction;
+      Operation : Quality_Manager.Identities.Operation_Id; Kind : Operation_Binding_Kind;
+      Value : String; Next_Id : in out Positive; Status : in out Database.Status.Result) is separate;
+
+   procedure Read_Operation_Binding
+     (Item : in out Store; Operation : Quality_Manager.Identities.Operation_Id;
+      Kind : Operation_Binding_Kind; Value : out Unbounded_String; Result : out Operation_Result) is separate;
+
    procedure Prepare_Operation
      (Item           : in out Store;
       Operation      : Quality_Manager.Identities.Operation_Id;
       Operation_Kind : String;
       Intent         : String;
       External_Id    : String;
-      Result         : out Operation_Result) is
-      Record_Item : constant Stored_Entity :=
-        (Internal_Id => 1,
-         Kind => Journal_Record,
-         Entity_Key => To_Unbounded_String (Operation_Key (Operation)),
-         State => To_Unbounded_String
-           (Quality_Manager.Journal.Journal_State'Image (Quality_Manager.Journal.Prepared)),
-         Payload => To_Unbounded_String
-           ("kind=" & Operation_Kind & ASCII.LF
-            & "intent=" & Intent & ASCII.LF
-            & "external_id=" & External_Id),
-         Terminal => False,
-         Generation => 1);
-   begin
-      Put (Item, Record_Item, Result);
-   end Prepare_Operation;
+      Result         : out Operation_Result;
+      Request_Binding : String := "";
+      Request_Context : String := "") is separate;
 
    procedure Advance_Operation
      (Item           : in out Store;

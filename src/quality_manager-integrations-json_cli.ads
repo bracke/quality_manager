@@ -7,11 +7,13 @@ package Quality_Manager.Integrations.JSON_CLI is
    --  Public contract for this Quality Manager unit.
    type Exit_Contract is
      (Ada_Quality_Contract,
+      Assessment_Operation_Contract,
       Summary_Contract,
       Improve_Contract,
       Model_Runner_Contract);
    --  Exit Contract values.
    --  @enum Ada_Quality_Contract Ada Quality Contract.
+   --  @enum Assessment_Operation_Contract Durable assessment transport, independently classified by its receipt.
    --  @enum Summary_Contract Summary Contract.
    --  @enum Improve_Contract Improve Contract.
    --  @enum Model_Runner_Contract Model Runner Contract.

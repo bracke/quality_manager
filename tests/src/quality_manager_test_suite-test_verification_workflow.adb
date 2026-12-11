@@ -265,18 +265,15 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
         (Store, Quality, Planner, Native, Interrupted, Decision, Result);
       Assert
         (Result.Kind = Quality_Manager.Results.Invalid_Request,
-         "invalid assessment output cannot become evidence");
+         "a selector differing from the qualified project is refused before invoking the producer");
       Quality_Manager.Verification.Verify_Remediation
         (Store, Quality, Planner, Native, Interrupted, Decision, Result);
       Assert
-        (Result.Kind = Quality_Manager.Results.Authorization_Required,
-         "ambiguous interrupted assessment is not blindly repeated");
+        (Result.Kind = Quality_Manager.Results.Invalid_Request,
+         "an invalid selector remains a deterministic refusal on retry");
       Quality_Manager.Storage.Read (Store, "journal:202", Loaded, Result);
-Assert (Result.Kind = Quality_Manager.Results.Success,
-         "ambiguous assessment recovery is durably escalated");
-      Assert (To_String (Loaded.State) = Quality_Manager.Journal.Journal_State'Image
-           (Quality_Manager.Journal.Needs_Intervention),
-         "ambiguous assessment recovery is durably escalated");
+      Assert (Result.Kind = Quality_Manager.Results.Not_Found,
+              "invalid selection cannot allocate an assessment intent or leave ambiguous work");
    end;
 
    declare

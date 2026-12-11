@@ -25,6 +25,8 @@ with Quality_Manager.Integrations.Processes;
 with Quality_Manager.Integrations.JSON_CLI;
 with Quality_Manager.Integrations.Improve;
 with Quality_Manager.Integrations.Quality;
+with Quality_Manager.Integrations.Quality.Operations;
+with Jsonlib.Serializers;
 with Quality_Manager.Integrations.Runner;
 with Quality_Manager.Integrations.Summary;
 with Quality_Manager.Journal;
@@ -139,6 +141,7 @@ package body Quality_Manager_Test_Suite is
    procedure Test_Verification_Engine (Item : in out Fixture) is separate;
 
    procedure Test_Verification_Workflow (Item : in out Fixture) is separate;
+   procedure Test_Durable_Assessments (Item : in out Fixture) is separate;
 
    procedure Test_Durable_Scheduler (Item : in out Fixture) is separate;
 
@@ -176,6 +179,7 @@ package body Quality_Manager_Test_Suite is
       Result.Add_Test (Caller.Create ("durable native dispatch", Test_Native_Dispatch'Access));
       Result.Add_Test (Caller.Create ("independent verification", Test_Verification_Engine'Access));
       Result.Add_Test (Caller.Create ("verification workflow", Test_Verification_Workflow'Access));
+      Result.Add_Test (Caller.Create ("durable assessment operations", Test_Durable_Assessments'Access));
       Result.Add_Test (Caller.Create ("durable scheduler", Test_Durable_Scheduler'Access));
       Result.Add_Test (Caller.Create ("maintenance cycle", Test_Maintenance_Cycle'Access));
       Result.Add_Test (Caller.Create ("campaign workflow", Test_Campaign_Workflow'Access));

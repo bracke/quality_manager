@@ -5,7 +5,9 @@ with Interfaces;
 with Jsonlib.Documents;
 with Jsonlib.Errors;
 with Jsonlib.Parsers;
+with Jsonlib.Serializers;
 with Quality_Manager.Journal;
+with Quality_Manager.Integrations.Quality.Operations;
 with Quality_Manager.Storage.Records;
 with Quality_Manager.Storage.Schema;
 
@@ -246,6 +248,74 @@ package body Quality_Manager.Verification is
               (Incompatible_Contract, "unknown verification journal state", "qm.verify.journal-state");
       end;
    end Read_Journal;
+
+   function Journal_Value (Item : Quality_Manager.Storage.Stored_Entity; Name : String) return String is
+      Payload : constant String := To_String (Item.Payload);
+      Prefix : constant String := Name & "=";
+      First : Positive := Payload'First;
+      Value : Unbounded_String;
+      Found : Boolean := False;
+   begin
+      while First <= Payload'Last loop
+         declare
+            Last : Natural := Ada.Strings.Fixed.Index (Payload, String'(1 => ASCII.LF), From => First);
+         begin
+            if Last = 0 then Last := Payload'Last + 1; end if;
+            if Last - First >= Prefix'Length
+              and then Payload (First .. First + Prefix'Length - 1) = Prefix
+            then
+               if Found then return ""; end if;
+               Found := True;
+               Value := To_Unbounded_String (Payload (First + Prefix'Length .. Last - 1));
+            end if;
+            First := Last + 1;
+         end;
+      end loop;
+      return To_String (Value);
+   end Journal_Value;
+
+   function Assessment_Context (Request : Assessment_Request) return String is
+      Doc : Jsonlib.Documents.Document;
+      Root : constant Jsonlib.Documents.Node := Doc.New_Object;
+      Project : constant Jsonlib.Documents.Node := Doc.New_Object;
+      procedure Put (Parent : Jsonlib.Documents.Node; Name, Value : String) is
+      begin Doc.Insert (Parent, Name, Doc.New_String (Value)); end Put;
+   begin
+      Doc.Set_Root (Root);
+      Doc.Insert (Root, "schema_version", Doc.New_Integer (1));
+      Put (Root, "kind", "assessment-context");
+      Put (Root, "operation", Number (Request.Operation));
+      Put (Root, "work_id", To_String (Request.Work_Id));
+      Put (Root, "project_selector", To_String (Request.Project_Selector));
+      Put (Root, "profile", To_String (Request.Profile));
+      Put (Root, "source", To_String (Request.Candidate_Source));
+      Put (Root, "policy", To_String (Request.Policy_Fingerprint));
+      Put (Root, "toolchain", To_String (Request.Toolchain_Fingerprint));
+      Put (Project, "database", To_String (Request.Project.Quality_Database_Id));
+      Put (Project, "path", To_String (Request.Project.Canonical_Path));
+      Doc.Insert (Project, "id", Doc.New_Integer (Long_Long_Integer (Request.Project.Quality_Project_Id)));
+      Doc.Insert (Root, "project", Project);
+      return Jsonlib.Serializers.To_String (Doc, (Sort_Members => True, others => <>));
+   end Assessment_Context;
+
+   function Assessment_Intent (Request : Assessment_Request) return String is
+     (Quality_Manager.Identities.Canonical_Digest
+        ([Quality_Manager.Identities.Text_Value ("authoritative-assessment-v1"),
+          Quality_Manager.Identities.Text_Value (To_String (Request.Work_Id)),
+          Quality_Manager.Identities.Text_Value (To_String (Request.Project.Quality_Database_Id)),
+          Quality_Manager.Identities.Number_Value (Interfaces.Unsigned_64 (Request.Project.Quality_Project_Id)),
+          Quality_Manager.Identities.Text_Value (To_String (Request.Project.Canonical_Path)),
+          Quality_Manager.Identities.Text_Value (To_String (Request.Project_Selector)),
+          Quality_Manager.Identities.Text_Value (To_String (Request.Candidate_Source)),
+          Quality_Manager.Identities.Text_Value (To_String (Request.Policy_Fingerprint)),
+          Quality_Manager.Identities.Text_Value (To_String (Request.Toolchain_Fingerprint)),
+          Quality_Manager.Identities.Text_Value (To_String (Request.Profile))]));
+
+   procedure Read_Assessment_Request
+     (Store : in out Quality_Manager.Storage.Store;
+      Operation : Quality_Manager.Identities.Operation_Id;
+      Request : out Assessment_Request;
+      Result : out Operation_Result) is separate;
 
    function Has_Intent
      (Item        : Quality_Manager.Storage.Stored_Entity;

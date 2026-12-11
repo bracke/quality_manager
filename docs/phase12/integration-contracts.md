@@ -15,7 +15,7 @@ strict schemas and acceptance evidence are committed and entered in compatibilit
   requirement linking and dependency operations are public Ada APIs even where the headless CLI exposes only work.
 - Summary: read-only Reporting API, source-qualified reports, JSON envelope v1; exit 0 means report rendered, not
   every project compliant. Candidate reporting isolation requires an explicit upstream scope extension.
-- Quality Manager: schema-1 persistent envelopes, exact identities, attempt budgets, assessment/check journals,
+- Quality Manager: schema-2 persistence with explicit schema-1 upgrade, exact identities, attempt budgets, assessment journals,
   qualification contract 4, local checks 3, release evidence 2, bounded process execution and policy intersection.
 
 ## Required versioned additions

@@ -115,10 +115,10 @@ Assert (Response.Status.Kind = Quality_Manager.Results.Success,
       Assert (Ada.Strings.Fixed.Index
            (To_String (Response.Document), """policy_fingerprint"":""policy""") > 0,
          "Ada Quality planning requires check-plan-v1");
-      Quality_Manager.Integrations.Quality.Read_Assessment (Quality_Adapter, 4, Response);
+      Quality_Manager.Integrations.Quality.Read_Assessment (Quality_Adapter, 42, Response);
 Assert (Response.Status.Kind = Quality_Manager.Results.Success,
          "Ada Quality assessment command is exact and versioned");
-      Assert (Ada.Strings.Fixed.Index (To_String (Response.Document), "assessment show 4 --json") > 0,
+      Assert (Ada.Strings.Fixed.Index (To_String (Response.Document), "assessment show 42 --json") > 0,
          "Ada Quality assessment command is exact and versioned");
       Quality_Manager.Integrations.Quality.Compare (Quality_Adapter, 1, 2, Response);
 Assert (Response.Status.Kind = Quality_Manager.Results.Success,

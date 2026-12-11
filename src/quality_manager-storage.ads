@@ -13,7 +13,7 @@ with Quality_Manager.Results;
 --  Provides transactional persistent coordinator storage.
 package Quality_Manager.Storage is
    --  Public contract for this Quality Manager unit.
-   Current_Schema_Version : constant Positive := 1;
+   Current_Schema_Version : constant Positive := 2;
    --  Current Schema Version.
 
    type Record_Kind is
@@ -76,12 +76,14 @@ package Quality_Manager.Storage is
      (Item     : in out Store;
       Path     : String;
       Writable : Boolean;
-      Result   : out Quality_Manager.Results.Operation_Result);
+      Result   : out Quality_Manager.Results.Operation_Result;
+      Upgrade_Schema : Boolean := False);
    --  Perform Open.
    --  @param Item Item.
    --  @param Path Path.
    --  @param Writable Writable.
    --  @param Result Result.
+   --  @param Upgrade_Schema Explicitly permit the atomic schema-1 to schema-2 metadata upgrade when writable.
 
    procedure Close
      (Item   : in out Store;
@@ -236,7 +238,9 @@ package Quality_Manager.Storage is
       Operation_Kind : String;
       Intent         : String;
       External_Id    : String;
-      Result         : out Quality_Manager.Results.Operation_Result);
+      Result         : out Quality_Manager.Results.Operation_Result;
+      Request_Binding : String := "";
+      Request_Context : String := "");
    --  Perform Prepare Operation.
    --  @param Item Item.
    --  @param Operation Operation.
@@ -244,6 +248,8 @@ package Quality_Manager.Storage is
    --  @param Intent Intent.
    --  @param External_Id External Id.
    --  @param Result Result.
+   --  @param Request_Binding Optional exact single-line request retained atomically with the prepared intent.
+   --  @param Request_Context Optional single-line coordinator context for restoring the original caller request.
 
    procedure Advance_Operation
      (Item           : in out Store;
@@ -261,6 +267,21 @@ package Quality_Manager.Storage is
    --  @param External_Id External Id.
    --  @param Diagnostic Diagnostic.
    --  @param Result Result.
+
+   type Operation_Binding_Kind is (Producer_Request, Caller_Context);
+   --  Immutable documents retained with an operation intent.
+   --  @enum Producer_Request Exact producer request envelope.
+   --  @enum Caller_Context Original coordinator assessment context.
+   procedure Read_Operation_Binding
+     (Item : in out Store; Operation : Quality_Manager.Identities.Operation_Id;
+      Kind : Operation_Binding_Kind; Value : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Reassemble bounded immutable chunks and verify their framed SHA-256 reference in one read transaction.
+   --  @param Item Coordinator database.
+   --  @param Operation Original journal identity.
+   --  @param Kind Document to resolve.
+   --  @param Value Original UTF-8 bytes, or empty on failure.
+   --  @param Result Explicit storage or integrity result.
 
    procedure Recovery_Entries
      (Item    : in out Store;

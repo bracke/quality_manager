@@ -1,3 +1,5 @@
+with QM_Storage_Faults;
+
 separate (Quality_Manager_Test_Suite)
 procedure Test_Release_Safety (Item : in out Fixture) is
    pragma Unreferenced (Item);
@@ -152,7 +154,8 @@ procedure Test_Release_Safety (Item : in out Fixture) is
       Quality_Manager.Maintenance.Initialize
         (Maintenance_Item, Store'Unchecked_Access, Queue'Unchecked_Access, Quality, Planner, Runner);
       Quality_Manager.Releases.Create
-        (Context, (To_Unbounded_String ("database"), 7, To_Unbounded_String (Root)),
+        (Context, (To_Unbounded_String ("123e4567-e89b-12d3-a456-426614174000"),
+                   7, To_Unbounded_String (Root)),
          To_String (Candidate), "candidate-source", "policy", "toolchain", Owner, Identity, Result);
       Assert (Result.Kind = Quality_Manager.Results.Success, "slow release candidate persisted");
       Quality_Manager.Storage.Acquire_Exclusive_Lease
@@ -419,7 +422,7 @@ begin
    --  Freeze the restored policy after adversarial parsing fixtures.
    Commit;
    Quality_Manager.Releases.Create
-     (Context, (To_Unbounded_String ("database"), 7, To_Unbounded_String (Root)),
+     (Context, (To_Unbounded_String ("123e4567-e89b-12d3-a456-426614174000"), 7, To_Unbounded_String (Root)),
       To_String (Candidate), "source", "policy", "toolchain", "config", Release_Id, Result);
    Assert (Result.Kind = Quality_Manager.Results.Success, "dry-run release candidate created");
    declare
@@ -432,7 +435,7 @@ begin
    begin
       Quality_Manager.Integrations.Quality.Initialize (Quality, Tool, "release-quality.db", Root);
       Quality_Manager.Releases.Create
-        (Context, (To_Unbounded_String ("database"), 7, To_Unbounded_String (Root)),
+        (Context, (To_Unbounded_String ("123e4567-e89b-12d3-a456-426614174000"), 7, To_Unbounded_String (Root)),
          To_String (Candidate), "candidate-source", "policy", "toolchain", "retry-config", Retry_Id, Result);
       Quality_Manager.Releases.Qualify_With_Tools
         (Context, Quality, To_String (Retry_Id), "/no-such-release-tool", "/usr/bin/git", Decision, Result);
@@ -486,7 +489,7 @@ begin
               "export selects the successful attempt while retaining failed output history");
       Ada.Directories.Delete_File (Path ("retry-evidence.json"));
       Quality_Manager.Releases.Create
-        (Context, (To_Unbounded_String ("database"), 7, To_Unbounded_String (Root)),
+        (Context, (To_Unbounded_String ("123e4567-e89b-12d3-a456-426614174000"), 7, To_Unbounded_String (Root)),
          To_String (Candidate), "candidate-source", "policy", "toolchain", "retry-config", Retry_Id, Result);
       Assert (Result.Kind = Quality_Manager.Results.Success, "candidate creation is idempotent after qualification");
       Quality_Manager.Releases.Qualify_With_Tools
@@ -499,24 +502,19 @@ begin
       declare
          Recovery_Store : aliased Quality_Manager.Storage.Store;
          Recovery_Context : Quality_Manager.Releases.Context;
-         Records : Quality_Manager.Storage.Entity_Vectors.Vector;
          Original_Digest : constant Unbounded_String := Decision.Bundle_Digest;
       begin
+         Quality_Manager.Storage.Close (Store, Result);
+         Ada.Directories.Copy_File
+           (To_String (Workspace) & "/state.db", To_String (Workspace) & "/retry-recovery.db");
+         QM_Storage_Faults.Delete
+           (To_String (Workspace) & "/retry-recovery.db", To_String (Prefix) & "2:result");
+         Quality_Manager.Storage.Open (Store, To_String (Workspace) & "/state.db", True, Result);
          Quality_Manager.Storage.Open
            (Recovery_Store, To_String (Workspace) & "/retry-recovery.db", True, Result);
-         for Kind in Quality_Manager.Storage.Record_Kind loop
-            if Kind /= Quality_Manager.Storage.Metadata_Record then
-               Quality_Manager.Storage.List (Store, Kind, Records, 100_000, Result);
-               Assert (Result.Kind = Quality_Manager.Results.Success, "recovery checkpoint records load");
-               for Value of Records loop
-                  if To_String (Value.Entity_Key) /= To_String (Prefix) & "2:result" then
-                     Quality_Manager.Storage.Put (Recovery_Store, Value, Result);
-                     Assert (Result.Kind = Quality_Manager.Results.Success,
-                             "recovery checkpoint preserves phase history");
-                  end if;
-               end loop;
-            end if;
-         end loop;
+         Assert (Result.Kind = Quality_Manager.Results.Success and then
+                   Quality_Manager.Storage.Identity (Recovery_Store) = Quality_Manager.Storage.Identity (Store),
+                 "physical checkpoint preserves installation identity, immutable requests and phase history");
          Quality_Manager.Releases.Initialize (Recovery_Context, Recovery_Store'Unchecked_Access);
          Quality_Manager.Releases.Qualify_With_Tools
            (Recovery_Context, Quality, To_String (Retry_Id), "/no-such-release-tool", "/usr/bin/git",
@@ -534,7 +532,7 @@ begin
          Budget_Id : Unbounded_String;
       begin
          Quality_Manager.Releases.Create
-           (Context, (To_Unbounded_String ("database"), 7, To_Unbounded_String (Root)),
+           (Context, (To_Unbounded_String ("123e4567-e89b-12d3-a456-426614174000"), 7, To_Unbounded_String (Root)),
             To_String (Candidate), "candidate-source", "policy", "toolchain", "retry-budget", Budget_Id, Result);
          Quality_Manager.Releases.Begin_Qualification_Attempt
            (Context, To_String (Budget_Id), "operator:without-failure", Number, Result);

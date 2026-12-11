@@ -208,12 +208,23 @@ package Quality_Manager.Verification is
       Request  : Assessment_Request;
       Evidence : out Assessment_Evidence;
       Result   : out Quality_Manager.Results.Operation_Result);
-   --  Perform Establish Assessment.
-   --  @param Store Store.
-   --  @param Quality Quality.
-   --  @param Request Request.
-   --  @param Evidence Evidence.
-   --  @param Result Result.
+   --  Establish or reconcile an assessment using its original durable producer request.
+   --  @param Store Coordinator journal database.
+   --  @param Quality Qualified producer adapter.
+   --  @param Request Exact coordinator intent and expected owner bindings.
+   --  @param Evidence Independently reported assessment evidence.
+   --  @param Result Explicit execution, compatibility or evidence result.
+
+   procedure Read_Assessment_Request
+     (Store : in out Quality_Manager.Storage.Store;
+      Operation : Quality_Manager.Identities.Operation_Id;
+      Request : out Assessment_Request;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Restore the original coordinator context without deriving a fresh producer request.
+   --  @param Store Durable coordinator database.
+   --  @param Operation Original operation identity.
+   --  @param Request Immutable context retained with the prepared intent.
+   --  @param Result Explicit storage or compatibility result.
 
    procedure Decode_Assessment
      (Response : Quality_Manager.Integrations.JSON_CLI.Response;

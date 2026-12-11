@@ -192,6 +192,12 @@ package body Quality_Manager.Maintenance is
       Toolchain_Fingerprint : Unbounded_String;
    end record;
 
+   function Pending_Assessment (Work : Quality_Manager.Storage.Stored_Entity) return Boolean is
+     (Work.Kind = Quality_Manager.Storage.Work_Item_Record and then not Work.Terminal
+      and then JSON_String (To_String (Work.Payload), "findings") = "__assessment__"
+      and then To_String (Work.State) in "QUEUED" | "EXECUTING" | "AWAITING_INTEGRATION" |
+        "AWAITING_ASSESSMENT" | "VERIFYING");
+
    procedure Decode_Plan
      (Response : Quality_Manager.Integrations.JSON_CLI.Response;
       Project  : Quality_Manager.Identities.Project_Key;

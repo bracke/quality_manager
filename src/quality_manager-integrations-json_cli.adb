@@ -18,6 +18,17 @@ package body Quality_Manager.Integrations.JSON_CLI is
       end case;
    end Ada_Quality_Exit_Result;
 
+   function Assessment_Operation_Exit_Result (Code : Integer) return Operation_Result is
+   begin
+      case Code is
+         when 0 => return Make_Result (Success);
+         when 2 => return Make_Result (Invalid_Request, "assessment operation rejected the request");
+         when 3 => return Make_Result (Temporarily_Unavailable, "assessment operation requires reconciliation");
+         when 4 => return Make_Result (Incompatible_Contract, "assessment operation contract or storage refusal");
+         when others => return Make_Result (Execution_Error, "unknown assessment operation exit status");
+      end case;
+   end Assessment_Operation_Exit_Result;
+
    function Summary_Exit_Result (Code : Integer) return Operation_Result is
    begin
       case Code is
@@ -76,6 +87,7 @@ package body Quality_Manager.Integrations.JSON_CLI is
    function Exit_Result (Contract : Exit_Contract; Code : Integer) return Operation_Result is
      (case Contract is
          when Ada_Quality_Contract => Ada_Quality_Exit_Result (Code),
+         when Assessment_Operation_Contract => Assessment_Operation_Exit_Result (Code),
          when Summary_Contract => Summary_Exit_Result (Code),
          when Improve_Contract => Improve_Exit_Result (Code),
          when Model_Runner_Contract => Model_Runner_Exit_Result (Code));
@@ -129,14 +141,21 @@ package body Quality_Manager.Integrations.JSON_CLI is
       end if;
 
       Result.Status := Exit_Result (Contract, Process.Exit_Status);
-      if Result.Status.Kind not in Success | Negative_Result | Stale_Evidence then
+      if Contract = Assessment_Operation_Contract and then Process.Exit_Status in 2 | 3 | 4 then
+         if Length (Process.Standard_Output) = 0 then
+            Result.Document := Process.Error_Output;
+         end if;
+      elsif Result.Status.Kind not in Success | Negative_Result | Stale_Evidence then
          return;
       end if;
       Quality_Manager.Schemas.Validate_Versioned_JSON
-        (To_String (Process.Standard_Output), Schema_Version, JSON_Status,
+        (To_String (Result.Document), Schema_Version, JSON_Status,
          Discriminator_Name, Discriminator_Value);
       if JSON_Status.Kind /= Success then
-         Result.Status := JSON_Status;
+         Result.Status :=
+           (if Contract = Assessment_Operation_Contract then
+              Make_Result (Incompatible_Contract, "invalid assessment operation JSON", "qm.quality.json")
+            else JSON_Status);
       end if;
    end Execute;
 end Quality_Manager.Integrations.JSON_CLI;

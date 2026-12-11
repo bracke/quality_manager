@@ -87,9 +87,12 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
            "qualified project inventory is synchronized across multiple projects");
    declare
       Observed_Count : Natural := 0;
+      function Observed (Value : Quality_Manager.Storage.Stored_Entity) return Boolean is
+        (Ada.Strings.Fixed.Index (To_String (Value.Payload), """last_assessment_run"":2") > 0
+         or else Ada.Strings.Fixed.Index (To_String (Value.Payload), """last_assessment_run"":9") > 0);
    begin
       for Value of Values loop
-         if Ada.Strings.Fixed.Index (To_String (Value.Payload), """last_assessment_run"":2") > 0 then
+         if Observed (Value) then
             Observed_Count := Observed_Count + 1;
          end if;
       end loop;
