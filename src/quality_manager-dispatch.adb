@@ -1,3 +1,5 @@
+with Ada.Calendar;
+with Ada.Calendar.Conversions;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Jsonlib.Documents;
@@ -8,6 +10,7 @@ with Quality_Manager.Journal;
 with Quality_Manager.Policies;
 with Quality_Manager.Storage.Decoding;
 with Quality_Manager.Storage.Records;
+with Quality_Manager.Candidates;
 
 package body Quality_Manager.Dispatch is
    use type Quality_Manager.Integrations.Runner.Execution_State;
@@ -21,6 +24,10 @@ package body Quality_Manager.Dispatch is
    use Quality_Manager.Results;
 
    Operation_Prefix : constant String := "qm-execution-";
+
+   function Producer_Time return Interfaces.Unsigned_64 is
+     (Interfaces.Unsigned_64 (Long_Long_Integer'Max
+        (0, Long_Long_Integer (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)))));
 
    function Number (Operation : Quality_Manager.Identities.Operation_Id) return String is
      (Ada.Strings.Fixed.Trim
@@ -46,7 +53,7 @@ package body Quality_Manager.Dispatch is
          when Quality_Manager.Integrations.Runner.Executing_State =>
             return Quality_Manager.Model.Executing;
          when Quality_Manager.Integrations.Runner.Awaiting_Integration_State =>
-            return Quality_Manager.Model.Awaiting_Integration;
+            return Quality_Manager.Model.Awaiting_Candidate;
          when Quality_Manager.Integrations.Runner.Verifying_State |
               Quality_Manager.Integrations.Runner.Completed_State =>
             return Quality_Manager.Model.Awaiting_Assessment;

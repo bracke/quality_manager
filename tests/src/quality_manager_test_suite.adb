@@ -46,6 +46,7 @@ with Quality_Manager.Policies;
 with Quality_Manager.Schemas;
 with Quality_Manager.Storage.Schema;
 with Quality_Manager.Storage.Decoding;
+with Quality_Manager.Candidates;
 with Quality_Manager.Storage.Migrations;
 with Quality_Manager.Storage.Records;
 with Quality_Manager.Transitions;
@@ -102,6 +103,9 @@ package body Quality_Manager_Test_Suite is
       IO.Close (File);
    end Write_Invalid_UTF_8;
 
+   procedure Qualify_Candidate_Fixture
+     (Store : in out Quality_Manager.Storage.Store; Work_Id : String) is separate;
+
    procedure Test_Config_Validation (Item : in out Fixture) is separate;
 
    procedure Test_Config_Encoding (Item : in out Fixture) is separate;
@@ -137,6 +141,7 @@ package body Quality_Manager_Test_Suite is
    procedure Test_Authorized_Publication (Item : in out Fixture) is separate;
 
    procedure Test_Native_Dispatch (Item : in out Fixture) is separate;
+   procedure Test_Candidate_Progress (Item : in out Fixture) is separate;
 
    procedure Test_Verification_Engine (Item : in out Fixture) is separate;
 
@@ -177,6 +182,7 @@ package body Quality_Manager_Test_Suite is
       Result.Add_Test (Caller.Create ("JSON CLI contracts", Test_JSON_CLI_Contracts'Access));
       Result.Add_Test (Caller.Create ("authorized publication", Test_Authorized_Publication'Access));
       Result.Add_Test (Caller.Create ("durable native dispatch", Test_Native_Dispatch'Access));
+      Result.Add_Test (Caller.Create ("atomic candidate progress", Test_Candidate_Progress'Access));
       Result.Add_Test (Caller.Create ("independent verification", Test_Verification_Engine'Access));
       Result.Add_Test (Caller.Create ("verification workflow", Test_Verification_Workflow'Access));
       Result.Add_Test (Caller.Create ("durable assessment operations", Test_Durable_Assessments'Access));

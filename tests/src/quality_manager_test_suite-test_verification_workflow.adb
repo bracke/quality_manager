@@ -218,10 +218,10 @@ Assert (Result.Kind = Quality_Manager.Results.Negative_Result,
          "native completion without resolving the finding remains unverified");
       Quality_Manager.Storage.Read (Store, "work:still-failing", Loaded, Result);
 Assert (Result.Kind = Quality_Manager.Results.Success,
-         "an unresolved finding is sent to bounded replanning");
+         "an unresolved integrated finding requires explicit recovery");
       Assert (To_String (Loaded.State) = Quality_Manager.Model.Work_State'Image
-           (Quality_Manager.Model.Planning),
-         "an unresolved finding is sent to bounded replanning");
+           (Quality_Manager.Model.Integration_Recovery),
+         "an unresolved integrated finding requires explicit recovery");
    end;
 
    declare
@@ -243,10 +243,10 @@ Assert (Result.Kind = Quality_Manager.Results.Negative_Result,
          "resolved work with a new regression is not verified");
       Quality_Manager.Storage.Read (Store, "work:regression", Loaded, Result);
 Assert (Result.Kind = Quality_Manager.Results.Success,
-         "a regressed candidate is rejected and durably blocked");
+         "a regression after integration requires explicit recovery");
       Assert (To_String (Loaded.State) = Quality_Manager.Model.Work_State'Image
-           (Quality_Manager.Model.Blocked),
-         "a regressed candidate is rejected and durably blocked");
+           (Quality_Manager.Model.Integration_Recovery),
+         "a regression after integration requires explicit recovery");
    end;
 
    declare

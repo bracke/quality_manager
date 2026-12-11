@@ -652,6 +652,25 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Quality_Manager.Releases.Qualify_With_Remediation
         (Context, Maintenance_Item, Release_Quality, To_String (Remediation_Id),
          Tool_Fixture, Tool_Fixture, 2, Decision, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Authorization_Required and then not Decision.Qualified,
+              "native success cannot qualify a release before independent candidate gates");
+      declare
+         Pending : Quality_Manager.Storage.Entity_Vectors.Vector;
+         Qualified_Count : Natural := 0;
+      begin
+         Quality_Manager.Storage.List (Store, Quality_Manager.Storage.Work_Item_Record, Pending, 100, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success, "pending candidate work is inspectable");
+         for Work of Pending loop
+            if To_String (Work.State) = Quality_Manager.Model.Awaiting_Candidate'Image then
+               Qualify_Candidate_Fixture (Store, To_String (Work.Entity_Key));
+               Qualified_Count := Qualified_Count + 1;
+            end if;
+         end loop;
+         Assert (Qualified_Count = 1, "one exact ended native candidate receives independent fixture qualification");
+      end;
+      Quality_Manager.Releases.Qualify_With_Remediation
+        (Context, Maintenance_Item, Release_Quality, To_String (Remediation_Id),
+         Tool_Fixture, Tool_Fixture, 2, Decision, Result);
       Assert
         (Result.Kind = Quality_Manager.Results.Success and then Decision.Qualified,
          "release workflow remediates and requalifies an authorized failing candidate: "

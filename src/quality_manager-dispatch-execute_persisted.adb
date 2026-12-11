@@ -21,6 +21,8 @@ procedure Execute_Persisted
    Resource   : Unbounded_String;
    Current    : Quality_Manager.Model.Work_State;
    Attempt_Number : Positive := 1;
+   Producer_Now : constant Interfaces.Unsigned_64 := Producer_Time;
+   Checked_Now : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64'Max (Now, Producer_Now);
 
    procedure Move_To
      (Target : Quality_Manager.Model.Work_State;
@@ -62,7 +64,7 @@ procedure Execute_Persisted
       Expected := Lease.Generation;
       Expires := Interfaces.Unsigned_64'Value
         (Ada.Strings.Fixed.Trim (To_String (Lease.Payload), Ada.Strings.Both));
-      if To_String (Lease.State) /= Lease_Owner and then Expires > Now then
+      if To_String (Lease.State) /= Lease_Owner and then Expires > Producer_Now then
          Result := Make_Result
            (Not_Ready, "another coordinator owns the project execution lease", "qm.dispatch.lease-owned");
          return False;
@@ -85,7 +87,7 @@ procedure Execute_Persisted
          Result := Make_Result
            (Invalid_Request, "persisted execution coordination is incomplete",
             "qm.dispatch.persisted-identity");
-      elsif Lease_Expires_At <= Now then
+      elsif Lease_Expires_At <= Checked_Now then
          Result := Make_Result
            (Invalid_Request, "persisted execution coordination is incomplete",
             "qm.dispatch.persisted-identity");
@@ -220,23 +222,47 @@ procedure Execute_Persisted
 
    procedure Apply_Success is
       Target : constant Quality_Manager.Model.Work_State := Coordinator_State (Snapshot.State);
+      Stored_Work : Quality_Manager.Storage.Stored_Entity;
+      Candidate : Quality_Manager.Candidates.Evidence;
+      Retained : Quality_Manager.Integrations.Runner.Task_Snapshot;
    begin
-      if Target = Quality_Manager.Model.Awaiting_Integration then
-         Move_To
-           (Target, "awaiting-integration", "native execution completed in isolated workspace",
-            To_String (Snapshot.Audit_Reference));
+      if Target = Quality_Manager.Model.Awaiting_Candidate then
+         --  Status audit references identify observations; exact execution replay returns the original invocation.
+         Quality_Manager.Integrations.Runner.Execute (Runner, Request, Response);
+         Quality_Manager.Integrations.Runner.Decode_Snapshot (Response, Retained, Result);
+         if Result.Kind /= Success then return; end if;
+         Quality_Manager.Integrations.Runner.Validate_Execution (Retained, Request, Result);
+         if Result.Kind /= Success then return; end if;
+         if Retained.State /= Quality_Manager.Integrations.Runner.Awaiting_Integration_State then
+            Result := Make_Result
+              (Not_Ready, "immutable ended native execution is unavailable", "qm.dispatch.candidate-native");
+            return;
+         end if;
+         Snapshot := Retained;
+         Quality_Manager.Storage.Read (Store, Work_Id, Stored_Work, Result);
+         if Result.Kind /= Success then return; end if;
+         Quality_Manager.Storage.Read (Store, "lease:" & To_String (Resource), Lease, Result);
+         if Result.Kind /= Success then return; end if;
+         Candidate.Work_Id := Work.Work_Id;
+         Candidate.Work_Digest := To_Unbounded_String
+           (Quality_Manager.Candidates.Work_Digest (To_String (Stored_Work.Payload)));
+         Candidate.Native :=
+           (Project_Id => Snapshot.Project_Identity, Task_Id => Snapshot.Task_Id,
+            Task_Revision => Snapshot.Task_Revision, Operation_Id => Snapshot.Operation_Id,
+            Source_Fingerprint => Snapshot.Source_Fingerprint, Execution_Policy => Snapshot.Execution_Policy,
+            Generation => Interfaces.Unsigned_64'Value (To_String (Snapshot.Execution_Generation)),
+            Workspace_Id => Snapshot.Workspace_Id, Invocation_Id => Snapshot.Audit_Reference);
+         Quality_Manager.Storage.Advance_Candidate
+           (Store, Candidate, Current, Target, Stored_Work.Generation, Lease_Owner, Lease.Generation, Now,
+            "native execution requires independent candidate qualification", Result);
+         if Result.Kind = Success then Current := Target; end if;
       elsif Target = Quality_Manager.Model.Awaiting_Assessment
         and then To_String (Snapshot.Workspace_State) = "integrated"
       then
          Move_To
-           (Quality_Manager.Model.Awaiting_Integration, "integration-observed",
-            "native execution reports integrated workspace", To_String (Snapshot.Audit_Reference));
-         if Result.Kind = Success then
-            Move_To
-              (Quality_Manager.Model.Awaiting_Assessment, "awaiting-assessment",
-               "integrated native work awaits independent assessment",
-               To_String (Snapshot.Source_Fingerprint));
-         end if;
+           (Quality_Manager.Model.Needs_Intervention, "unqualified-integration-observed",
+            "native execution integrated without recorded candidate qualification",
+            To_String (Snapshot.Audit_Reference));
       else
          Result := Make_Result
            (Incompatible_Contract, "native execution completed in an invalid coordinator state",

@@ -198,10 +198,10 @@ package body Quality_Manager.Recovery is
       begin
          Advance
            (Quality_Manager.Model.Needs_Intervention,
-            Quality_Manager.Model.Awaiting_Integration, "adopted");
+            Quality_Manager.Model.Awaiting_Assessment, "adopted");
          Advance
            (Quality_Manager.Model.Executing,
-            Quality_Manager.Model.Awaiting_Integration, "adopted");
+            Quality_Manager.Model.Awaiting_Assessment, "adopted");
          Advance
            (Quality_Manager.Model.Awaiting_Integration,
             Quality_Manager.Model.Awaiting_Assessment, "integration-not-required");

@@ -272,7 +272,7 @@ procedure Test_Durable_Assessments (Item : in out Fixture) is
       Quality_Manager.Storage.Close (Store, Result);
       Saved := To_Unbounded_String
         (QM_Storage_Faults.Replace (Temp & "/migration.db", "metadata:schema", 3, "1"));
-      Assert (To_String (Saved) = "2", "fixture starts from the actual current schema");
+      Assert (To_String (Saved) = "3", "fixture starts from the actual current schema");
       Quality_Manager.Storage.Open (Store, Temp & "/migration.db", True, Result);
       Assert (Result.Kind = Quality_Manager.Results.Incompatible_Contract
               and then not Quality_Manager.Storage.Is_Open (Store), "ordinary open cannot implicitly migrate");
@@ -285,16 +285,51 @@ procedure Test_Durable_Assessments (Item : in out Fixture) is
               and then Quality_Manager.Storage.Identity (Store) = To_String (Identity),
               "explicit migration retains installation and operation identities");
       Quality_Manager.Storage.Close (Store, Result);
-      Assert (QM_Storage_Faults.Read (Temp & "/migration.db", "metadata:schema", 3) = "2",
-              "the complete migration publishes schema two");
+      Assert (QM_Storage_Faults.Read (Temp & "/migration.db", "metadata:schema", 3) = "3",
+              "the complete migration publishes schema three");
       Saved := To_Unbounded_String
         (QM_Storage_Faults.Replace (Temp & "/migration.db", "metadata:schema", 3, "1"));
+      Assert (To_String (Saved) = "3", "corrupt legacy fixture starts from schema three");
       Saved := To_Unbounded_String
         (QM_Storage_Faults.Replace (Temp & "/migration.db", "journal:10", 3, "UNKNOWN"));
+      Assert (To_String (Saved) = "PREPARED", "legacy journal begins in a supported state");
       Quality_Manager.Storage.Open (Store, Temp & "/migration.db", True, Result, Upgrade_Schema => True);
       Assert (Result.Kind = Quality_Manager.Results.Incompatible_Contract, "invalid legacy history blocks migration");
       Assert (QM_Storage_Faults.Read (Temp & "/migration.db", "metadata:schema", 3) = "1",
               "failed migration rolls back its schema marker");
+      declare
+         Restored : constant String := QM_Storage_Faults.Replace
+           (Temp & "/migration.db", "journal:10", 3, To_String (Saved));
+         Marker : constant String := QM_Storage_Faults.Replace (Temp & "/migration.db", "metadata:schema", 3, "3");
+         Binding : constant String (1 .. 700) := [others => 'a'];
+         Read_Back : Unbounded_String;
+      begin
+         Assert (Restored = "UNKNOWN" and then Marker = "1", "legacy fault injection is exactly restored");
+         Quality_Manager.Storage.Open (Store, Temp & "/migration.db", True, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success, "schema two fixture begins from a valid store");
+         Quality_Manager.Storage.Prepare_Operation
+           (Store, 11, "assessment", "immutable legacy intent", "assessment:11", Result, Request_Binding => Binding);
+         Assert (Result.Kind = Quality_Manager.Results.Success, "legacy schema two fixture includes request chunks");
+         Quality_Manager.Storage.Close (Store, Result);
+         Saved := To_Unbounded_String
+           (QM_Storage_Faults.Replace (Temp & "/migration.db", "metadata:schema", 3, "2"));
+         Assert (To_String (Saved) = "3", "schema two fixture has the current physical representation");
+         Quality_Manager.Storage.Open (Store, Temp & "/migration.db", True, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Incompatible_Contract, "schema two cannot open implicitly");
+         Quality_Manager.Storage.Open (Store, Temp & "/migration.db", False, Result, Upgrade_Schema => True);
+         Assert (Result.Kind = Quality_Manager.Results.Authorization_Required, "schema two migration requires writes");
+         Quality_Manager.Storage.Open (Store, Temp & "/migration.db", True, Result, Upgrade_Schema => True);
+         Assert (Result.Kind = Quality_Manager.Results.Success
+                 and then Quality_Manager.Storage.Identity (Store) = To_String (Identity),
+                 "schema two upgrade preserves identity and immutable request chunks");
+         Quality_Manager.Storage.Read_Operation_Binding
+           (Store, 11, Quality_Manager.Storage.Producer_Request, Read_Back, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success and then To_String (Read_Back) = Binding,
+                 "original request bytes remain exactly readable after schema two migration");
+         Quality_Manager.Storage.Close (Store, Result);
+         Assert (QM_Storage_Faults.Read (Temp & "/migration.db", "metadata:schema", 3) = "3",
+                 "schema two migration publishes schema three only after validating legacy rows");
+      end;
    end Check_Migration;
 
    procedure Check_Journal_Recovery is

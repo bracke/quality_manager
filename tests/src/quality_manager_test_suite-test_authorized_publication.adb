@@ -1,3 +1,6 @@
+with Ada.Calendar;
+with Ada.Calendar.Conversions;
+
 separate (Quality_Manager_Test_Suite)
 procedure Test_Authorized_Publication (Item : in out Fixture) is
    pragma Unreferenced (Item);
@@ -8,6 +11,8 @@ procedure Test_Authorized_Publication (Item : in out Fixture) is
    Result : Quality_Manager.Results.Operation_Result;
    Snapshot : Quality_Manager.Integrations.Runner.Task_Snapshot;
    Loaded : Quality_Manager.Storage.Stored_Entity;
+   Future : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64
+     (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)) + 3_600;
    Project : constant Quality_Manager.Identities.Project_Key :=
      (To_Unbounded_String ("database-a"), 7, To_Unbounded_String ("/project"));
    Work : Quality_Manager.Storage.Schema.Work_Item :=
@@ -225,7 +230,7 @@ begin
       Quality_Manager.Storage.Records.Save (Store, Stale_Work, Result);
       Quality_Manager.Dispatch.Bind_Published_Task (Store, Stale_Mapping, Result);
       Quality_Manager.Dispatch.Execute_Persisted
-        (Store, Runner, "work:publication-stale", "coordinator:publication", 50, 100, 60,
+        (Store, Runner, "work:publication-stale", "coordinator:publication", 50, Future, 60,
          Snapshot, Result);
       Assert
         (Result.Kind = Quality_Manager.Results.Not_Ready,
@@ -240,7 +245,7 @@ begin
      (Store, Runner, "work:publication", Result);
    Assert (Result.Kind = Quality_Manager.Results.Success, "published work is durably queued");
    Quality_Manager.Dispatch.Execute_Persisted
-     (Store, Runner, "work:publication", "coordinator:publication", 50, 100, 60,
+     (Store, Runner, "work:publication", "coordinator:publication", 50, Future, 60,
       Snapshot, Result);
    Assert
      (Result.Kind = Quality_Manager.Results.Success
@@ -250,28 +255,34 @@ begin
    Quality_Manager.Storage.Read (Store, "work:publication", Loaded, Result);
    Assert
      (Result.Kind = Quality_Manager.Results.Success
-      and then To_String (Loaded.State) = Quality_Manager.Model.Awaiting_Integration'Image,
-      "native execution advances durable work to independent integration");
+      and then To_String (Loaded.State) = Quality_Manager.Model.Awaiting_Candidate'Image,
+      "native execution awaits independent candidate qualification");
    Quality_Manager.Dispatch.Execute_Persisted
-     (Store, Runner, "work:publication", "coordinator:publication", 60, 110, 60,
+     (Store, Runner, "work:publication", "coordinator:publication", 60, Future, 60,
       Snapshot, Result);
    Assert
      (Result.Kind = Quality_Manager.Results.Not_Ready,
       "completed native execution cannot be dispatched twice");
    Quality_Manager.Dispatch.Integrate_Persisted
-     (Store, Runner, "work:publication", "coordinator:publication", 60, 120,
+     (Store, Runner, "work:publication", "coordinator:publication", 60, Future,
+      Snapshot, Result);
+   Assert (Result.Kind = Quality_Manager.Results.Not_Ready,
+           "ended native execution cannot integrate before independent qualification");
+   Qualify_Candidate_Fixture (Store, "work:publication");
+   Quality_Manager.Dispatch.Integrate_Persisted
+     (Store, Runner, "work:publication", "coordinator:publication", 60, Future,
       Snapshot, Result);
    Assert
      (Result.Kind = Quality_Manager.Results.Success
       and then To_String (Snapshot.Workspace_State) = "integrated",
-      "persisted native workspace is integrated through model_runner");
+      "persisted native workspace is integrated through model_runner: " & Quality_Manager.Results.Message (Result));
    Quality_Manager.Storage.Read (Store, "work:publication", Loaded, Result);
    Assert
      (Result.Kind = Quality_Manager.Results.Success
       and then To_String (Loaded.State) = Quality_Manager.Model.Awaiting_Assessment'Image,
       "integrated remediation requires fresh independent assessment");
    Quality_Manager.Dispatch.Integrate_Persisted
-     (Store, Runner, "work:publication", "coordinator:publication", 70, 130,
+     (Store, Runner, "work:publication", "coordinator:publication", 70, Future,
       Snapshot, Result);
    Assert
      (Result.Kind = Quality_Manager.Results.Not_Ready,

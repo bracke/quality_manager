@@ -1,0 +1,262 @@
+with Jsonlib.Serializers;
+
+separate (Quality_Manager.Storage)
+procedure Advance_Candidate
+  (Item : in out Store;
+   Value : Quality_Manager.Candidates.Evidence;
+   Expected_State, New_State : Quality_Manager.Model.Work_State;
+   Expected_Generation : Interfaces.Unsigned_64;
+   Lease_Owner : String;
+   Lease_Generation, Now : Interfaces.Unsigned_64;
+   Cause : String;
+   Result : out Operation_Result) is
+   use Quality_Manager.Model;
+   use Quality_Manager.Identities;
+   Guard : Serialization (Item.Gate'Access);
+   pragma Unreferenced (Guard);
+   Tx : Database.Transactions.Transaction;
+   Work, Candidate, Lease, Existing, Receipt, Mapping_Row : Stored_Entity;
+   Typed_Work : Quality_Manager.Storage.Schema.Work_Item;
+   Mapping : Quality_Manager.Storage.Schema.Dispatch;
+   Previous : Quality_Manager.Candidates.Evidence;
+   Status : Database.Status.Result;
+   New_Candidate : Boolean := False;
+   Checked_Now : Interfaces.Unsigned_64;
+   Next_Id : Positive := Item.Next_Id;
+   Previous_Payload, Replay_Payload : Unbounded_String;
+   Payload : constant String := Quality_Manager.Candidates.Encode (Value);
+   function Q (Text : String) return String is ('"' & Jsonlib.Serializers.Escape (Text) & '"');
+   Event_Key : constant String := "candidate-event:" & Canonical_Digest
+     ([Text_Value ("qm-candidate-event-v1"), Text_Value (To_String (Value.Work_Id)),
+       Number_Value (Expected_Generation), Text_Value (Expected_State'Image), Text_Value (New_State'Image)]);
+   Audit : constant String :=
+     "{""cause"":" & Q (Cause) & ",""lease_owner"":" & Q (Lease_Owner)
+     & ",""lease_generation"":" & Q (Ada.Strings.Fixed.Trim (Lease_Generation'Image, Ada.Strings.Both))
+     & ",""evidence"":" & Payload & "}";
+   Event : Stored_Entity :=
+     (Kind => Event_Record, Entity_Key => To_Unbounded_String (Event_Key),
+      State => To_Unbounded_String (Expected_State'Image & "->" & New_State'Image),
+      Payload => To_Unbounded_String (Blob_Reference (Audit, "candidate-audit-v1")),
+      Terminal => True, Generation => 1, others => <>);
+
+   procedure Reject (Kind : Result_Kind; Message, Code : String) is
+   begin
+      Database.Transactions.Rollback (Tx);
+      Result := Make_Result (Kind, Message, Code);
+   end Reject;
+
+   function Found (Key : String; Row : out Stored_Entity) return Boolean is
+   begin
+      Find_In_Transaction (Item, Tx, Key, Row, Status);
+      if Database.Status.Is_Ok (Status) then return True; end if;
+      Database.Transactions.Rollback (Tx);
+      Result := Database_Failure (Status, "read candidate binding");
+      return False;
+   end Found;
+
+   procedure Check_Replay (Handled : out Boolean) is
+   begin
+      Handled := True;
+      Find_In_Transaction (Item, Tx, Event_Key, Existing, Status);
+      if Database.Status.Is_Ok (Status) then
+         Read_Blob (Item, Tx, Event_Key & ":audit", To_String (Existing.Payload),
+                    "candidate-audit-v1", Replay_Payload, Result);
+         if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
+         Read_Blob (Item, Tx, Event_Key & ":evidence", Blob_Reference (Payload, "candidate-evidence-v1"),
+                    "candidate-evidence-v1", Previous_Payload, Result);
+         Database.Transactions.Rollback (Tx);
+         if Result.Kind /= Success then return; end if;
+         Result := (if Same (Existing, Event) and then To_String (Replay_Payload) = Audit then Make_Result (Success)
+                    else Make_Result (Integrity_Error, "candidate event identity reused", "qm.candidate.replay"));
+         return;
+      elsif Status.Code /= Database.Status.Not_Found then
+         Database.Transactions.Rollback (Tx);
+         Result := Database_Failure (Status, "read candidate event");
+         return;
+      end if;
+      Handled := False;
+      Result := Make_Result (Success);
+   end Check_Replay;
+
+   procedure Check_Dispatch is
+   begin
+      if not Found ("active-dispatch:" & To_String (Typed_Work.Global_Remediation), Mapping_Row) then return; end if;
+      Quality_Manager.Storage.Decoding.Decode_Active_Dispatch
+        (Mapping_Row, To_String (Typed_Work.Global_Remediation), Mapping, Result);
+      if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
+      if Mapping.Work_Id /= Typed_Work.Work_Id or else Mapping.Native_Task_Id /= Value.Native.Task_Id
+        or else Mapping.Improve_Task.Plan_Id /= Typed_Work.Improve_Plan_Id
+        or else Natural (Mapping.Improve_Task.Revision) /= Typed_Work.Improve_Revision
+        or else Mapping.Improve_Task.Task_Id /= Typed_Work.Improve_Task_Id
+      then
+         Reject (Integrity_Error, "candidate dispatch binding changed", "qm.candidate.dispatch");
+      end if;
+   end Check_Dispatch;
+
+   procedure Check_Work is
+   begin
+      if not Found (To_String (Value.Work_Id), Work) then return; end if;
+      if Work.Kind /= Work_Item_Record or else To_String (Work.State) /= Expected_State'Image
+        or else Work.Generation /= Expected_Generation or else Work.Terminal
+      then
+         Reject (Invalid_Request, "candidate work precondition changed", "qm.candidate.stale");
+         return;
+      elsif To_String (Value.Work_Digest) /= Quality_Manager.Candidates.Work_Digest (To_String (Work.Payload)) then
+         Reject (Integrity_Error, "candidate work binding changed", "qm.candidate.work-binding");
+         return;
+      end if;
+      Quality_Manager.Storage.Decoding.Decode_Work (Work, Typed_Work, Result);
+      if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
+      if Length (Typed_Work.Planned_Source_Fingerprint) = 0 then
+         Reject (Not_Ready, "registered source identity is missing", "qm.candidate.source");
+         return;
+      end if;
+      Check_Dispatch;
+   end Check_Work;
+
+   procedure Check_Fence is
+   begin
+      declare
+         Resource : constant String :=
+           (if New_State in Awaiting_Assessment | Verifying | Verified | Integration_Recovery
+            then "project-integration:" else "project-execution:") & Canonical_Digest
+              ([Text_Value (To_String (Typed_Work.Project.Quality_Database_Id)),
+                Number_Value (Interfaces.Unsigned_64 (Typed_Work.Project.Quality_Project_Id)),
+                Text_Value (To_String (Typed_Work.Project.Canonical_Path))]);
+      begin
+         if not Found ("lease:" & Resource, Lease) then return; end if;
+      end;
+      Checked_Now := Interfaces.Unsigned_64'Max
+        (Now, Interfaces.Unsigned_64 (Long_Long_Integer'Max
+          (0, Long_Long_Integer (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)))));
+      if Lease.Kind /= Lease_Record or else To_String (Lease.State) /= Lease_Owner
+        or else Lease.Generation /= Lease_Generation
+        or else Interfaces.Unsigned_64'Value (To_String (Lease.Payload)) <= Checked_Now
+      then
+         Reject (Authorization_Required, "candidate coordinator lease was lost", "qm.candidate.fenced");
+         return;
+      end if;
+   end Check_Fence;
+
+   procedure Load_Previous is
+   begin
+      Find_In_Transaction (Item, Tx, "candidate:" & To_String (Value.Work_Id), Candidate, Status);
+      if Status.Code = Database.Status.Not_Found then
+         if New_State /= Awaiting_Candidate or else Expected_State /= Executing then
+            Reject (Not_Ready, "initial native candidate observation is missing", "qm.candidate.missing");
+            return;
+         end if;
+         New_Candidate := True;
+         Candidate := (Internal_Id => Item.Next_Id, Kind => Candidate_Record,
+                       Entity_Key => To_Unbounded_String ("candidate:" & To_String (Value.Work_Id)), others => <>);
+      elsif not Database.Status.Is_Ok (Status) then
+         Database.Transactions.Rollback (Tx);
+         Result := Database_Failure (Status, "read previous candidate");
+         return;
+      else
+         if Candidate.Kind /= Candidate_Record or else Candidate.State /= Work.State
+           or else Candidate.Generation /= Work.Generation
+         then
+            Reject (Integrity_Error, "candidate progress differs from work", "qm.candidate.progress");
+            return;
+         end if;
+         declare
+            Pointer : constant String := To_String (Candidate.Payload);
+            Cut : constant Natural := Ada.Strings.Fixed.Index (Pointer, String'(1 => ASCII.LF));
+         begin
+            if Cut = 0 then
+               Reject (Integrity_Error, "candidate evidence pointer is missing", "qm.candidate.pointer");
+               return;
+            end if;
+            Read_Blob (Item, Tx, Pointer (Pointer'First .. Cut - 1) & ":evidence",
+                       Pointer (Cut + 1 .. Pointer'Last), "candidate-evidence-v1", Previous_Payload, Result);
+         end;
+         if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
+         Quality_Manager.Candidates.Decode (To_String (Previous_Payload), Previous, Result);
+         if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
+         if not Quality_Manager.Candidates.Preserves (Previous, Value) then
+            Reject (Integrity_Error, "established candidate evidence changed", "qm.candidate.substitution");
+            return;
+         end if;
+      end if;
+   end Load_Previous;
+
+   procedure Check_Qualification is
+   begin
+      if New_State in Candidate_Qualified | Awaiting_Integration | Awaiting_Assessment | Verifying | Verified
+        | Integration_Recovery
+      then
+         if not Found ("candidate-qualification:" & To_String (Value.Qualification_Digest), Receipt) then
+            return;
+         end if;
+         if Receipt.Kind /= Verification_Record or else not Receipt.Terminal
+           or else To_String (Receipt.State) /= "candidate-qualified-v1"
+           or else To_String (Receipt.Payload) /= Quality_Manager.Candidates.Qualification_Binding (Value)
+         then
+            Reject (Not_Ready, "independent qualification receipt does not match", "qm.candidate.receipt");
+            return;
+         end if;
+      end if;
+   end Check_Qualification;
+
+   procedure Commit_Progress is
+   begin
+      Work.State := To_Unbounded_String (New_State'Image);
+      Work.Terminal := Quality_Manager.Transitions.Is_Terminal (New_State);
+      Work.Generation := Work.Generation + 1;
+      Candidate.State := Work.State;
+      Candidate.Terminal := Work.Terminal;
+      Candidate.Generation := Work.Generation;
+      Candidate.Payload := To_Unbounded_String
+        (Event_Key & ASCII.LF & Blob_Reference (Payload, "candidate-evidence-v1"));
+      Event.Internal_Id := Item.Next_Id + Boolean'Pos (New_Candidate);
+      Status := Entity_Tables.Update (Tx, Item.DB, Item.Table, Work);
+      if Database.Status.Is_Ok (Status) then
+         Status := (if New_Candidate then Entity_Tables.Insert (Tx, Item.DB, Item.Table, Candidate)
+                    else Entity_Tables.Update (Tx, Item.DB, Item.Table, Candidate));
+      end if;
+      if Database.Status.Is_Ok (Status) then Status := Entity_Tables.Insert (Tx, Item.DB, Item.Table, Event); end if;
+      Next_Id := Event.Internal_Id + 1;
+      Store_Blob (Item, Tx, Event_Key & ":evidence", Payload, Next_Id, Status);
+      Store_Blob (Item, Tx, Event_Key & ":audit", Audit, Next_Id, Status);
+      if Database.Status.Is_Ok (Status) then
+         Status := Database.Transactions.Commit (Tx);
+      else
+         Database.Transactions.Rollback (Tx);
+      end if;
+      if Database.Status.Is_Ok (Status) then
+         Item.Next_Id := Next_Id;
+         Result := Make_Result (Success);
+      else
+         Result := Database_Failure (Status, "commit candidate evidence and progress");
+      end if;
+   end Commit_Progress;
+   Replayed : Boolean;
+begin
+   Result := Quality_Manager.Transitions.Validate (Expected_State, New_State);
+   if Result.Kind /= Success then return; end if;
+   Result := Quality_Manager.Candidates.Validate (Value, New_State);
+   if Result.Kind /= Success then return; end if;
+   if Lease_Owner = "" or else Lease_Generation = 0 or else Cause'Length not in 1 .. 1_024
+     or else Payload'Length > 16_384 or else Audit'Length > 16_384
+   then
+      Result := Make_Result (Invalid_Request, "candidate coordination is incomplete", "qm.candidate.coordination");
+      return;
+   end if;
+   Begin_Write (Item, Tx, Result);
+   if Result.Kind /= Success then return; end if;
+   Check_Replay (Replayed);
+   if Replayed then return; end if;
+   Check_Work;
+   if Result.Kind /= Success then return; end if;
+   Check_Fence;
+   if Result.Kind /= Success then return; end if;
+   Load_Previous;
+   if Result.Kind /= Success then return; end if;
+   Check_Qualification;
+   if Result.Kind /= Success then return; end if;
+   Commit_Progress;
+exception
+   when Constraint_Error =>
+      Reject (Integrity_Error, "candidate generation or lease is malformed", "qm.candidate.range");
+end Advance_Candidate;

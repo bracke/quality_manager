@@ -172,11 +172,8 @@ procedure Execute_Assessment
    begin
       Advance
         (Quality_Manager.Model.Executing,
-         Quality_Manager.Model.Awaiting_Integration, "measured",
+         Quality_Manager.Model.Awaiting_Assessment, "measured",
          "assessment completed");
-      Advance
-        (Quality_Manager.Model.Awaiting_Integration, Quality_Manager.Model.Awaiting_Assessment,
-         "integration-not-required", "measurement work requires no source integration");
       if Result.Kind = Success and then State = Quality_Manager.Model.Awaiting_Assessment then
          Plan_Remediation;
       end if;

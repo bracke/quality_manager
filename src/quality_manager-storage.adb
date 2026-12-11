@@ -19,11 +19,14 @@ with Database.UUIDs;
 with Database.Values;
 
 with Quality_Manager.Transitions;
+with Quality_Manager.Storage.Decoding;
+with Quality_Manager.Storage.Schema;
 
 package body Quality_Manager.Storage is
    use type Database.Status_Code;
    use type Interfaces.Unsigned_64;
    use type Quality_Manager.Results.Result_Kind;
+   use type Quality_Manager.Model.Work_State;
    use Ada.Strings.Wide_Wide_Unbounded;
 
    type Serialization (Gate : not null access GNAT.Semaphores.Binary_Semaphore) is
@@ -291,6 +294,11 @@ package body Quality_Manager.Storage is
       Status   : Database.Status.Result;
       New_Item : Stored_Entity := Value;
    begin
+      if Value.Kind = Candidate_Record then
+         Result := Make_Result
+           (Authorization_Required, "candidate progress requires atomic evidence", "qm.storage.candidate-write");
+         return;
+      end if;
       Result := Validate_Entity (Value);
       if Result.Kind /= Success then
          return;
@@ -465,73 +473,31 @@ package body Quality_Manager.Storage is
       Event_Key      : String;
       Cause          : String;
       Evidence       : String;
-      Result         : out Operation_Result) is
-      Guard : Serialization (Item.Gate'Access);
-      pragma Unreferenced (Guard);
-      Tx       : Database.Transactions.Transaction;
-      Work     : Stored_Entity;
-      Existing : Stored_Entity;
-      Event    : Stored_Entity;
-      Status   : Database.Status.Result;
-      Expected : constant String := Quality_Manager.Model.Work_State'Image (Expected_State);
-   begin
-      Begin_Write (Item, Tx, Result);
-      if Result.Kind /= Success then
-         return;
-      end if;
-      Find_In_Transaction (Item, Tx, Work_Key, Work, Status);
-      if not Database.Status.Is_Ok (Status) then
-         Database.Transactions.Rollback (Tx);
-         Result := Database_Failure (Status, "load work item for transition");
-         return;
-      elsif Work.Kind /= Work_Item_Record or else To_String (Work.State) /= Expected then
-         Database.Transactions.Rollback (Tx);
-         Result := Make_Result (Invalid_Request, "work item state precondition failed", "qm.transition.stale");
-         return;
-      end if;
-      Result := Quality_Manager.Transitions.Validate (Expected_State, New_State);
-      if Result.Kind /= Success then
-         Database.Transactions.Rollback (Tx);
-         return;
-      end if;
-      Find_In_Transaction (Item, Tx, Event_Key, Existing, Status);
-      if Database.Status.Is_Ok (Status) then
-         Database.Transactions.Rollback (Tx);
-         Result := Make_Result (Integrity_Error, "event identity already exists", "qm.event.duplicate");
-         return;
-      elsif Status.Code /= Database.Status.Not_Found then
-         Database.Transactions.Rollback (Tx);
-         Result := Database_Failure (Status, "check transition event identity");
-         return;
-      end if;
+      Result         : out Operation_Result) is separate;
 
-      Work.State := To_Unbounded_String (Quality_Manager.Model.Work_State'Image (New_State));
-      Work.Terminal := Quality_Manager.Transitions.Is_Terminal (New_State);
-      Work.Generation := Work.Generation + 1;
-      Status := Entity_Tables.Update (Tx, Item.DB, Item.Table, Work);
-      Event :=
-        (Internal_Id => Item.Next_Id,
-         Kind => Event_Record,
-         Entity_Key => To_Unbounded_String (Event_Key),
-         State => To_Unbounded_String (Expected & "->" & Quality_Manager.Model.Work_State'Image (New_State)),
-         Payload => To_Unbounded_String ("cause=" & Cause & ASCII.LF & "evidence=" & Evidence),
-         Terminal => True,
-         Generation => 1);
-      if Database.Status.Is_Ok (Status) then
-         Status := Entity_Tables.Insert (Tx, Item.DB, Item.Table, Event);
-      end if;
-      if Database.Status.Is_Ok (Status) then
-         Status := Database.Transactions.Commit (Tx);
-      else
-         Database.Transactions.Rollback (Tx);
-      end if;
-      if Database.Status.Is_Ok (Status) then
-         Item.Next_Id := Item.Next_Id + 1;
-         Result := Make_Result (Success);
-      else
-         Result := Database_Failure (Status, "commit work transition and event");
-      end if;
-   end Transition_Work;
+   function Blob_Reference (Value, Domain : String) return String;
+   procedure Store_Blob
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction;
+      Prefix, Value : String; Next_Id : in out Positive; Status : in out Database.Status.Result);
+   procedure Read_Blob
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction;
+      Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result);
+
+   procedure Advance_Candidate
+     (Item : in out Store;
+      Value : Quality_Manager.Candidates.Evidence;
+      Expected_State, New_State : Quality_Manager.Model.Work_State;
+      Expected_Generation : Interfaces.Unsigned_64;
+      Lease_Owner : String;
+      Lease_Generation, Now : Interfaces.Unsigned_64;
+      Cause : String;
+      Result : out Operation_Result) is separate;
+
+   procedure Read_Candidate
+     (Item : in out Store;
+      Work_Key : String;
+      Value : out Quality_Manager.Candidates.Evidence;
+      Result : out Operation_Result) is separate;
 
    procedure Complete_Cycle
      (Item           : in out Store;
@@ -799,11 +765,22 @@ package body Quality_Manager.Storage is
      (case Kind is when Producer_Request => "request_binding", when Caller_Context => "request_context");
 
    function Binding_Reference (Value : String; Kind : Operation_Binding_Kind) return String is
+     (Blob_Reference (Value, Binding_Name (Kind)));
+
+   function Blob_Reference (Value, Domain : String) return String is
      (if Value = "" then "" else "journal-blob-v1:" & Quality_Manager.Identities.Canonical_Digest
         ([Quality_Manager.Identities.Text_Value ("quality-manager-journal-blob-v1"),
-          Quality_Manager.Identities.Text_Value (Binding_Name (Kind)),
+          Quality_Manager.Identities.Text_Value (Domain),
           Quality_Manager.Identities.Text_Value (Value)]) & ":" &
         Ada.Strings.Fixed.Trim (Value'Length'Image, Ada.Strings.Both));
+
+   procedure Store_Blob
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction;
+      Prefix, Value : String; Next_Id : in out Positive; Status : in out Database.Status.Result) is separate;
+
+   procedure Read_Blob
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction;
+      Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result) is separate;
 
    procedure Store_Operation_Blob
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;

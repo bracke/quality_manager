@@ -6,7 +6,9 @@ procedure Verify_Remediation
       Native      : Quality_Manager.Integrations.Runner.Task_Snapshot;
       Request     : Remediation_Request;
       Decision    : out Verification_Decision;
-      Result      : out Operation_Result) is
+      Result      : out Operation_Result;
+      Lease_Owner : String := "";
+      Lease_Generation, Now : Interfaces.Unsigned_64 := 0) is
       Assessment_Result : Assessment_Evidence;
       Regression_Result : Regression_Evidence;
       Improve_Result    : Improve_Evidence;
@@ -16,6 +18,41 @@ procedure Verify_Remediation
       Target            : Quality_Manager.Model.Work_State;
       Work_Record       : Quality_Manager.Storage.Stored_Entity;
       Current_State     : Quality_Manager.Model.Work_State;
+      Candidate_Mode : Boolean := False;
+      Candidate : Quality_Manager.Candidates.Evidence;
+      Typed_Work : Quality_Manager.Storage.Schema.Work_Item;
+
+      function Request_Matches_Work return Boolean is
+        (Quality_Manager.Identities.Equal (Request.Project, Typed_Work.Project)
+         and then Request.Improve_Plan_Id = Typed_Work.Improve_Plan_Id
+         and then Request.Improve_Plan_Revision = Typed_Work.Improve_Revision
+         and then Request.Improve_Task_Id = Typed_Work.Improve_Task_Id
+         and then Request.Baseline_Assessment = Typed_Work.Baseline_Assessment_Run
+         and then Request.Policy_Fingerprint = Typed_Work.Effective_Policy_Digest
+         and then Request.Candidate_Source = Candidate.Candidate_Source);
+
+      function Native_Still_Matches return Boolean is
+        (Native.Source_Fingerprint = Candidate.Integrated_Native_Source
+         and then Native.Project_Identity = Candidate.Native.Project_Id
+         and then Native.Task_Id = Candidate.Native.Task_Id
+         and then Native.Task_Revision = Candidate.Native.Task_Revision
+         and then Native.Operation_Id = Candidate.Native.Operation_Id
+         and then Native.Execution_Policy = Candidate.Native.Execution_Policy
+         and then To_String (Native.Execution_Generation) =
+           Ada.Strings.Fixed.Trim (Candidate.Native.Generation'Image, Ada.Strings.Both));
+
+      procedure Candidate_Transition (From, Target : Quality_Manager.Model.Work_State; Cause : String) is
+         Stored : Quality_Manager.Storage.Stored_Entity;
+      begin
+         Quality_Manager.Storage.Read (Store, To_String (Request.Work_Id), Stored, Result);
+         if Result.Kind /= Success then return; end if;
+         if To_String (Stored.State) = Target'Image then
+            Result := Make_Result (Success);
+         else
+            Quality_Manager.Storage.Advance_Candidate
+              (Store, Candidate, From, Target, Stored.Generation, Lease_Owner, Lease_Generation, Now, Cause, Result);
+         end if;
+      end Candidate_Transition;
 
       function Request_Is_Valid return Boolean is
         (Length (Request.Work_Id) > 0
@@ -42,8 +79,14 @@ procedure Verify_Remediation
          if Failed then
             return;
          end if;
-         Enter_Verifying
-           (Store, To_String (Request.Work_Id), Positive (Assessment_Result.Assessment_Id), Result);
+         if Candidate_Mode then
+            Candidate_Transition
+              (Quality_Manager.Model.Awaiting_Assessment, Quality_Manager.Model.Verifying,
+               "fresh assessment completed");
+         else
+            Enter_Verifying
+              (Store, To_String (Request.Work_Id), Positive (Assessment_Result.Assessment_Id), Result);
+         end if;
          Failed := Result.Kind /= Success;
          if Failed then
             return;
@@ -102,12 +145,18 @@ procedure Verify_Remediation
          if Current_State = Target then
             Result := Make_Result (Success);
          elsif Current_State = Quality_Manager.Model.Verifying then
-            Quality_Manager.Storage.Transition_Work
+            if Candidate_Mode then
+               Candidate.Final_Verification := To_Unbounded_String
+                 ("verification:" & To_String (Record_Item.Composite_Key));
+               Candidate_Transition (Current_State, Target, To_String (Decision.Diagnostic));
+            else
+               Quality_Manager.Storage.Transition_Work
               (Store, To_String (Request.Work_Id), Current_State, Target,
                "event:" & To_String (Request.Work_Id) & ":verified:" &
                  Positive'Image (Assessment_Result.Assessment_Id),
                To_String (Decision.Diagnostic),
-               "assessment:" & Positive'Image (Assessment_Result.Assessment_Id), Result);
+                 "assessment:" & Positive'Image (Assessment_Result.Assessment_Id), Result);
+            end if;
          else
             Result := Make_Result
               (Invalid_Request, "work changed during verification", "qm.verify.concurrent-state");
@@ -122,6 +171,24 @@ procedure Verify_Remediation
       Decision := (others => <>);
       if not Request_Is_Valid then
          Result := Make_Result (Invalid_Request, "verification request is incomplete", "qm.verify.request");
+         return;
+      end if;
+      Quality_Manager.Storage.Read (Store, "candidate:" & To_String (Request.Work_Id), Work_Record, Result);
+      if Result.Kind = Success then
+         Candidate_Mode := True;
+         Quality_Manager.Storage.Read_Candidate (Store, To_String (Request.Work_Id), Candidate, Result);
+         if Result.Kind /= Success then return; end if;
+         Quality_Manager.Storage.Decoding.Read_Work (Store, To_String (Request.Work_Id), Typed_Work, Result);
+         if Result.Kind /= Success then return; end if;
+         if Lease_Owner = "" or else Lease_Generation = 0 then
+            Result := Make_Result
+              (Authorization_Required, "candidate verification requires a fence", "qm.verify.fence");
+            return;
+         elsif not Request_Matches_Work or else not Native_Still_Matches then
+            Result := Make_Result (Stale_Evidence, "integrated candidate evidence changed", "qm.verify.candidate");
+            return;
+         end if;
+      elsif Result.Kind /= Not_Found then
          return;
       end if;
       Gather_Evidence (Failed);

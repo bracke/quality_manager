@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quality-manager.invalid/schemas/candidate-evidence-v1.schema.json",
+  "title": "Exact persisted candidate evidence references",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version", "work_id", "work_digest", "native_project", "native_task", "native_revision",
+    "native_operation", "native_source", "native_policy", "native_generation", "native_workspace",
+    "native_invocation", "candidate_id", "manifest", "request", "candidate_source", "assessment_run",
+    "preliminary", "target_satisfied", "qualification", "integration", "integrated_native_source", "final_verification"
+  ],
+  "properties": {
+    "version": {"const": 1},
+    "work_id": {"$ref": "#/$defs/identity"},
+    "work_digest": {"$ref": "#/$defs/digest"},
+    "native_project": {"$ref": "#/$defs/identity"},
+    "native_task": {"$ref": "#/$defs/identity"},
+    "native_revision": {"$ref": "#/$defs/identity"},
+    "native_operation": {"$ref": "#/$defs/identity"},
+    "native_source": {"$ref": "#/$defs/identity"},
+    "native_policy": {"$ref": "#/$defs/identity"},
+    "native_generation": {"type": "string", "pattern": "^[1-9][0-9]{0,19}$"},
+    "native_workspace": {"$ref": "#/$defs/identity"},
+    "native_invocation": {"$ref": "#/$defs/identity"},
+    "candidate_id": {"$ref": "#/$defs/optional_digest"},
+    "manifest": {"$ref": "#/$defs/optional_digest"},
+    "request": {"$ref": "#/$defs/optional_digest"},
+    "candidate_source": {"$ref": "#/$defs/text"},
+    "assessment_run": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+    "preliminary": {"type": "string", "pattern": "^(|preliminary-candidate-sha256-v1:[0-9a-f]{64})$"},
+    "target_satisfied": {"type": "boolean"},
+    "qualification": {"$ref": "#/$defs/optional_digest"},
+    "integration": {"$ref": "#/$defs/text"},
+    "integrated_native_source": {"$ref": "#/$defs/text"},
+    "final_verification": {"$ref": "#/$defs/text"}
+  },
+  "$defs": {
+    "text": {"type": "string", "maxLength": 1024, "pattern": "^[^\u0000-\u001f\u007f]*$"},
+    "identity": {"allOf": [{"$ref": "#/$defs/text"}, {"minLength": 1}]},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "optional_digest": {"type": "string", "pattern": "^([0-9a-f]{64})?$"}
+  }
+}

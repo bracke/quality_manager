@@ -95,11 +95,22 @@ begin
    declare
       Schema_Check : Quality_Manager.Storage.Schema.Metadata;
    begin
-      Assert (Schema_Check.Schema_Version = 2, "logical schema version prevents unsafe legacy assessment replay");
+      Assert (Schema_Check.Schema_Version = 3, "logical schema version prevents unsafe legacy integration replay");
    end;
    Assert (Quality_Manager.Storage.Migrations.Can_Migrate
              (0, Quality_Manager.Storage.Current_Schema_Version), "initial schema migration is registered");
    Assert (Quality_Manager.Storage.Migrations.Can_Migrate (1, 2), "explicit durable-binding migration is registered");
+   Assert (Quality_Manager.Storage.Migrations.Can_Migrate (2, 3), "candidate lifecycle migration is registered");
+   Assert (Quality_Manager.Transitions.Allowed (Executing, Awaiting_Candidate), "ended native work awaits candidate");
+   Assert (not Quality_Manager.Transitions.Allowed (Executing, Awaiting_Integration), "native work cannot skip gates");
+   Assert (not Quality_Manager.Transitions.Allowed (Candidate_Assessing, Candidate_Qualified),
+           "candidate assessment cannot skip verification");
+   Assert (not Quality_Manager.Transitions.Allowed (Candidate_Verifying, Awaiting_Integration),
+           "candidate verification cannot skip qualification");
+   Assert (Quality_Manager.Transitions.Allowed (Verifying, Integration_Recovery),
+           "negative final verification enters explicit integration recovery");
+   Assert (not Quality_Manager.Transitions.Allowed (Verifying, Planning),
+           "negative final verification cannot silently replan integrated code");
    Validation := Quality_Manager.Storage.Migrations.Validate_Current (Quality_Manager.Storage.Current_Schema_Version);
    Assert (Validation.Kind = Quality_Manager.Results.Success, "current schema is accepted");
    Validation := Quality_Manager.Storage.Migrations.Validate_Current

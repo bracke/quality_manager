@@ -9,11 +9,12 @@ with Quality_Manager.Identities;
 with Quality_Manager.Model;
 with Quality_Manager.Journal;
 with Quality_Manager.Results;
+with Quality_Manager.Candidates;
 
 --  Provides transactional persistent coordinator storage.
 package Quality_Manager.Storage is
    --  Public contract for this Quality Manager unit.
-   Current_Schema_Version : constant Positive := 2;
+   Current_Schema_Version : constant Positive := 3;
    --  Current Schema Version.
 
    type Record_Kind is
@@ -30,7 +31,8 @@ package Quality_Manager.Storage is
       Campaign_Target_Record,
       Release_Record,
       Verification_Record,
-      Event_Record);
+      Event_Record,
+      Candidate_Record);
    --  Record Kind values.
    --  @enum Metadata_Record Metadata Record.
    --  @enum Project_Record Project Record.
@@ -46,6 +48,7 @@ package Quality_Manager.Storage is
    --  @enum Release_Record Release Record.
    --  @enum Verification_Record Verification Record.
    --  @enum Event_Record Event Record.
+   --  @enum Candidate_Record Exact candidate provenance and qualification progress for one work item.
 
    type Stored_Entity is record
       Internal_Id : Positive := 1;
@@ -83,7 +86,7 @@ package Quality_Manager.Storage is
    --  @param Path Path.
    --  @param Writable Writable.
    --  @param Result Result.
-   --  @param Upgrade_Schema Explicitly permit the atomic schema-1 to schema-2 metadata upgrade when writable.
+   --  @param Upgrade_Schema Explicitly permit the atomic supported legacy metadata upgrade when writable.
 
    procedure Close
      (Item   : in out Store;
@@ -161,6 +164,38 @@ package Quality_Manager.Storage is
    --  @param Cause Cause.
    --  @param Evidence Evidence.
    --  @param Result Result.
+
+   procedure Advance_Candidate
+     (Item : in out Store;
+      Value : Quality_Manager.Candidates.Evidence;
+      Expected_State, New_State : Quality_Manager.Model.Work_State;
+      Expected_Generation : Interfaces.Unsigned_64;
+      Lease_Owner : String;
+      Lease_Generation, Now : Interfaces.Unsigned_64;
+      Cause : String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Atomically fence, validate and retain candidate progress, work state and immutable history.
+   --  @param Item Writable store.
+   --  @param Value Exact monotonically extended evidence.
+   --  @param Expected_State Expected current work state.
+   --  @param New_State Requested state, validated by the existing transition validator.
+   --  @param Expected_Generation Expected current work generation.
+   --  @param Lease_Owner Current project lease owner.
+   --  @param Lease_Generation Exact project fence.
+   --  @param Now Caller clock, never earlier than the producer clock for lease checks.
+   --  @param Cause Bounded diagnostic explaining this progress.
+   --  @param Result Success only after commit or exact immutable replay.
+
+   procedure Read_Candidate
+     (Item : in out Store;
+      Work_Key : String;
+      Value : out Quality_Manager.Candidates.Evidence;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Read candidate evidence and its owning work in one consistent snapshot.
+   --  @param Item Open store.
+   --  @param Work_Key Owning work identity.
+   --  @param Value Validated references, empty on failure.
+   --  @param Result Missing or mismatched evidence is never success.
 
    procedure Complete_Cycle
      (Item           : in out Store;

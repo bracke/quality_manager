@@ -1,3 +1,6 @@
+with Ada.Calendar;
+with Ada.Calendar.Conversions;
+
 separate (Quality_Manager_Test_Suite)
 procedure Test_Native_Dispatch (Item : in out Fixture) is
    pragma Unreferenced (Item);
@@ -7,6 +10,8 @@ procedure Test_Native_Dispatch (Item : in out Fixture) is
    Result   : Quality_Manager.Results.Operation_Result;
    Snapshot : Quality_Manager.Integrations.Runner.Task_Snapshot;
    Loaded   : Quality_Manager.Storage.Stored_Entity;
+   Future : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64
+     (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)) + 3_600;
    Request  : constant Quality_Manager.Integrations.Runner.Execution_Request :=
      (Project_Path                => To_Unbounded_String ("/project"),
       Task_Id                     => To_Unbounded_String ("TASK-001"),
@@ -109,6 +114,8 @@ procedure Test_Native_Dispatch (Item : in out Fixture) is
       end if;
    end Persist_Boundary;
 
+   procedure Check_Backdated_Coordination is separate;
+
    procedure Cleanup is
    begin
       if Ada.Directories.Exists (Path) then
@@ -136,7 +143,7 @@ begin
                when Quality_Manager.Integrations.Runner.Ready_State => Quality_Manager.Model.Queued,
                when Quality_Manager.Integrations.Runner.Executing_State => Quality_Manager.Model.Executing,
                when Quality_Manager.Integrations.Runner.Awaiting_Integration_State =>
-                  Quality_Manager.Model.Awaiting_Integration,
+                  Quality_Manager.Model.Awaiting_Candidate,
                when Quality_Manager.Integrations.Runner.Verifying_State
                   | Quality_Manager.Integrations.Runner.Completed_State =>
                   Quality_Manager.Model.Awaiting_Assessment,
@@ -164,6 +171,7 @@ begin
    Quality_Manager.Dispatch.Bind_Published_Task (Store, Mapping, Result);
    Assert (Result.Kind = Quality_Manager.Results.Success, "published native mapping retained exactly");
    Quality_Manager.Integrations.Runner.Initialize (Runner, "./bin/qm_adapter_fixture");
+   Check_Backdated_Coordination;
 
    Quality_Manager.Dispatch.Queue_Persisted (Store, Runner, "work:missing", Result);
    Assert (Result.Kind = Quality_Manager.Results.Not_Found, "missing published work is explicit");
@@ -195,10 +203,10 @@ begin
    Assert (Result.Kind = Quality_Manager.Results.Stale_Evidence, "native source drift is rejected");
 
    Quality_Manager.Dispatch.Execute_Persisted
-     (Store, Runner, "", "owner", 10, 20, 60, Snapshot, Result);
+     (Store, Runner, "", "owner", 10, Future, 60, Snapshot, Result);
    Assert (Result.Kind = Quality_Manager.Results.Invalid_Request, "empty persisted execution identity is rejected");
    Quality_Manager.Dispatch.Execute_Persisted
-     (Store, Runner, "work:wrong-state", "owner", 10, 20, 60, Snapshot, Result);
+     (Store, Runner, "work:wrong-state", "owner", 10, Future, 60, Snapshot, Result);
    Assert (Result.Kind = Quality_Manager.Results.Not_Ready, "nonqueued work cannot execute");
    declare
       Work : constant Quality_Manager.Storage.Schema.Work_Item :=
@@ -206,25 +214,25 @@ begin
    begin
       Quality_Manager.Storage.Records.Save (Store, Work, Result);
       Quality_Manager.Dispatch.Execute_Persisted
-        (Store, Runner, "work:execute-missing-source", "owner", 10, 20, 60, Snapshot, Result);
+        (Store, Runner, "work:execute-missing-source", "owner", 10, Future, 60, Snapshot, Result);
       Assert (Result.Kind = Quality_Manager.Results.Stale_Evidence,
               "queued work without assessed source cannot execute");
    end;
    Persist_Boundary ("execute-map-drift", Quality_Manager.Model.Queued, "candidate-source",
                      Mapping_Work => "work:different");
    Quality_Manager.Dispatch.Execute_Persisted
-     (Store, Runner, "work:execute-map-drift", "owner", 10, 20, 60, Snapshot, Result);
+     (Store, Runner, "work:execute-map-drift", "owner", 10, Future, 60, Snapshot, Result);
    Assert (Result.Kind = Quality_Manager.Results.Integrity_Error,
            "persisted execution rejects publication mapping drift");
    Persist_Boundary
      ("execute-task-drift", Quality_Manager.Model.Queued, "candidate-source", "TASK-OTHER");
    Quality_Manager.Dispatch.Execute_Persisted
-     (Store, Runner, "work:execute-task-drift", "owner", 10, 20, 60, Snapshot, Result);
+     (Store, Runner, "work:execute-task-drift", "owner", 10, Future, 60, Snapshot, Result);
    Assert (Result.Kind = Quality_Manager.Results.Integrity_Error,
            "persisted execution rejects native task drift");
    Persist_Boundary ("execute-source-drift", Quality_Manager.Model.Queued, "different-source");
    Quality_Manager.Dispatch.Execute_Persisted
-     (Store, Runner, "work:execute-source-drift", "owner", 10, 20, 60, Snapshot, Result);
+     (Store, Runner, "work:execute-source-drift", "owner", 10, Future, 60, Snapshot, Result);
    Assert (Result.Kind = Quality_Manager.Results.Stale_Evidence,
            "persisted execution rejects native source drift");
    declare
@@ -243,7 +251,7 @@ begin
          Quality_Manager.Storage.Records.Save (Store, Work, Result);
          Quality_Manager.Storage.Records.Save (Store, Published, Result);
          Quality_Manager.Dispatch.Execute_Persisted
-           (Store, Runner, "work:" & Name, "owner", 10, 100, 60, Snapshot, Result);
+           (Store, Runner, "work:" & Name, "owner", 10, Future, 60, Snapshot, Result);
          Assert (Result.Kind = Expected, "persisted execution classifies " & Name);
          Quality_Manager.Storage.Decoding.Read_Work (Store, "work:" & Name, Loaded_Work, Result);
 Assert (Result.Kind = Quality_Manager.Results.Success,
@@ -260,7 +268,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          Quality_Manager.Model.Failed);
       Exercise_Execution_Outcome
         ("integrated-outcome", "/integrated", Quality_Manager.Results.Success,
-         Quality_Manager.Model.Awaiting_Assessment);
+         Quality_Manager.Model.Needs_Intervention);
       Exercise_Execution_Outcome
         ("invalid-outcome", "/invalid-state", Quality_Manager.Results.Incompatible_Contract,
          Quality_Manager.Model.Executing);
@@ -282,7 +290,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Quality_Manager.Storage.Records.Save (Store, Published, Result);
 
       Quality_Manager.Dispatch.Execute_Persisted
-        (Store, Runner, "work:retry-three", "owner", 10, 100, 60, Snapshot, Result,
+        (Store, Runner, "work:retry-three", "owner", 10, Future, 60, Snapshot, Result,
          Maximum_Attempts => 3);
       Assert (Result.Kind = Quality_Manager.Results.Negative_Result,
               "first bounded execution attempt fails without exhausting the work");
@@ -294,7 +302,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Quality_Manager.Storage.Close (Store, Result);
       Quality_Manager.Storage.Open (Store, Path, True, Result);
       Quality_Manager.Dispatch.Execute_Persisted
-        (Store, Runner, "work:retry-three", "owner", 20, 110, 60, Snapshot, Result,
+        (Store, Runner, "work:retry-three", "owner", 20, Future + 10, 60, Snapshot, Result,
          Maximum_Attempts => 3);
       Assert (Result.Kind = Quality_Manager.Results.Negative_Result,
               "second bounded execution attempt survives restart");
@@ -308,7 +316,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Quality_Manager.Storage.Close (Store, Result);
       Quality_Manager.Storage.Open (Store, Path, True, Result);
       Quality_Manager.Dispatch.Execute_Persisted
-        (Store, Runner, "work:retry-three", "owner", 30, 120, 60, Snapshot, Result,
+        (Store, Runner, "work:retry-three", "owner", 30, Future + 20, 60, Snapshot, Result,
          Maximum_Attempts => 3);
       Assert (Result.Kind = Quality_Manager.Results.Success,
               "third permitted execution attempt can succeed after two failures");
@@ -321,7 +329,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Quality_Manager.Storage.Decoding.Read_Work (Store, "work:retry-three", Loaded_Work, Result);
       Assert
         (Result.Kind = Quality_Manager.Results.Success
-         and then Loaded_Work.State = Quality_Manager.Model.Awaiting_Integration,
+         and then Loaded_Work.State = Quality_Manager.Model.Awaiting_Candidate,
          "successful final attempt advances the original logical remediation");
    end;
    declare
@@ -359,7 +367,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          Assert (Result.Kind = Quality_Manager.Results.Success,
                  "execution lease fixture persists for " & Name);
          Quality_Manager.Dispatch.Execute_Persisted
-           (Store, Runner, "work:" & Name, "owner", 10, 100, 60, Snapshot, Result);
+           (Store, Runner, "work:" & Name, "owner", 10, Future, 60, Snapshot, Result);
          Assert
            (Result.Kind = Expected,
             "execution lease failure is classified for " & Name & ": " &
@@ -374,7 +382,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          "owner", "not-a-time", 1, Quality_Manager.Results.Integrity_Error);
       Exercise_Lease_Failure
         ("owned-lease", Quality_Manager.Storage.Lease_Record,
-         "another-owner", "100", 1, Quality_Manager.Results.Not_Ready);
+         "another-owner", Interfaces.Unsigned_64'Image (Future), 1, Quality_Manager.Results.Not_Ready);
       Exercise_Lease_Failure
         ("exhausted-lease", Quality_Manager.Storage.Lease_Record,
          "owner", "100", Interfaces.Unsigned_64 (Interfaces.Integer_64'Last),
@@ -508,11 +516,11 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
    end;
 
    Quality_Manager.Dispatch.Integrate_Persisted
-     (Store, Runner, "", "owner", 10, 20, Snapshot, Result);
+     (Store, Runner, "", "owner", 10, Future, Snapshot, Result);
    Assert (Result.Kind = Quality_Manager.Results.Invalid_Request,
            "empty persisted integration identity is rejected");
    Quality_Manager.Dispatch.Integrate_Persisted
-     (Store, Runner, "work:wrong-state", "owner", 10, 20, Snapshot, Result);
+     (Store, Runner, "work:wrong-state", "owner", 10, Future, Snapshot, Result);
    Assert (Result.Kind = Quality_Manager.Results.Not_Ready,
            "work not awaiting integration cannot be integrated");
    declare
@@ -522,7 +530,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
    begin
       Quality_Manager.Storage.Records.Save (Store, Work, Result);
       Quality_Manager.Dispatch.Integrate_Persisted
-        (Store, Runner, "work:integrate-missing-map", "owner", 10, 20, Snapshot, Result);
+        (Store, Runner, "work:integrate-missing-map", "owner", 10, Future, Snapshot, Result);
       Assert (Result.Kind = Quality_Manager.Results.Not_Found,
               "integration requires an active publication mapping");
    end;
@@ -530,19 +538,19 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
      ("integrate-map-drift", Quality_Manager.Model.Awaiting_Integration, "candidate-source",
       Mapping_Work => "work:different");
    Quality_Manager.Dispatch.Integrate_Persisted
-     (Store, Runner, "work:integrate-map-drift", "owner", 10, 20, Snapshot, Result);
+     (Store, Runner, "work:integrate-map-drift", "owner", 10, Future, Snapshot, Result);
    Assert (Result.Kind = Quality_Manager.Results.Integrity_Error,
            "integration rejects publication mapping drift");
    Persist_Boundary
      ("integrate-task-drift", Quality_Manager.Model.Awaiting_Integration, "candidate-source", "TASK-OTHER");
    Quality_Manager.Dispatch.Integrate_Persisted
-     (Store, Runner, "work:integrate-task-drift", "owner", 10, 20, Snapshot, Result);
+     (Store, Runner, "work:integrate-task-drift", "owner", 10, Future, Snapshot, Result);
    Assert (Result.Kind = Quality_Manager.Results.Integrity_Error,
            "integration rejects execution task drift");
    Persist_Boundary
      ("integrate-source-drift", Quality_Manager.Model.Awaiting_Integration, "different-source");
    Quality_Manager.Dispatch.Integrate_Persisted
-     (Store, Runner, "work:integrate-source-drift", "owner", 10, 20, Snapshot, Result);
+     (Store, Runner, "work:integrate-source-drift", "owner", 10, Future, Snapshot, Result);
    Assert (Result.Kind = Quality_Manager.Results.Stale_Evidence,
            "integration rejects execution source drift");
    declare
@@ -596,7 +604,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          Assert (Result.Kind = Quality_Manager.Results.Success,
                  "integration lease fixture persists for " & Name);
          Quality_Manager.Dispatch.Integrate_Persisted
-           (Store, Runner, "work:" & Name, "owner", 10, 100, Snapshot, Result);
+           (Store, Runner, "work:" & Name, "owner", 10, Future, Snapshot, Result);
          Assert
            (Result.Kind = Expected,
             "integration lease failure is classified for " & Name & ": " &
@@ -611,7 +619,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          "owner", "not-a-time", 1, Quality_Manager.Results.Integrity_Error);
       Exercise_Integration_Lease_Failure
         ("integration-owned-lease", Quality_Manager.Storage.Lease_Record,
-         "another-owner", "100", 1, Quality_Manager.Results.Not_Ready);
+         "another-owner", Interfaces.Unsigned_64'Image (Future), 1, Quality_Manager.Results.Not_Ready);
       Exercise_Integration_Lease_Failure
         ("integration-exhausted-lease", Quality_Manager.Storage.Lease_Record,
          "owner", "100", Interfaces.Unsigned_64 (Interfaces.Integer_64'Last),

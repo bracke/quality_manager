@@ -14,6 +14,32 @@ procedure Verify_Awaiting_Remediations
    Local    : Operation_Result;
    Execution_Operation : Quality_Manager.Identities.Operation_Id;
    Attempts_Used : Positive := 1;
+   Candidate_Lease : Quality_Manager.Storage.Stored_Entity;
+   Candidate_Lease_Owner : Unbounded_String;
+   Checked_Now : Interfaces.Unsigned_64;
+
+   procedure Prepare_Candidate_Verification is
+      Candidate_Row : Quality_Manager.Storage.Stored_Entity;
+      Resource : constant String := "project-integration:" & Quality_Manager.Identities.Canonical_Digest
+        ([Quality_Manager.Identities.Text_Value (To_String (Work.Project.Quality_Database_Id)),
+          Quality_Manager.Identities.Number_Value (Interfaces.Unsigned_64 (Work.Project.Quality_Project_Id)),
+          Quality_Manager.Identities.Text_Value (To_String (Work.Project.Canonical_Path))]);
+   begin
+      Candidate_Lease := (others => <>);
+      Candidate_Lease_Owner := Null_Unbounded_String;
+      Checked_Now := Interfaces.Unsigned_64
+        (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
+      Quality_Manager.Storage.Read (Item.Database.all, "candidate:" & To_String (Work.Work_Id), Candidate_Row, Result);
+      if Result.Kind = Not_Found then Result := Make_Result (Success); return;
+      elsif Result.Kind /= Success then return; end if;
+      Candidate_Lease_Owner := To_Unbounded_String
+        ("coordinator:" & Quality_Manager.Storage.Identity (Item.Database.all));
+      Quality_Manager.Storage.Read (Item.Database.all, "lease:" & Resource, Candidate_Lease, Result);
+      if Result.Kind /= Success then return; end if;
+      Quality_Manager.Storage.Renew_Exclusive_Lease
+        (Item.Database.all, Resource, To_String (Candidate_Lease_Owner), Candidate_Lease.Generation,
+         Checked_Now, Checked_Now + Interfaces.Unsigned_64 (Item.Maximum_Task_Seconds) + 60, Result);
+   end Prepare_Candidate_Verification;
    procedure Stop_Missing_Baseline is
    begin
       Quality_Manager.Storage.Transition_Work
@@ -128,9 +154,13 @@ procedure Verify_Awaiting_Remediations
          Load_Verification_Plan;
       end if;
       if Result.Kind = Success then
+         Prepare_Candidate_Verification;
+      end if;
+      if Result.Kind = Success then
          Build_Request;
          Quality_Manager.Verification.Verify_Remediation
-           (Item.Database.all, Item.Quality, Item.Planner, Native, Request, Decision, Local);
+           (Item.Database.all, Item.Quality, Item.Planner, Native, Request, Decision, Local,
+            To_String (Candidate_Lease_Owner), Candidate_Lease.Generation, Checked_Now);
          if Local.Kind not in Success | Negative_Result then
             Result := Local;
          end if;

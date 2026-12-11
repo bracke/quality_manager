@@ -5,6 +5,15 @@ with Quality_Manager.Storage.Schema;
 --  Decodes typed records from persistent entities.
 package Quality_Manager.Storage.Decoding is
    --  Public contract for this Quality Manager unit.
+   procedure Decode_Work
+     (Stored : Quality_Manager.Storage.Stored_Entity;
+      Value  : out Quality_Manager.Storage.Schema.Work_Item;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Decode a work snapshot without opening a transaction.
+   --  @param Stored Exact persisted snapshot.
+   --  @param Value Typed work, empty on failure.
+   --  @param Result Normalized decode result.
+
    procedure Read_Work
      (Item    : in out Quality_Manager.Storage.Store;
       Work_Id : String;
@@ -26,6 +35,17 @@ package Quality_Manager.Storage.Decoding is
    --  @param Logical_Remediation Logical Remediation.
    --  @param Value Value.
    --  @param Result Result.
+
+   procedure Decode_Active_Dispatch
+     (Stored : Quality_Manager.Storage.Stored_Entity;
+      Logical_Remediation : String;
+      Value : out Quality_Manager.Storage.Schema.Dispatch;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Decode an active dispatch snapshot without opening a transaction.
+   --  @param Stored Exact persisted snapshot.
+   --  @param Logical_Remediation Owning remediation identity.
+   --  @param Value Typed active dispatch.
+   --  @param Result Normalized decode result.
 
    procedure Find_Approval_For_Work
      (Item   : in out Quality_Manager.Storage.Store;

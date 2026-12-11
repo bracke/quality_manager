@@ -21,7 +21,12 @@ is
       Cancelled,
       Superseded,
       Inconclusive,
-      Needs_Intervention);
+      Needs_Intervention,
+      Awaiting_Candidate,
+      Candidate_Assessing,
+      Candidate_Verifying,
+      Candidate_Qualified,
+      Integration_Recovery);
    --  Coordinator lifecycle for a durable remediation objective.
    --  @enum Discovered Work has been identified.
    --  @enum Planning An Improve plan is being established.
@@ -41,6 +46,11 @@ is
    --  @enum Superseded Newer work replaced this objective.
    --  @enum Inconclusive Available evidence cannot establish an outcome.
    --  @enum Needs_Intervention Automatic recovery cannot proceed safely.
+   --  @enum Awaiting_Candidate Ended native work requires an exact immutable candidate export.
+   --  @enum Candidate_Assessing The exact candidate measurement operation is being reconciled.
+   --  @enum Candidate_Verifying Completed candidate evidence requires independent acceptance verification.
+   --  @enum Candidate_Qualified All required candidate qualification evidence has been established.
+   --  @enum Integration_Recovery Failed final verification requires guarded recovery of the integrated source.
 
    type Workflow_Kind is
      (Maintenance, Campaign, Release_Qualification);

@@ -158,12 +158,10 @@ package body Quality_Manager.Storage.Decoding is
          else Make_Result (Success));
    end Parse;
 
-   procedure Read_Work
-     (Item    : in out Quality_Manager.Storage.Store;
-      Work_Id : String;
+   procedure Decode_Work
+     (Stored  : Quality_Manager.Storage.Stored_Entity;
       Value   : out Quality_Manager.Storage.Schema.Work_Item;
       Result  : out Operation_Result) is
-      Stored   : Quality_Manager.Storage.Stored_Entity;
       Document : Jsonlib.Documents.Document;
       Root     : Jsonlib.Documents.Node;
       Origin   : Unbounded_String;
@@ -212,10 +210,7 @@ package body Quality_Manager.Storage.Decoding is
       Complete : Boolean;
    begin
       Value := Empty_Work;
-      Quality_Manager.Storage.Read (Item, Work_Id, Stored, Result);
-      if Result.Kind /= Success then
-         return;
-      elsif Stored.Kind /= Work_Item_Record then
+      if Stored.Kind /= Work_Item_Record then
          Result := Make_Result
            (Integrity_Error, "work identity resolves to another record kind", "qm.storage.work-kind");
          return;
@@ -228,6 +223,7 @@ package body Quality_Manager.Storage.Decoding is
       Value.Work_Id := Stored.Entity_Key;
       Read_Fields (Complete);
       if not Complete then
+         Value := Empty_Work;
          Result := Make_Result
            (Integrity_Error, "persisted work record is incomplete", "qm.storage.work-fields");
          return;
@@ -245,14 +241,27 @@ package body Quality_Manager.Storage.Decoding is
          Value := Empty_Work;
          Result := Make_Result
            (Integrity_Error, "persisted work record cannot be decoded", "qm.storage.work-decode");
+   end Decode_Work;
+
+   procedure Read_Work
+     (Item    : in out Quality_Manager.Storage.Store;
+      Work_Id : String;
+      Value   : out Quality_Manager.Storage.Schema.Work_Item;
+      Result  : out Operation_Result) is
+      Stored : Quality_Manager.Storage.Stored_Entity;
+   begin
+      Value := Empty_Work;
+      Quality_Manager.Storage.Read (Item, Work_Id, Stored, Result);
+      if Result.Kind = Success then
+         Decode_Work (Stored, Value, Result);
+      end if;
    end Read_Work;
 
-   procedure Read_Active_Dispatch
-     (Item                : in out Quality_Manager.Storage.Store;
+   procedure Decode_Active_Dispatch
+     (Stored              : Quality_Manager.Storage.Stored_Entity;
       Logical_Remediation : String;
       Value               : out Quality_Manager.Storage.Schema.Dispatch;
       Result              : out Operation_Result) is
-      Stored   : Quality_Manager.Storage.Stored_Entity;
       Document : Jsonlib.Documents.Document;
       Root     : Jsonlib.Documents.Node;
       Revision : Natural;
@@ -292,11 +301,7 @@ package body Quality_Manager.Storage.Decoding is
       Complete : Boolean;
    begin
       Value := Empty_Dispatch;
-      Quality_Manager.Storage.Read
-        (Item, "active-dispatch:" & Logical_Remediation, Stored, Result);
-      if Result.Kind /= Success then
-         return;
-      elsif Stored.Kind /= Dispatch_Record or else Stored.Terminal then
+      if Stored.Kind /= Dispatch_Record or else Stored.Terminal then
          Result := Make_Result
            (Integrity_Error, "active dispatch identity is inconsistent", "qm.storage.dispatch-kind");
          return;
@@ -310,6 +315,7 @@ package body Quality_Manager.Storage.Decoding is
       Value.Active := True;
       Read_Fields (Complete);
       if not Complete then
+         Value := Empty_Dispatch;
          Result := Make_Result
            (Integrity_Error, "persisted active dispatch is incomplete", "qm.storage.dispatch-fields");
          return;
@@ -326,6 +332,20 @@ package body Quality_Manager.Storage.Decoding is
          Value := Empty_Dispatch;
          Result := Make_Result
            (Integrity_Error, "persisted dispatch cannot be decoded", "qm.storage.dispatch-decode");
+   end Decode_Active_Dispatch;
+
+   procedure Read_Active_Dispatch
+     (Item                : in out Quality_Manager.Storage.Store;
+      Logical_Remediation : String;
+      Value               : out Quality_Manager.Storage.Schema.Dispatch;
+      Result              : out Operation_Result) is
+      Stored : Quality_Manager.Storage.Stored_Entity;
+   begin
+      Value := Empty_Dispatch;
+      Quality_Manager.Storage.Read (Item, "active-dispatch:" & Logical_Remediation, Stored, Result);
+      if Result.Kind = Success then
+         Decode_Active_Dispatch (Stored, Logical_Remediation, Value, Result);
+      end if;
    end Read_Active_Dispatch;
 
    procedure Decode_Approval

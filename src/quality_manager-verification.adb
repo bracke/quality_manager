@@ -1,7 +1,6 @@
 with Ada.Strings;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
-with Interfaces;
 with Jsonlib.Documents;
 with Jsonlib.Errors;
 with Jsonlib.Parsers;
@@ -10,6 +9,8 @@ with Quality_Manager.Journal;
 with Quality_Manager.Integrations.Quality.Operations;
 with Quality_Manager.Storage.Records;
 with Quality_Manager.Storage.Schema;
+with Quality_Manager.Candidates;
+with Quality_Manager.Storage.Decoding;
 
 package body Quality_Manager.Verification is
    use type Jsonlib.Documents.Value_Kind;
@@ -20,6 +21,7 @@ package body Quality_Manager.Verification is
    use type Quality_Manager.Journal.Journal_State;
    use type Quality_Manager.Storage.Record_Kind;
    use type Quality_Manager.Results.Result_Kind;
+   use type Interfaces.Unsigned_64;
    use Quality_Manager.Results;
 
    Maximum_JSON : constant Positive := 16 * 1_024 * 1_024;
@@ -468,21 +470,12 @@ package body Quality_Manager.Verification is
    function Final_State
      (Decision : Verification_Decision;
       Request  : Remediation_Request) return Quality_Manager.Model.Work_State is
-      Retry : constant Retry_Action := Retry_For
-        (Decision.Outcome, Request.Attempts_Used, Request.Maximum_Attempts);
+      pragma Unreferenced (Request);
    begin
       if Decision.Verified then
          return Quality_Manager.Model.Verified;
-      elsif Retry = Replan_Remediation then
-         return Quality_Manager.Model.Planning;
-      elsif Retry = Start_New_Execution_Attempt then
-         return Quality_Manager.Model.Planning;
-      elsif Retry = Repair_Evidence then
-         return Quality_Manager.Model.Inconclusive;
-      elsif Retry = Escalate then
-         return Quality_Manager.Model.Needs_Intervention;
       else
-         return Quality_Manager.Model.Blocked;
+         return Quality_Manager.Model.Integration_Recovery;
       end if;
    end Final_State;
 
@@ -493,5 +486,7 @@ package body Quality_Manager.Verification is
       Native      : Quality_Manager.Integrations.Runner.Task_Snapshot;
       Request     : Remediation_Request;
       Decision    : out Verification_Decision;
-      Result      : out Operation_Result) is separate;
+      Result      : out Operation_Result;
+      Lease_Owner : String := "";
+      Lease_Generation, Now : Interfaces.Unsigned_64 := 0) is separate;
 end Quality_Manager.Verification;

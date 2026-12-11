@@ -19,6 +19,10 @@ procedure Integrate_Persisted
    Expected    : Interfaces.Unsigned_64 := 0;
    Resource    : Unbounded_String;
    Attempt_Number : Positive := 1;
+   Producer_Now : constant Interfaces.Unsigned_64 := Producer_Time;
+   Checked_Now : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64'Max (Now, Producer_Now);
+   Candidate : Quality_Manager.Candidates.Evidence;
+   Retained : Quality_Manager.Integrations.Runner.Task_Snapshot;
 
    function Lease_Available return Boolean is
       Expires : Interfaces.Unsigned_64;
@@ -40,7 +44,7 @@ procedure Integrate_Persisted
       Expected := Lease.Generation;
       Expires := Interfaces.Unsigned_64'Value
         (Ada.Strings.Fixed.Trim (To_String (Lease.Payload), Ada.Strings.Both));
-      if To_String (Lease.State) /= Lease_Owner and then Expires > Now then
+      if To_String (Lease.State) /= Lease_Owner and then Expires > Producer_Now then
          Result := Make_Result
            (Not_Ready, "another coordinator owns the project integration lease",
             "qm.integration.lease-owned");
@@ -64,7 +68,7 @@ procedure Integrate_Persisted
          Result := Make_Result
            (Invalid_Request, "persisted integration coordination is incomplete",
             "qm.integration.persisted-identity");
-      elsif Lease_Expires_At <= Now then
+      elsif Lease_Expires_At <= Checked_Now then
          Result := Make_Result
            (Invalid_Request, "persisted integration coordination is incomplete",
             "qm.integration.persisted-identity");
@@ -187,7 +191,37 @@ procedure Integrate_Persisted
       end if;
    end Prepare_Integration;
 
+
+   function Native_Drifted return Boolean is
+     (Candidate.Native.Project_Id /= Retained.Project_Identity or else Candidate.Native.Task_Id /= Retained.Task_Id
+     or else Candidate.Native.Task_Revision /= Retained.Task_Revision
+     or else Candidate.Native.Operation_Id /= Retained.Operation_Id
+     or else Candidate.Native.Source_Fingerprint /= Retained.Source_Fingerprint
+     or else Candidate.Native.Execution_Policy /= Retained.Execution_Policy
+     or else Candidate.Native.Generation /= Interfaces.Unsigned_64'Value (To_String (Retained.Execution_Generation))
+     or else Candidate.Native.Workspace_Id /= Retained.Workspace_Id
+     or else Candidate.Native.Invocation_Id /= Retained.Audit_Reference );
+
+   procedure Validate_Candidate is
+   begin
+      Quality_Manager.Storage.Read_Candidate (Store, Work_Id, Candidate, Result);
+      if Result.Kind /= Success then return; end if;
+      Result := Quality_Manager.Candidates.Validate (Candidate, Quality_Manager.Model.Awaiting_Integration);
+      if Result.Kind /= Success then return; end if;
+      Quality_Manager.Integrations.Runner.Execute (Runner, Request, Response);
+      Quality_Manager.Integrations.Runner.Decode_Snapshot (Response, Retained, Result);
+      if Result.Kind /= Success then return; end if;
+      Quality_Manager.Integrations.Runner.Validate_Execution (Retained, Request, Result);
+      if Result.Kind /= Success then return; end if;
+      if Native_Drifted
+      then
+         Result := Make_Result (Stale_Evidence, "qualified native execution changed", "qm.integration.candidate-drift");
+         return;
+      end if;
+   end Validate_Candidate;
+
    procedure Finish_Integration is
+      Stored_Work : Quality_Manager.Storage.Stored_Entity;
    begin
       if Result.Kind /= Success then
          return;
@@ -200,12 +234,16 @@ procedure Integrate_Persisted
            (Integrity_Error, "native integration returned incomplete source evidence",
             "qm.integration.result");
       else
-         Quality_Manager.Storage.Transition_Work
-           (Store, Work_Id, Quality_Manager.Model.Awaiting_Integration,
-            Quality_Manager.Model.Awaiting_Assessment,
-            "event:" & Work_Id & ":native:integrated",
-            "model_runner integrated the isolated workspace",
-            To_String (Snapshot.Source_Fingerprint), Result);
+         Quality_Manager.Storage.Read (Store, Work_Id, Stored_Work, Result);
+         if Result.Kind /= Success then return; end if;
+         Quality_Manager.Storage.Read (Store, "lease:" & To_String (Resource), Lease, Result);
+         if Result.Kind /= Success then return; end if;
+         Candidate.Integration_Operation := To_Unbounded_String (Operation_Name (Journal_Operation));
+         Candidate.Integrated_Native_Source := Snapshot.Source_Fingerprint;
+         Quality_Manager.Storage.Advance_Candidate
+           (Store, Candidate, Quality_Manager.Model.Awaiting_Integration, Quality_Manager.Model.Awaiting_Assessment,
+            Stored_Work.Generation, Lease_Owner, Lease.Generation, Now,
+            "model_runner integrated the independently qualified workspace", Result);
       end if;
    end Finish_Integration;
 begin
@@ -230,6 +268,8 @@ begin
    if Result.Kind /= Success then
       return;
    end if;
+   Validate_Candidate;
+   if Result.Kind /= Success then return; end if;
    Integrate_Or_Reconcile
      (Store, Runner, Journal_Operation, To_String (Resource), Lease_Owner,
       Expected, Expected + 1, Lease_Expires_At, Request, Snapshot, Result);

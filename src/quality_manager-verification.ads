@@ -1,4 +1,5 @@
 with Ada.Strings.Unbounded;
+with Interfaces;
 with Quality_Manager.Integrations.JSON_CLI;
 with Quality_Manager.Integrations.Improve;
 with Quality_Manager.Integrations.Quality;
@@ -287,7 +288,9 @@ package Quality_Manager.Verification is
       Native      : Quality_Manager.Integrations.Runner.Task_Snapshot;
       Request     : Remediation_Request;
       Decision    : out Verification_Decision;
-      Result      : out Quality_Manager.Results.Operation_Result);
+      Result      : out Quality_Manager.Results.Operation_Result;
+      Lease_Owner : String := "";
+      Lease_Generation, Now : Interfaces.Unsigned_64 := 0);
    --  Perform Verify Remediation.
    --  @param Store Store.
    --  @param Quality Quality.
@@ -296,4 +299,7 @@ package Quality_Manager.Verification is
    --  @param Request Request.
    --  @param Decision Decision.
    --  @param Result Result.
+   --  @param Lease_Owner Current project integration lease owner for candidate work.
+   --  @param Lease_Generation Exact project fence for candidate work.
+   --  @param Now Caller clock, checked against the producer clock when advancing candidate work.
 end Quality_Manager.Verification;

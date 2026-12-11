@@ -1,6 +1,11 @@
+with Ada.Calendar;
+with Ada.Calendar.Conversions;
+
 separate (Quality_Manager_Test_Suite)
 procedure Test_Maintenance_Cycle (Item : in out Fixture) is
    pragma Unreferenced (Item);
+   Current_Time : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64
+     (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
    Path      : constant String := "/tmp/quality-manager-maintenance.database";
    Store     : aliased Quality_Manager.Storage.Store;
    Scheduler : aliased Quality_Manager.Scheduler.Scheduler_Type;
@@ -267,7 +272,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Assert (Result.Kind = Quality_Manager.Results.Success,
               "expired exact maintenance approval is durable audit evidence");
       Quality_Manager.Maintenance.Reconcile_Authorized_Work
-        (Context, "7", 50, Result);
+        (Context, "7", Current_Time, Result);
       Quality_Manager.Storage.Decoding.Read_Work
         (Store, To_String (Remediation_Work), Work, Result);
 Assert (Result.Kind = Quality_Manager.Results.Success,
@@ -275,12 +280,12 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Assert (Work.State = Quality_Manager.Model.Awaiting_Approval,
          "expired approval cannot publish remediation");
       Approval.Approval_Id := To_Unbounded_String ("approval-maintenance");
-      Approval.Expires_At := 100;
+      Approval.Expires_At := Current_Time + 3_600;
       Quality_Manager.Storage.Records.Save (Store, Approval, Result);
       Assert (Result.Kind = Quality_Manager.Results.Success,
               "current exact maintenance approval is durable");
       Quality_Manager.Maintenance.Reconcile_Authorized_Work
-        (Context, "7", 50, Result);
+        (Context, "7", Current_Time, Result);
       Assert
         (Result.Kind = Quality_Manager.Results.Success,
          "maintenance publishes and executes exact authorized work: "
@@ -288,20 +293,39 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Quality_Manager.Storage.Decoding.Read_Work
         (Store, To_String (Remediation_Work), Work, Result);
 Assert (Result.Kind = Quality_Manager.Results.Success,
-         "authorized maintenance completes independent verification, got "
+         "maintenance retains the ended native candidate, got "
          & Quality_Manager.Model.Work_State'Image (Work.State));
-      Assert (Work.State = Quality_Manager.Model.Verified,
-         "authorized maintenance completes independent verification, got "
+      Assert (Work.State = Quality_Manager.Model.Awaiting_Candidate,
+         "native success awaits independent candidate qualification, got "
          & Quality_Manager.Model.Work_State'Image (Work.State));
       Quality_Manager.Storage.List
         (Store, Quality_Manager.Storage.Verification_Record, Values, 10, Result);
 Assert (Result.Kind = Quality_Manager.Results.Success,
-         "maintenance retains exact post-remediation verification evidence");
-      Assert (Natural (Values.Length) = 1,
-         "maintenance retains exact post-remediation verification evidence");
-      Assert (Ada.Strings.Fixed.Index
-           (To_String (Values.First_Element.Payload), """assessment_run"":4") > 0,
-         "maintenance retains exact post-remediation verification evidence");
+         "maintenance can inspect independent verification evidence");
+      Assert (Natural (Values.Length) = 0,
+         "unqualified native completion cannot invent successful independent verification");
+      declare
+         procedure Complete_Qualified_Path is
+            Now : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64
+              (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
+         begin
+            Qualify_Candidate_Fixture (Store, To_String (Remediation_Work));
+            Quality_Manager.Maintenance.Reconcile_Authorized_Work (Context, "7", Now, Result);
+            Assert (Result.Kind = Quality_Manager.Results.Success,
+                    "qualified candidate integrates and verifies: " & Quality_Manager.Results.Message (Result));
+            Quality_Manager.Storage.Decoding.Read_Work (Store, To_String (Remediation_Work), Work, Result);
+            Assert (Result.Kind = Quality_Manager.Results.Success and then Work.State = Quality_Manager.Model.Verified,
+                    "only independently qualified and finally verified maintenance is successful");
+            Quality_Manager.Storage.List (Store, Quality_Manager.Storage.Verification_Record, Values, 10, Result);
+            Assert (Result.Kind = Quality_Manager.Results.Success and then Natural (Values.Length) = 2,
+                    "both preliminary qualification and authoritative final verification are retained");
+            Assert ((for some Value of Values => Ada.Strings.Fixed.Index
+                      (To_String (Value.Payload), """assessment_run"":4") > 0),
+                    "maintenance retains exact post-remediation verification evidence");
+         end Complete_Qualified_Path;
+      begin
+         Complete_Qualified_Path;
+      end;
    end;
    declare
       Project : constant Quality_Manager.Identities.Project_Key :=
@@ -352,7 +376,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
    begin
       Quality_Manager.Storage.Records.Save (Store, Stale_Work, Result);
       Save_Mapping (Stale_Work, "TASK-001");
-      Quality_Manager.Maintenance.Reconcile_Authorized_Work (Context, "7", 50, Result);
+      Quality_Manager.Maintenance.Reconcile_Authorized_Work (Context, "7", Current_Time, Result);
       Quality_Manager.Storage.Decoding.Read_Work
         (Store, To_String (Stale_Work.Work_Id), Loaded_Work, Result);
 Assert (Result.Kind = Quality_Manager.Results.Success,
@@ -362,7 +386,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
 
       Quality_Manager.Storage.Records.Save (Store, Invalid_Work, Result);
       Save_Mapping (Invalid_Work, "TASK-OTHER");
-      Quality_Manager.Maintenance.Reconcile_Authorized_Work (Context, "7", 50, Result);
+      Quality_Manager.Maintenance.Reconcile_Authorized_Work (Context, "7", Current_Time, Result);
       Quality_Manager.Storage.Decoding.Read_Work
         (Store, To_String (Invalid_Work.Work_Id), Loaded_Work, Result);
 Assert (Result.Kind = Quality_Manager.Results.Success,
@@ -371,7 +395,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          "maintenance escalates an invalid native publication mapping");
 
       Quality_Manager.Storage.Records.Save (Store, Executing_Work, Result);
-      Quality_Manager.Maintenance.Reconcile_Authorized_Work (Context, "7", 50, Result);
+      Quality_Manager.Maintenance.Reconcile_Authorized_Work (Context, "7", Current_Time, Result);
       Quality_Manager.Storage.Decoding.Read_Work
         (Store, To_String (Executing_Work.Work_Id), Loaded_Work, Result);
 Assert (Result.Kind = Quality_Manager.Results.Success,
@@ -383,7 +407,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Quality_Manager.Storage.Records.Save (Store, Missing_Baseline_Work, Result);
       Assert (Result.Kind = Quality_Manager.Results.Success,
               "maintenance verification fixture without a baseline persists");
-      Quality_Manager.Maintenance.Reconcile_Authorized_Work (Context, "7", 50, Result);
+      Quality_Manager.Maintenance.Reconcile_Authorized_Work (Context, "7", Current_Time, Result);
       Quality_Manager.Storage.Decoding.Read_Work
         (Store, To_String (Missing_Baseline_Work.Work_Id), Loaded_Work, Result);
 Assert (Result.Kind = Quality_Manager.Results.Success,

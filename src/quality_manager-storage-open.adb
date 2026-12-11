@@ -138,7 +138,7 @@ procedure Open
    begin
       if Entity.Kind /= Metadata_Record then return False;
       elsif To_String (Entity.State) /= Number_Image (Current_Schema_Version)
-        and then not (Upgrade_Schema and then Writable and then To_String (Entity.State) = "1")
+        and then not (Upgrade_Schema and then Writable and then To_String (Entity.State) in "1" | "2")
       then return False;
       elsif Payload'Length <= Prefix'Length then return False;
       else return Payload (Payload'First .. Payload'First + Prefix'Length - 1) = Prefix;
@@ -154,6 +154,41 @@ procedure Open
       Metadata : Stored_Entity;
       Prefix   : constant String := "installation_identity=";
 
+      function Legacy_Blob_Header return Boolean is
+         Key : constant String := To_String (Entity.Entity_Key);
+         Bytes : constant String := To_String (Entity.Payload);
+      begin
+         return To_String (Metadata.State) = "2" and then To_String (Entity.State) = "JOURNAL_BLOB_V1"
+           and then Entity.Terminal and then Entity.Generation = 1 and then Key'Length >= 12
+           and then Key (1 .. 8) = "journal:" and then Bytes'Length in 2 .. 512
+           and then Bytes'Length mod 2 = 0
+           and then (for all Byte of Bytes => Byte in '0' .. '9' | 'a' .. 'f');
+      end Legacy_Blob_Header;
+
+      function Valid_Legacy_Blob return Boolean is
+         Key : constant String := To_String (Entity.Entity_Key);
+         Cut : Natural;
+         Binding_Start : Natural;
+         Operation : Interfaces.Unsigned_64;
+         Index : Positive;
+      begin
+         if not Legacy_Blob_Header then return False; end if;
+         Cut := Ada.Strings.Fixed.Index (Key, ":", From => 9);
+         if Cut = 0 then return False; end if;
+         Operation := Interfaces.Unsigned_64'Value (Key (9 .. Cut - 1));
+         if Operation = 0 or else Key (9 .. Cut - 1) /=
+           Ada.Strings.Fixed.Trim (Operation'Image, Ada.Strings.Both)
+         then return False; end if;
+         Binding_Start := Cut + 1;
+         Cut := Ada.Strings.Fixed.Index (Key, ":", From => Binding_Start);
+         if Cut = 0 or else Key (Binding_Start .. Cut - 1) not in "request_binding" | "request_context"
+         then return False; end if;
+         Index := Positive'Value (Key (Cut + 1 .. Key'Last));
+         return Index <= 64 and then Key (Cut + 1 .. Key'Last) = Number_Image (Index);
+      exception
+         when Constraint_Error => return False;
+      end Valid_Legacy_Blob;
+
       procedure Read_Metadata is
       begin
          Find_In_Transaction (Item, Tx, "metadata:schema", Metadata, Status);
@@ -161,7 +196,7 @@ procedure Open
             Database.Transactions.Rollback (Tx);
             Result := Make_Result
               (Incompatible_Contract, "unsupported coordinator schema metadata", "qm.storage.schema");
-         else Upgrade := To_String (Metadata.State) = "1";
+         else Upgrade := To_String (Metadata.State) /= Number_Image (Current_Schema_Version);
          end if;
       end Read_Metadata;
 
@@ -187,12 +222,20 @@ procedure Open
             end if;
             Item.Store_Id := To_Unbounded_String
               (To_String (Entity.Payload) (Prefix'Length + 1 .. To_String (Entity.Payload)'Last));
-            Upgrade := To_String (Entity.State) = "1";
+            Upgrade := To_String (Entity.State) /= Number_Image (Current_Schema_Version);
             Metadata := Entity;
          elsif Upgrade then
-            if Entity.Kind = Metadata_Record then
+            if Entity.Kind = Metadata_Record and then Valid_Legacy_Blob then
+               Result := Make_Result (Success);
+            elsif Entity.Kind in Metadata_Record | Candidate_Record then
                Result := Make_Result
-                 (Incompatible_Contract, "unexpected metadata in schema-1 migration", "qm.storage.migration");
+                 (Incompatible_Contract, "unexpected record in legacy migration", "qm.storage.migration");
+            elsif Entity.Kind = Work_Item_Record and then To_String (Entity.State) in
+              "AWAITING_CANDIDATE" | "CANDIDATE_ASSESSING" | "CANDIDATE_VERIFYING" | "CANDIDATE_QUALIFIED" |
+              "INTEGRATION_RECOVERY"
+            then
+               Result := Make_Result
+                 (Incompatible_Contract, "candidate lifecycle appears in a legacy schema", "qm.storage.migration");
             else
                Result := Validate_Entity (Entity);
             end if;

@@ -28,8 +28,20 @@ package body Quality_Manager.Transitions is
         [Executing | Blocked | Cancelled | Superseded | Needs_Intervention => True,
          others => False],
       Executing =>
-        [Queued | Awaiting_Integration | Blocked | Failed | Cancelled | Inconclusive |
+        [Queued | Awaiting_Candidate | Awaiting_Assessment | Blocked | Failed | Cancelled | Inconclusive |
          Needs_Intervention => True,
+         others => False],
+      Awaiting_Candidate =>
+        [Candidate_Assessing | Blocked | Failed | Cancelled | Inconclusive | Needs_Intervention => True,
+         others => False],
+      Candidate_Assessing =>
+        [Candidate_Verifying | Blocked | Failed | Cancelled | Inconclusive | Needs_Intervention => True,
+         others => False],
+      Candidate_Verifying =>
+        [Candidate_Qualified | Blocked | Failed | Cancelled | Inconclusive | Needs_Intervention => True,
+         others => False],
+      Candidate_Qualified =>
+        [Awaiting_Integration | Awaiting_Candidate | Blocked | Failed | Cancelled | Needs_Intervention => True,
          others => False],
       Awaiting_Integration =>
         [Awaiting_Assessment | Blocked | Failed | Cancelled | Inconclusive | Needs_Intervention => True,
@@ -38,18 +50,22 @@ package body Quality_Manager.Transitions is
         [Verifying | Blocked | Failed | Inconclusive | Needs_Intervention => True,
          others => False],
       Verifying =>
-        [Verified | Planning | Blocked | Failed | Inconclusive | Needs_Intervention => True,
+        [Verified | Integration_Recovery | Needs_Intervention => True,
+         others => False],
+      Integration_Recovery =>
+        [Awaiting_Assessment | Planning | Blocked | Failed | Needs_Intervention => True,
          others => False],
       Blocked =>
-        [Planning | Awaiting_Approval | Publishable | Queued | Executing | Awaiting_Integration |
+        [Planning | Awaiting_Approval | Publishable | Queued | Executing | Awaiting_Candidate |
          Awaiting_Assessment | Verifying | Cancelled | Superseded | Needs_Intervention => True,
          others => False],
       Inconclusive =>
-        [Planning | Awaiting_Assessment | Verifying | Blocked | Failed | Cancelled | Needs_Intervention => True,
+        [Planning | Awaiting_Candidate | Awaiting_Assessment | Verifying | Blocked | Failed | Cancelled |
+         Needs_Intervention => True,
          others => False],
       Needs_Intervention =>
-        [Planning | Awaiting_Approval | Publishable | Queued | Awaiting_Integration | Awaiting_Assessment |
-         Verifying | Blocked | Failed | Cancelled | Superseded => True,
+        [Planning | Awaiting_Approval | Publishable | Queued | Awaiting_Candidate | Awaiting_Assessment |
+         Integration_Recovery | Verifying | Blocked | Failed | Cancelled | Superseded => True,
          others => False],
       Verified | Failed | Cancelled | Superseded => [others => False]];
 
