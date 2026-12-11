@@ -15,18 +15,21 @@ strict schemas and acceptance evidence are committed and entered in compatibilit
   requirement linking and dependency operations are public Ada APIs even where the headless CLI exposes only work.
 - Summary: read-only Reporting API, source-qualified reports, JSON envelope v1; exit 0 means report rendered, not
   every project compliant. Candidate reporting isolation requires an explicit upstream scope extension.
-- Quality Manager: schema-2 persistence with explicit schema-1 upgrade, exact identities, attempt budgets, assessment journals,
-  qualification contract 4, local checks 3, release evidence 2, bounded process execution and policy intersection.
+- Quality Manager: schema-3 persistence with explicit schema-1/2 upgrade, exact identities, fenced candidate lifecycle,
+  protected-resource decisions and complete candidate qualification; existing release qualification contract 4, local
+  checks 3, release evidence 2, bounded process execution and policy intersection remain supported.
 
 ## Required versioned additions
 
 | Contract | Producer | Consumer | Mandatory binding | Status |
 | --- | --- | --- | --- | --- |
-| assessment-operation-v1 | AQ | QM | operation/request digest, project, scope, source/policy/toolchain/dependency/profile/attempt, fenced state/run | producer CLI qualified in AQ 71ac77c, schema 8; durable registered-source consumption qualified in QM 3538cd9, coordinator schema 2 with explicit schema-1 upgrade; candidate execution remains missing |
-| candidate-assessment-v1 | AQ | QM, IMP | registered project/policy, immutable candidate descriptor, source/manifest, candidate run scope | missing |
-| candidate-workspace-v1 | MR | QM | execution/task/revision/workspace/generation/baseline/candidate/manifest/policy/changed files | missing |
+| assessment-operation-v1 | AQ | QM | operation/request digest, project, scope, source/policy/toolchain/dependency/profile/attempt, fenced state/run | owner CLI qualified and retained in AQ 7f33114, schema 8; durable registered-source consumption qualified in QM A05; complete candidate runtime adapter remains A14 |
+| candidate-assessment-v1 | AQ | QM, IMP | registered project/policy, immutable candidate descriptor, source/manifest, candidate run scope | owner API qualified in AQ 2cb2c57 and retained in 7f33114; genuine candidate measurement accepted; complete QM adapter remains A14 |
+| native-candidate-v1 | MR | QM, AQ, IMP | execution/task/revision/workspace/generation/baseline/candidate/manifest/policy/changed files | owner export/read API and declared CLI qualified in MR efe5dd86; replaces the earlier proposed candidate-workspace-v1 name; frozen primary baseline alias is preserved |
 | qualified-integration-v1 | QM / MR | MR / QM | exact qualified candidate, baseline, task/execution generation, verification, policy, fence/expiry | missing |
-| candidate-verification-v1 | IMP | QM | originating plan revision/task acceptance and exact candidate assessment; no premature task closure | missing |
+| candidate-verification-v1 | IMP | QM | originating plan revision/task acceptance and exact candidate assessment; no premature task closure | owner Ada API qualified in Improve 4db5676 with genuine exact candidate acceptance; complete QM runtime adapter remains A14 |
+| protected-resource-v1 | QM | QM | complete independent inventories, exact candidate/task/policy and separate durable protected-action grants | A11 owner component qualified in 31c20bd; no integration capability or model-supplied inventory authority |
+| candidate-qualification-v1 | QM | QM, MR | all seven independently bound witnesses, complete candidate, effective policy, coordinator fence and finite validity | A12 predicate/atomic receipt qualified in 5db197b; A13 native authorization and A14 actual adapters remain pending |
 | dependency-inventory-v1 | AQ | QM | resolved qualified source identities, production/test/build/tool kinds, mutable/immutable resolution | missing |
 | state-snapshot-v1 | state owners | QM | quiescence/snapshot generation, identities, required closure and committed checksums | not established |
 | resource-capabilities-v1 | MR / hostkit | QM | authoritative host/model capacity and unknown-state semantics | not established |

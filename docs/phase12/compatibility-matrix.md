@@ -5,11 +5,11 @@ that resemble proposed contracts. A dirty worktree or successful version probe i
 
 | Producer | Current consumer compatibility | Proposed Phase 12 additions | Gate |
 | --- | --- | --- | --- |
-| AQ d7d9cfb272838e34b6c1e6923ca593281cd72378 | legacy registered-source CLI/Reporting, schema 6 | assessment operation, candidate scope, dependencies, snapshots | blocked until producer acceptance/commit |
+| AQ 7f33114fa88f7070176d912d85239744ad5b5f59 | schema 8, durable assessment operation, immutable candidate assessment and reporting | dependencies and snapshots | assessment/candidate/reporting owner contracts qualified; complete candidate runtime orchestration remains A14 |
 | IMP 4db56761ed76139368bb8f9857a24ec585d0f387 | exact plan/content/revision, JSON v2, storage 8, distinct preliminary candidate API | read-only exact candidate verification; snapshots remain pending | candidate API qualified against AQ 7f33114 and MR efe5dd86; native programme receipt and pin-free publication remain pending |
-| MR f88d6ffed848ca26234405ff7dec1c68757bbdda | native Framework API and headless work-v1 capabilities probed | candidate export, qualified integration, resources, telemetry, snapshots | proposed, not available |
-| AQS d342411b9d1f4c7ad708cff975e32c5b64f0e982 | registered-source Reporting/read-only JSON v1 | explicit candidate isolation against changed AQ scope | depends on committed AQ change |
-| QM 31c20bd62f7a7dbfdc3e618d73705030bb8cfad7 | fenced lifecycle persistence, schema 3, candidate-evidence-v1, protected-resource-v1 decisions and initial maximum v2 | full qualification predicate, native authorization/source-domain consumer and operations | A10 persistence and A11 read-only protection qualified; schemas 1/2 require explicit writable migration; full runtime consumer and native programme receipt remain pending |
+| MR efe5dd86f706007d71b662d7fe6d2b61a6a32a5d | native Framework/headless work-v1 and immutable native-candidate-v1 export | qualified integration, resources, telemetry and snapshots | A06 export owner contract qualified in its independent checkout; primary frozen baseline alias is preserved; A13 integration guard remains pending |
+| AQS d7cc6e7f7f8dcdb88bfe14308cbbde50c8c328ec | source-qualified Reporting/read-only JSON with candidate isolation | later dependency and operational reporting | A08 reporting contract qualified against AQ 7f33114; native programme receipt remains pending |
+| QM 5db197b60a21ce1dc4d5460593b8da8623b8fccd | schema 3, fenced candidate lifecycle, protected-resource-v1 decisions, initial maximum v2 and complete candidate-qualification-v1 receipts | native authorization/source-domain consumer and operations | A10 through A12 owner contracts qualified; schemas 1/2 require explicit writable migration; full runtime consumer and native programme receipts remain pending |
 
 ## Verification receipt for each new producer contract
 
