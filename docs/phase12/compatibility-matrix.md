@@ -54,8 +54,16 @@ CLI and four shipped JSON schemas. Its clean qualification checkout passes stric
 13,915/15,194 production lines (91.58%) and the independent release checker. Summary at the same `acccaf10` revision
 passes strict compilation and 75/75 tests against this exact producer. New API documentation has zero warnings;
 existing unrelated warnings and GNATdoc diagnostics are retained. The owner source scan declares no SPARK.
-See [the CLI qualification record](assessment-cli-qualification.md). Native receipts, candidate execution and QM's
-durable consumer remain pending.
+See [the CLI qualification record](assessment-cli-qualification.md). Its consumer qualification follows below;
+native programme receipts and candidate execution remain pending.
+
+QM `3538cd97070abf42755911f6b266712dd2d12849` qualifies durable registered-source consumption of AQ `71ac77c`.
+Its clean qualification checkout passes 28/28 AUnit groups and complete 9,886/10,968 production lines (90.13%),
+warnings-as-errors validation, applicable Journal proof, GNATdoc, release checks and 5/5 native adapter acceptance
+groups. Coordinator schema 2 requires an explicit writable upgrade from schema 1. The real producer CLI agrees with
+the consumer request digest and retains run 1 after coordinator reopen and source drift. The fixture's incomplete
+compliance remains explicit. See [the consumer qualification record](durable-assessment-consumer-qualification.md).
+Native programme receipts and candidate integration remain pending.
 
 MR `c88e092e8c8d895a27555f241ef24cf462f561b2` passes 1,222/1,222 owner tests and 35,122 repository checks.
 Its strict instrumented native program completes a real Qwen3.5-4B coding trial: independent checks reject an

@@ -22,7 +22,7 @@ strict schemas and acceptance evidence are committed and entered in compatibilit
 
 | Contract | Producer | Consumer | Mandatory binding | Status |
 | --- | --- | --- | --- | --- |
-| assessment-operation-v1 | AQ | QM | operation/request digest, project, scope, source/policy/toolchain/dependency/profile/attempt, fenced state/run | registered-source preparation, execution, fenced recovery, atomic terminal publication and capabilities/request/start/status/recover/cancel CLI qualified and integrated in AQ 71ac77c; schema 8; candidate execution and QM consumer eligibility remain missing |
+| assessment-operation-v1 | AQ | QM | operation/request digest, project, scope, source/policy/toolchain/dependency/profile/attempt, fenced state/run | producer CLI qualified in AQ 71ac77c, schema 8; durable registered-source consumption qualified in QM 3538cd9, coordinator schema 2 with explicit schema-1 upgrade; candidate execution remains missing |
 | candidate-assessment-v1 | AQ | QM, IMP | registered project/policy, immutable candidate descriptor, source/manifest, candidate run scope | missing |
 | candidate-workspace-v1 | MR | QM | execution/task/revision/workspace/generation/baseline/candidate/manifest/policy/changed files | missing |
 | qualified-integration-v1 | QM / MR | MR / QM | exact qualified candidate, baseline, task/execution generation, verification, policy, fence/expiry | missing |
