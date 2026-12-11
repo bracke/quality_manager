@@ -46,8 +46,16 @@ checkout passes strict builds, 64/64 tests, complete 13,586/14,854 production li
 checker. Summary `acccaf10fc7d15d7db9af4abf4dad64dab7bbbbd` freshly passes strict compilation and 75/75 compatibility
 tests against that exact producer source. New API documentation has no documentation warnings; existing unrelated
 warnings and GNATdoc package-renaming diagnostics are retained. The owner source scan finds no SPARK declaration.
-See [the qualification record](assessment-execution-qualification.md). Native receipts, the operation CLI, candidate
-execution and QM's durable consumer remain pending; the frozen five-producer baseline is unchanged.
+See [the qualification record](assessment-execution-qualification.md). This execution qualification precedes the CLI
+contract below; the frozen five-producer baseline is unchanged.
+
+AQ `71ac77c0114fe0947b30c2cc6615151ace643de6` is integrated on main with the strict six-action assessment operation
+CLI and four shipped JSON schemas. Its clean qualification checkout passes strict builds, 66/66 tests, complete
+13,915/15,194 production lines (91.58%) and the independent release checker. Summary at the same `acccaf10` revision
+passes strict compilation and 75/75 tests against this exact producer. New API documentation has zero warnings;
+existing unrelated warnings and GNATdoc diagnostics are retained. The owner source scan declares no SPARK.
+See [the CLI qualification record](assessment-cli-qualification.md). Native receipts, candidate execution and QM's
+durable consumer remain pending.
 
 MR `c88e092e8c8d895a27555f241ef24cf462f561b2` passes 1,222/1,222 owner tests and 35,122 repository checks.
 Its strict instrumented native program completes a real Qwen3.5-4B coding trial: independent checks reject an
