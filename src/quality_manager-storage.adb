@@ -267,12 +267,19 @@ package body Quality_Manager.Storage is
       Result := Make_Result (Success);
    end Close_Store;
 
+   procedure Open_Store
+     (Item : in out Store; Path : String; Writable : Boolean;
+      Result : out Operation_Result; Upgrade_Schema : Boolean := False) is separate;
+
    procedure Open
      (Item     : in out Store;
       Path     : String;
       Writable : Boolean;
       Result   : out Operation_Result;
       Upgrade_Schema : Boolean := False) is separate;
+
+   procedure With_Independent_Writer
+     (Item : in out Store; Work : not null access procedure; Result : out Operation_Result) is separate;
 
    procedure Close (Item : in out Store; Result : out Operation_Result) is
       Guard : Serialization (Item.Gate'Access);
@@ -283,10 +290,16 @@ package body Quality_Manager.Storage is
 
    function Is_Open (Item : Store) return Boolean is (Item.Opened and then Database.Is_Open (Item.DB));
    function Identity (Item : Store) return String is (To_String (Item.Store_Id));
+   function Location (Item : Store) return String is (if Is_Open (Item) then To_String (Item.Store_Path) else "");
 
    function Qualification_Key (Key : String) return Boolean is
      (Ada.Strings.Fixed.Index (Key, "candidate-qualification:") = 1
-      or else Ada.Strings.Fixed.Index (Key, "qualification-evidence:") = 1);
+      or else Ada.Strings.Fixed.Index (Key, "qualification-evidence:") = 1
+      or else Ada.Strings.Fixed.Index (Key, "integration-context:") = 1
+      or else Ada.Strings.Fixed.Index (Key, "integration-authorization:") = 1
+      or else Ada.Strings.Fixed.Index (Key, "integration-outcome:") = 1
+      or else Ada.Strings.Fixed.Index (Key, "integration-work:") = 1
+      or else Ada.Strings.Fixed.Index (Key, "integration-fence:") = 1);
 
    procedure Put
      (Item   : in out Store;
@@ -492,7 +505,8 @@ package body Quality_Manager.Storage is
       Prefix, Value : String; Next_Id : in out Positive; Status : in out Database.Status.Result);
    procedure Read_Blob
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;
-      Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result);
+      Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result;
+      Maximum : Positive := 16_384);
 
    procedure Read_Qualification_In_Transaction
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;
@@ -504,6 +518,48 @@ package body Quality_Manager.Storage is
 
    procedure Read_Qualification
      (Item : in out Store; Digest : String; Payload : out Unbounded_String; Result : out Operation_Result) is separate;
+
+   procedure Process_Qualified_Integration
+     (Item : in out Store; Context : String; Now : Interfaces.Unsigned_64; Authorize : Boolean;
+      Reply : out Unbounded_String; Result : out Operation_Result) is separate;
+
+   procedure Prepare_Qualified_Integration
+     (Item : in out Store; Context : String; Now : Interfaces.Unsigned_64; Result : out Operation_Result) is
+      Unused : Unbounded_String;
+   begin
+      Process_Qualified_Integration (Item, Context, Now, False, Unused, Result);
+   end Prepare_Qualified_Integration;
+
+   procedure Authorize_Qualified_Integration
+     (Item : in out Store; Request : String; Now : Interfaces.Unsigned_64;
+      Reply : out Unbounded_String; Result : out Operation_Result) is separate;
+
+   procedure Read_Integration_Context
+     (Item : in out Store; Operation : String; Context : out Unbounded_String;
+      Result : out Operation_Result) is separate;
+
+   procedure Read_Work_Integration_Context
+     (Item : in out Store; Work_Id : String; Context : out Unbounded_String; Result : out Operation_Result) is separate;
+
+   function Operation_Key (Operation : Quality_Manager.Identities.Operation_Id) return String;
+
+   procedure Integration_Outcome
+     (Item : in out Store; Operation : String; Payload : in out Unbounded_String;
+      Writing : Boolean; Result : out Operation_Result) is separate;
+
+   procedure Record_Integration_Outcome
+     (Item : in out Store; Operation, Payload : String; Result : out Operation_Result) is
+      Value : Unbounded_String := To_Unbounded_String (Payload);
+   begin
+      Integration_Outcome (Item, Operation, Value, True, Result);
+   end Record_Integration_Outcome;
+
+   procedure Read_Integration_Outcome
+     (Item : in out Store; Operation : String; Payload : out Unbounded_String; Result : out Operation_Result) is
+   begin
+      Payload := Null_Unbounded_String;
+      Integration_Outcome (Item, Operation, Payload, False, Result);
+   end Read_Integration_Outcome;
 
    procedure Advance_Candidate
      (Item : in out Store;
@@ -802,7 +858,8 @@ package body Quality_Manager.Storage is
 
    procedure Read_Blob
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;
-      Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result) is separate;
+      Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result;
+      Maximum : Positive := 16_384) is separate;
 
    procedure Store_Operation_Blob
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;

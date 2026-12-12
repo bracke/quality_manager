@@ -1,5 +1,6 @@
 with Ada.Calendar;
 with Ada.Calendar.Conversions;
+with QM_Qualified_Adapter_Fixture;
 
 separate (Quality_Manager_Test_Suite)
 procedure Qualify_Candidate_Fixture
@@ -17,6 +18,7 @@ procedure Qualify_Candidate_Fixture
    Fence : Interfaces.Unsigned_64;
    Owner : Unbounded_String;
    Resource : Unbounded_String;
+   Context : Quality_Manager.Integration_Contexts.Context;
 
    function Digest (Label : String) return Unbounded_String is
      (To_Unbounded_String (Quality_Manager.Identities.Canonical_Digest
@@ -53,12 +55,14 @@ begin
    Value.Candidate_Source := To_Unbounded_String ("integrated-source");
    Advance (Awaiting_Candidate, Candidate_Assessing);
    Value.Assessment_Run := 3;
-   Advance (Candidate_Assessing, Candidate_Verifying);
    Value.Preliminary_Report := To_Unbounded_String
      ("preliminary-candidate-sha256-v1:" & To_String (Digest ("preliminary")));
    Value.Target_Satisfied := True;
-   Record_Qualification_Fixture (Store, Value, To_String (Owner), Fence, Now, Result);
+   Advance (Candidate_Assessing, Candidate_Verifying);
+   QM_Qualified_Adapter_Fixture.Qualify (Store, Value, Owner, Fence, Now, Context, Result);
    Assert (Result.Kind = Success, "fixture complete independent qualification retained: " & Message (Result));
    Advance (Candidate_Verifying, Candidate_Qualified);
    Advance (Candidate_Qualified, Awaiting_Integration);
+   QM_Qualified_Adapter_Fixture.Prepare (Store, Context, Now, Result);
+   Assert (Result.Kind = Success, "fixture prepares exact qualified integration authority: " & Message (Result));
 end Qualify_Candidate_Fixture;

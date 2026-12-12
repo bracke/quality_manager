@@ -117,4 +117,18 @@ package Quality_Manager.Protection is
    --  @param Now Trusted coordinator evaluation time.
    --  @param Value Inspectable evidence, Approved false on every failure.
    --  @param Result Normalized decision result; no source or store mutations occur.
+   procedure Validate_Grant
+     (Stored : Quality_Manager.Storage.Stored_Entity;
+      Work : Quality_Manager.Storage.Schema.Work_Item;
+      Action, Content, Policy : String; Now : Interfaces.Unsigned_64;
+      Expires_At : out Interfaces.Unsigned_64; Result : out Quality_Manager.Results.Operation_Result);
+   --  Validate one independently read immutable approval without reopening storage or checking revocation implicitly.
+   --  @param Stored Exact approved row read by the caller in its own snapshot or admission transaction.
+   --  @param Work Exact immutable owning work and plan.
+   --  @param Action Explicit versioned permission, distinct for protection and integration.
+   --  @param Content Exact requested operation or protected-change digest.
+   --  @param Policy Exact effective policy digest.
+   --  @param Now Trusted current evaluation time.
+   --  @param Expires_At Exclusive valid grant deadline, zero on failure.
+   --  @param Result Full grant validation; the caller must also reject live revocation in its own transaction.
 end Quality_Manager.Protection;

@@ -1,3 +1,10 @@
+with GNAT.SHA256;
+with Quality_Manager.Candidates;
+with Quality_Manager.Integration_Contracts;
+with Quality_Manager.Integration_Contexts;
+with Quality_Manager.Integrations.Runner;
+with Quality_Manager.Integrations.JSON_CLI;
+
 separate (Quality_Manager.Releases)
 procedure Resolve_Provenance
   (Item : in out Context; Candidate : Storage.Schema.Release;
@@ -28,12 +35,20 @@ procedure Resolve_Provenance
          when Storage.Attempt_Record => Append (References.Native_Audit, Text & ASCII.LF);
          when Storage.Verification_Record => Append (References.Regression_Evidence, Text & ASCII.LF);
          when Storage.Journal_Record =>
-            if Ada.Strings.Fixed.Index (To_String (Value.Payload), "kind=model-runner-") = 1 then
+            if Ada.Strings.Fixed.Index (To_String (Value.Payload), "kind=model-runner-") = 1
+              or else Ada.Strings.Fixed.Index (To_String (Value.Payload), "kind=qualified-native-integration-v1") = 1
+            then
                Append (References.Native_Audit, Text & ASCII.LF);
             elsif Ada.Strings.Fixed.Index (To_String (Value.Payload), "kind=authoritative-assessment") = 1 then
                Append (References.Regression_Evidence, Text & ASCII.LF);
             else
                Append (References.Improve_Audit, Text & ASCII.LF);
+            end if;
+         when Storage.Event_Record =>
+            if Ada.Strings.Fixed.Index (To_String (Value.Entity_Key), "integration-authorization:") = 1 then
+               Append (References.Authorization_Audit, Text & ASCII.LF);
+            elsif Ada.Strings.Fixed.Index (To_String (Value.Entity_Key), "integration-") = 1 then
+               Append (References.Native_Audit, Text & ASCII.LF);
             end if;
          when others => null;
       end case;
@@ -106,6 +121,95 @@ procedure Resolve_Provenance
             Pin_Assessment_Binding (Operation, Key, Work_Id);
          end if;
       end Pin_Journal;
+
+      procedure Pin_Blob
+        (Key : String; Kind : Storage.Record_Kind; Maximum : Positive; Expected_Length : Natural := 0) is
+         Header : Storage.Stored_Entity;
+      begin
+         Read (Key, Kind, Header);
+         declare
+            Pointer : constant String := To_String (Header.Payload);
+            Colon : Natural := 0;
+         begin
+            for Index in Pointer'Range loop
+               if Pointer (Index) = ':' then Colon := Index; end if;
+            end loop;
+            Require (Colon > Pointer'First and then Colon < Pointer'Last, "immutable blob reference");
+            declare
+               Size : constant String := Pointer (Colon + 1 .. Pointer'Last);
+               Length : constant Natural := Natural'Value (Size);
+            begin
+               Require (Length in 1 .. Maximum and then N (Length) = Size
+                 and then (Expected_Length = 0 or else Length = Expected_Length), "complete immutable blob size");
+               Pin (Key, Kind);
+               for Index in 1 .. (Length + 255) / 256 loop
+                  Pin (Key & ":payload:" & N (Index), Storage.Metadata_Record);
+               end loop;
+            end;
+         end;
+      end Pin_Blob;
+
+      procedure Pin_Qualified_Integration
+        (Work : Storage.Schema.Work_Item; Execution : Identities.Operation_Id; Verification_Key : String) is
+         package C renames Quality_Manager.Integration_Contracts;
+         Subject : Quality_Manager.Candidates.Evidence;
+         Context : Quality_Manager.Integration_Contexts.Context;
+         Context_Text, Outcome_Text, Qualification_Text : Unbounded_String;
+         Native : Quality_Manager.Integrations.Runner.Qualified_Outcome;
+         Response : Quality_Manager.Integrations.JSON_CLI.Response;
+      begin
+         Storage.Read_Candidate (Item.Database.all, To_String (Work.Work_Id), Subject, Result);
+         Require (Result.Kind = Success and then To_String (Subject.Final_Verification) = Verification_Key,
+                  "exact final candidate verification");
+         Storage.Read_Integration_Context
+           (Item.Database.all, To_String (Subject.Integration_Operation), Context_Text, Result);
+         Require (Result.Kind = Success, "complete qualified integration context");
+         Quality_Manager.Integration_Contexts.Decode (To_String (Context_Text), Context, Result);
+         Require (Result.Kind = Success and then Context.Work_Id = Work.Work_Id
+           and then C.Matches_Candidate (Context.Native, Subject, To_String (Work.Project.Canonical_Path))
+           and then To_String (Context.Native (C.Execution_Operation)) = Dispatch.Operation_Name (Execution),
+           "exact qualified integration subject");
+         Storage.Read_Integration_Outcome
+           (Item.Database.all, To_String (Subject.Integration_Operation), Outcome_Text, Result);
+         Require (Result.Kind = Success, "complete native application and original authority evidence");
+         Response := (Status => Make_Result (Success), Document => Outcome_Text, others => <>);
+         Quality_Manager.Integrations.Runner.Decode_Qualified_Outcome (Response, Context.Native, Native, Result);
+         Require (Result.Kind = Success and then Native.Snapshot.Source_Fingerprint = Subject.Integrated_Native_Source,
+                  "exact applied native source");
+         Storage.Read_Qualification
+           (Item.Database.all, To_String (Subject.Qualification_Digest), Qualification_Text, Result);
+         Require (Result.Kind = Success and then GNAT.SHA256.Digest (To_String (Qualification_Text)) =
+           To_String (Context.Native (C.Qualification_SHA256)), "complete independent qualification evidence");
+         Pin ("candidate-qualification:" & To_String (Subject.Qualification_Digest), Storage.Verification_Record);
+         Pin_Blob ("qualification-evidence:" & To_String (Subject.Qualification_Digest), Storage.Event_Record,
+                    16_384, Length (Qualification_Text));
+         Pin_Blob ("integration-context:" & To_String (Subject.Integration_Operation), Storage.Event_Record,
+                    Quality_Manager.Integration_Contexts.Maximum_Bytes, Length (Context_Text));
+         Pin_Blob ("integration-authorization:" & To_String (Subject.Integration_Operation),
+                    Storage.Event_Record, 16_384);
+         Pin_Blob ("integration-outcome:" & To_String (Subject.Integration_Operation), Storage.Event_Record,
+                    65_536, Length (Outcome_Text));
+         for Grant of Context.Grants loop
+            if Length (Grant) > 0 then Pin ("approval:" & To_String (Grant), Storage.Approval_Record); end if;
+         end loop;
+         Pin ("approval:" & To_String (Context.Integration_Approval), Storage.Approval_Record);
+         declare
+            Operation : constant Identities.Operation_Id := Identities.Operation_Identity
+              ("qualified-native-integration-v1", To_String (Subject.Integration_Operation));
+            Key : constant String := "journal:" & Ada.Strings.Fixed.Trim (Operation'Image, Ada.Strings.Both);
+            Blob : Unbounded_String;
+         begin
+            Pin_Journal (Operation, "qualified-native-integration-v1", To_String (Subject.Integration_Operation));
+            for Binding in Storage.Operation_Binding_Kind loop
+               Storage.Read_Operation_Binding (Item.Database.all, Operation, Binding, Blob, Result);
+               Require (Result.Kind = Success, "complete qualified journal binding");
+               for Index in 1 .. (Length (Blob) + 255) / 256 loop
+                  Pin (Key & ":" & (if Binding = Storage.Producer_Request then "request_binding" else "request_context")
+                       & ":" & N (Index), Storage.Metadata_Record);
+               end loop;
+            end loop;
+         end;
+      end Pin_Qualified_Integration;
 
       procedure Capture is
          Verifications : Storage.Entity_Vectors.Vector;
@@ -224,9 +328,7 @@ procedure Resolve_Provenance
                         end;
                      end loop;
                      Pin_Journal (Operation, "model-runner-execution");
-                     Pin_Journal (Identities.Operation_Identity
-                       ("model-runner-integration", To_String (Mapping.Dispatch_Id)), "model-runner-integration",
-                       Dispatch.Operation_Name (Operation));
+                     Pin_Qualified_Integration (Work, Operation, To_String (Verification.Entity_Key));
                      Pin_Journal (Identities.Operation_Identity
                        ("improve-approval", To_String (Work.Work_Id)), "improve-exact-approval",
                        "improve-approval:" & To_String (Work.Improve_Plan_Id));

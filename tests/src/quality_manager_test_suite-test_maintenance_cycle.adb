@@ -346,6 +346,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
             ("plan-content-sha256-v2:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
           Planned_Source_Fingerprint => To_Unbounded_String ("obsolete-source"),
           Effective_Policy_Digest => To_Unbounded_String ("policy"),
+          Protection_Policy_Digest => Null_Unbounded_String,
           State => State, Outcome => Quality_Manager.Model.No_Outcome));
 
       procedure Save_Mapping
@@ -435,6 +436,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          Improve_Content_SHA256 => Null_Unbounded_String,
          Planned_Source_Fingerprint => Null_Unbounded_String,
          Effective_Policy_Digest => Null_Unbounded_String,
+         Protection_Policy_Digest => Null_Unbounded_String,
          State => Quality_Manager.Model.Verified, Outcome => Quality_Manager.Model.Satisfied);
       Work_B : Quality_Manager.Storage.Schema.Work_Item := Work_A;
    begin

@@ -19,23 +19,25 @@ package body Quality_Manager.Identities is
 
    function Canonical_Digest (Fields : Identity_Field_Array) return String is
       use Ada.Streams;
-      Total : Natural := 0;
    begin
-      for Field of Fields loop
-         Total := Total + 1 + 8
-           + (case Field.Kind is
-                 when Text_Field   => Length (Field.Text),
-                 when Number_Field => 8);
-      end loop;
-
       declare
-         Data   : Stream_Element_Array (1 .. Stream_Element_Offset (Total));
+         Hash   : CryptoLib.Hashes.SHA256_Context;
+         Data   : Stream_Element_Array (1 .. 4_096);
          Cursor : Stream_Element_Offset := Data'First;
+
+         procedure Flush is
+         begin
+            if Cursor > Data'First then
+               CryptoLib.Hashes.Update (Hash, Data (Data'First .. Cursor - 1));
+               Cursor := Data'First;
+            end if;
+         end Flush;
 
          procedure Append_Byte (Value : Natural) is
          begin
             Data (Cursor) := Stream_Element (Value);
             Cursor := Cursor + 1;
+            if Cursor > Data'Last then Flush; end if;
          end Append_Byte;
 
          procedure Append_Unsigned (Value : Interfaces.Unsigned_64) is
@@ -53,6 +55,7 @@ package body Quality_Manager.Identities is
          Hex_Digits : constant String := "0123456789abcdef";
          Position   : Positive := Hex'First;
       begin
+         CryptoLib.Hashes.Initialize_SHA256 (Hash);
          for Field of Fields loop
             Append_Byte (Field_Kind'Pos (Field.Kind) + 1);
             case Field.Kind is
@@ -71,7 +74,8 @@ package body Quality_Manager.Identities is
             end case;
          end loop;
 
-         Digest := CryptoLib.Hashes.SHA256 (Data);
+         Flush;
+         Digest := CryptoLib.Hashes.Finalize (Hash);
          for Byte of Digest loop
             Hex (Position) := Hex_Digits (Natural (Byte) / 16 + 1);
             Hex (Position + 1) := Hex_Digits (Natural (Byte) mod 16 + 1);

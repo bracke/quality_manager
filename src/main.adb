@@ -20,6 +20,7 @@ with Quality_Manager.Release_Artifacts;
 with Quality_Manager.Reporting;
 with Quality_Manager.Results;
 with Quality_Manager.Storage;
+with Quality_Manager.Integration_Authority;
 
 procedure Main is
    --  Run the Quality Manager command-line application.
@@ -37,6 +38,16 @@ procedure Main is
         (Ada.Text_IO.Standard_Error, Quality_Manager.Results.Message (Result));
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
    end Report_Failure;
+
+   procedure Run_Integration_Authority is
+      Reply : Unbounded_String;
+   begin
+      Quality_Manager.Integration_Authority.Run
+        (To_String (Options.Database_Path), To_String (Options.Request_Path), Reply, Result);
+      if Result.Kind = Quality_Manager.Results.Success then Ada.Text_IO.Put_Line (To_String (Reply));
+      else Report_Failure;
+      end if;
+   end Run_Integration_Authority;
 
    function View_For
      (Command : Quality_Manager.CLI.Command_Kind) return Quality_Manager.Reporting.Operational_View is
@@ -319,6 +330,8 @@ begin
          Ada.Text_IO.Put_Line (Quality_Manager.CLI.Usage);
       when Quality_Manager.CLI.Version_Command =>
          Ada.Text_IO.Put_Line (Quality_Manager.Application_Name & " " & Quality_Manager.Version);
+      when Quality_Manager.CLI.Authorize_Integration_Command =>
+         Run_Integration_Authority;
       when Quality_Manager.CLI.Doctor_Command =>
          Run_Doctor;
       when Quality_Manager.CLI.Maintenance_Command =>

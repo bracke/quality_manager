@@ -6,6 +6,7 @@ with Quality_Manager.Model;
 with Quality_Manager.Results;
 with Quality_Manager.Storage;
 with Quality_Manager.Storage.Schema;
+with Quality_Manager.Integration_Contexts;
 
 --  Publishes, executes, and integrates authorized remediation tasks.
 package Quality_Manager.Dispatch is
@@ -125,6 +126,21 @@ package Quality_Manager.Dispatch is
    --  @param Runner Runner.
    --  @param Work_Id Work Id.
    --  @param Result Result.
+
+   procedure Integrate_Qualified
+     (Store : in out Quality_Manager.Storage.Store; Runner : Quality_Manager.Integrations.Runner.Adapter;
+      Context : Quality_Manager.Integration_Contexts.Context; Now : Interfaces.Unsigned_64;
+      Outcome : out Quality_Manager.Integrations.Runner.Qualified_Outcome;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Journal exact independently qualified integration, invoke native authority outside the database, and reconcile.
+   --  @param Store Writable coordinator store with complete candidate and qualification evidence.
+   --  @param Runner Existing native execution adapter; qualified capability is mandatory, with no legacy fallback.
+   --  @param Context Trusted complete owner-adapter evidence and exact operator grants.
+   --  @param Now Caller clock; every fresh admission also checks the producer clock.
+   --  @param Outcome Exact immutable native outcome; unavailable verification never becomes remediation success.
+   --  @param Result Successful application still requires independent registered-source assessment and verification.
+   --  An attached process fence that can reenter this store is refused before yielding its handle. Such callers
+   --  require an independent cancellation monitor; this operation never silently disables their fence.
 
    procedure Integrate_Persisted
      (Store            : in out Quality_Manager.Storage.Store;

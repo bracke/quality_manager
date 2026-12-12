@@ -89,6 +89,8 @@ package body Quality_Manager.Storage.Records is
             & ",""planned_source_fingerprint"":"
             & Q (To_String (Value.Planned_Source_Fingerprint))
             & ",""policy_digest"":" & Q (To_String (Value.Effective_Policy_Digest))
+            & (if Length (Value.Protection_Policy_Digest) = 0 then "" else
+                 ",""protection_policy_digest"":" & Q (To_String (Value.Protection_Policy_Digest)))
             & ",""outcome"":" & Q (Quality_Manager.Model.Outcome_Kind'Image (Value.Outcome)) & "}"),
          Terminal => Quality_Manager.Transitions.Is_Terminal (Value.State),
          Generation => 1);

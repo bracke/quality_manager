@@ -89,6 +89,7 @@ procedure Run_Cycle
          Improve_Content_SHA256 => Null_Unbounded_String,
          Planned_Source_Fingerprint => Null_Unbounded_String,
          Effective_Policy_Digest => Null_Unbounded_String,
+         Protection_Policy_Digest => Null_Unbounded_String,
          State => Quality_Manager.Model.Queued,
          Outcome => Quality_Manager.Model.No_Outcome);
    begin

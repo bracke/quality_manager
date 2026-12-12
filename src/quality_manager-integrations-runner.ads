@@ -2,6 +2,7 @@ with Ada.Strings.Unbounded;
 with Quality_Manager.Integrations.JSON_CLI;
 with Quality_Manager.Integrations.Processes;
 with Quality_Manager.Results;
+with Quality_Manager.Integration_Contracts;
 
 --  Adapts durable headless model_runner work operations.
 package Quality_Manager.Integrations.Runner is
@@ -170,6 +171,44 @@ package Quality_Manager.Integrations.Runner is
    --  Perform Validate Capabilities.
    --  @param Response Response.
    --  @param Result Result.
+
+   type Verification_State is (Unavailable_Verification, Succeeded_Verification, Failed_Verification);
+   --  Independent post-integration verification, distinct from successful source application.
+   --  @enum Unavailable_Verification Integration has no usable registered-source verification receipt.
+   --  @enum Succeeded_Verification Native verification explicitly passed with exact evidence.
+   --  @enum Failed_Verification Native verification explicitly failed; recovery is required.
+   type Qualified_Outcome is record
+      Snapshot : Task_Snapshot;
+      Verification : Verification_State := Unavailable_Verification;
+      Verification_Id : Ada.Strings.Unbounded.Unbounded_String;
+   end record;
+   --  Exact validated native application result; never infer verification success from integration alone.
+   --  @field Snapshot Native operation evidence bound to every retained execution member.
+   --  @field Verification Explicit independent native verification state.
+   --  @field Verification_Id Native verification receipt, mandatory on succeeded verification.
+   procedure Validate_Qualified_Capabilities
+     (Response : Quality_Manager.Integrations.JSON_CLI.Response;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Require the exact qualified-integration-v1 capability and explicit integrate-qualified command.
+   --  @param Response Native capabilities response.
+   --  @param Result Unsupported or missing qualified contracts are compatibility failures.
+   procedure Integrate_Qualified
+     (Item : Adapter; Expected : Quality_Manager.Integration_Contracts.Binding;
+      Response : out Quality_Manager.Integrations.JSON_CLI.Response; Timeout_Seconds : Positive := 3_600);
+   --  Invoke only native integrate-qualified with exact retained claim bytes in a private temporary directory.
+   --  @param Item Existing direct-argv native adapter.
+   --  @param Expected Complete independently retained native binding; never a model-generated permission.
+   --  @param Response Bounded native result; callers decode and journal it independently.
+   --  @param Timeout_Seconds Finite integration and verification deadline.
+   procedure Decode_Qualified_Outcome
+     (Response : Quality_Manager.Integrations.JSON_CLI.Response;
+      Expected : Quality_Manager.Integration_Contracts.Binding;
+      Value : out Qualified_Outcome; Result : out Quality_Manager.Results.Operation_Result);
+   --  Reject substituted claim, native provenance and unknown or inconsistent verification states.
+   --  @param Response Native qualified-integration-outcome-v1 envelope.
+   --  @param Expected Exact retained qualified request.
+   --  @param Value Complete validated result on success, empty on failure.
+   --  @param Result Integration may succeed with verification unavailable; this never certifies remediation success.
 
    procedure Decode_Snapshot
      (Response : Quality_Manager.Integrations.JSON_CLI.Response;

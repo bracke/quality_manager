@@ -1,4 +1,8 @@
 with Jsonlib.Serializers;
+with Quality_Manager.Integration_Contracts;
+with Quality_Manager.Integration_Contexts;
+with Quality_Manager.Integrations.Runner;
+with Quality_Manager.Integrations.JSON_CLI;
 
 separate (Quality_Manager.Storage)
 procedure Advance_Candidate
@@ -115,10 +119,73 @@ procedure Advance_Candidate
    end Check_Work;
 
    procedure Check_Fence is
+      Qualified : Boolean := False;
+
+      procedure Check_Qualified_Outcome is
+         package C renames Quality_Manager.Integration_Contracts;
+         Context_Row, Outcome_Row : Stored_Entity;
+         Context_Text, Outcome_Text : Unbounded_String;
+         Context : Quality_Manager.Integration_Contexts.Context;
+         Native : Quality_Manager.Integrations.JSON_CLI.Response;
+         Outcome : Quality_Manager.Integrations.Runner.Qualified_Outcome;
+         use type Quality_Manager.Integrations.Runner.Verification_State;
+         Operation : constant String := To_String (Value.Integration_Operation);
+
+         function Headers_Valid return Boolean is
+           (Context_Row.Kind = Event_Record and then Context_Row.Terminal and then Context_Row.Generation = 1
+            and then To_String (Context_Row.State) = "integration-context-v1"
+            and then Outcome_Row.Kind = Event_Record and then Outcome_Row.Terminal and then Outcome_Row.Generation = 1
+            and then To_String (Outcome_Row.State) = "qualified-integration-outcome-v1");
+
+         function Subject_Matches return Boolean is
+           (Context.Work_Id = Value.Work_Id
+            and then C.Matches_Candidate (Context.Native, Value, To_String (Typed_Work.Project.Canonical_Path))
+            and then Outcome.Snapshot.Source_Fingerprint = Value.Integrated_Native_Source
+            and then (New_State /= Awaiting_Assessment or else
+              (Context.Native (C.Lease_Owner) = To_Unbounded_String (Lease_Owner)
+               and then Interfaces.Unsigned_64'Value (To_String (Context.Native (C.Fence))) = Lease_Generation)));
+      begin
+         Find_In_Transaction (Item, Tx, "integration-outcome:" & Operation, Outcome_Row, Status);
+         if Status.Code = Database.Status.Not_Found then return;
+         elsif not Database.Status.Is_Ok (Status) then
+            Database.Transactions.Rollback (Tx);
+            Result := Database_Failure (Status, "read qualified application fence");
+            return;
+         end if;
+         if not Found ("integration-context:" & Operation, Context_Row) then return; end if;
+         if not Headers_Valid then
+            Reject (Integrity_Error, "qualified application headers disagree", "qm.candidate.application");
+            return;
+         end if;
+         Read_Blob (Item, Tx, "integration-context:" & Operation & ":payload", To_String (Context_Row.Payload),
+                    "integration-context-v1", Context_Text, Result, Quality_Manager.Integration_Contexts.Maximum_Bytes);
+         if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
+         Quality_Manager.Integration_Contexts.Decode (To_String (Context_Text), Context, Result);
+         if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
+         Read_Blob (Item, Tx, "integration-outcome:" & Operation & ":payload", To_String (Outcome_Row.Payload),
+                    "qualified-integration-outcome-v1", Outcome_Text, Result, 65_536);
+         if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
+         Native := (Status => Make_Result (Success), Document => Outcome_Text, others => <>);
+         Quality_Manager.Integrations.Runner.Decode_Qualified_Outcome (Native, Context.Native, Outcome, Result);
+         if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
+         if Outcome.Verification = Quality_Manager.Integrations.Runner.Failed_Verification then
+            Reject (Negative_Result, "failed native verification requires recovery", "qm.candidate.application-failed");
+            return;
+         end if;
+         if not Subject_Matches then
+            Reject (Integrity_Error, "qualified application provenance differs", "qm.candidate.application-binding");
+            return;
+         end if;
+         Qualified := New_State = Awaiting_Assessment;
+      end Check_Qualified_Outcome;
    begin
+      if New_State in Awaiting_Assessment | Verifying | Verified | Integration_Recovery then
+         Check_Qualified_Outcome;
+         if Result.Kind /= Success then return; end if;
+      end if;
       declare
          Resource : constant String :=
-           (if New_State in Awaiting_Assessment | Verifying | Verified | Integration_Recovery
+           (if not Qualified and then New_State in Awaiting_Assessment | Verifying | Verified | Integration_Recovery
             then "project-integration:" else "project-execution:") & Canonical_Digest
               ([Text_Value (To_String (Typed_Work.Project.Quality_Database_Id)),
                 Number_Value (Interfaces.Unsigned_64 (Typed_Work.Project.Quality_Project_Id)),

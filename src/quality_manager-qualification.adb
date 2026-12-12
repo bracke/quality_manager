@@ -34,6 +34,11 @@ package body Quality_Manager.Qualification is
    function Policy_Binding (Effective_Policy : String) return String is
      (Canonical_Digest ([Text_Value ("qm-qualification-policy-v1"), Text_Value (Effective_Policy)]));
 
+   function Policy_Binding (Quality_Policy, Protection_Policy : String) return String is
+     (if Protection_Policy = "" then Policy_Binding (Quality_Policy) else
+        Canonical_Digest
+          ([Text_Value ("qm-qualification-policy-v2"), Text_Value (Quality_Policy), Text_Value (Protection_Policy)]));
+
    function Unqualified_Progress (Value : Quality_Manager.Candidates.Evidence) return Boolean is
      (Length (Value.Qualification_Digest) = 0 and then Length (Value.Integration_Operation) = 0
       and then Length (Value.Integrated_Native_Source) = 0 and then Length (Value.Final_Verification) = 0);

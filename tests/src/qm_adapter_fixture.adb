@@ -8,6 +8,7 @@ with Quality_Manager.Identities;
 with Quality_Manager.Results;
 with Quality_Manager.Storage;
 with QM_Assessment_Operation_Fixture;
+with QM_Qualified_Adapter_Fixture;
 
 procedure QM_Adapter_Fixture is
    use type Quality_Manager.Results.Result_Kind;
@@ -15,6 +16,7 @@ procedure QM_Adapter_Fixture is
    Status : Integer := 0;
    Numeric_Mode : Boolean := False;
    Assessment_Handled : Boolean := False;
+   Qualified_Handled : Boolean := False;
    Integrated_Marker : constant String := "/tmp/qm-adapter-project-integrated";
    Retry_Marker : constant String := "/tmp/qm-adapter-retry-three";
 
@@ -542,7 +544,8 @@ procedure QM_Adapter_Fixture is
                """noninteractive"":true,""idempotent_operations"":true," &
                """operation_lookup"":true,""workspace_isolation"":true," &
                """semantic_conflict_resolution"":false,""commands"":" &
-               "[""inspect"",""execute"",""status"",""cancel"",""recover"",""integrate""]}");
+               "[""inspect"",""execute"",""status"",""cancel"",""recover"",""integrate"",""integrate-qualified""]," &
+               """qualified_integration_contract"":""qualified-integration-v1""}");
             Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);
             Done := True; return;
          elsif Ada.Strings.Fixed.Index (Text, "work cancel ") = 1 then
@@ -1085,6 +1088,7 @@ begin
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Exit_Status (Status));
    else
       QM_Assessment_Operation_Fixture (Assessment_Handled);
-      if not Assessment_Handled then Run_Structured; end if;
+      if not Assessment_Handled then QM_Qualified_Adapter_Fixture.Handle (Qualified_Handled); end if;
+      if not Assessment_Handled and then not Qualified_Handled then Run_Structured; end if;
    end if;
 end QM_Adapter_Fixture;

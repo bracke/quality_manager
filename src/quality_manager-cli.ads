@@ -36,7 +36,8 @@ package Quality_Manager.CLI is
       Release_Verify_Command,
       Release_SBOM_Command,
       Approve_Command,
-      Reject_Command);
+      Reject_Command,
+      Authorize_Integration_Command);
    --  Command Kind values.
    --  @enum Help_Command Help Command.
    --  @enum Version_Command Version Command.
@@ -65,6 +66,7 @@ package Quality_Manager.CLI is
    --  @enum Release_SBOM_Command Generate a CycloneDX SBOM.
    --  @enum Approve_Command Approve Command.
    --  @enum Reject_Command Reject Command.
+   --  @enum Authorize_Integration_Command Recheck exact prepared integration through the independent authority store.
    type Output_Format is (Terminal_Output, JSON_Output, Markdown_Output);
    --  Output Format values.
    --  @enum Terminal_Output Terminal Output.
@@ -79,6 +81,8 @@ package Quality_Manager.CLI is
       Project_Selector : Ada.Strings.Unbounded.Unbounded_String;
       Primary_Value    : Ada.Strings.Unbounded.Unbounded_String;
       Secondary_Value  : Ada.Strings.Unbounded.Unbounded_String;
+      Database_Path    : Ada.Strings.Unbounded.Unbounded_String;
+      Request_Path     : Ada.Strings.Unbounded.Unbounded_String;
       Dry_Run          : Boolean := False;
       Once             : Boolean := False;
    end record;
@@ -90,6 +94,8 @@ package Quality_Manager.CLI is
    --  @field Project_Selector Project Selector.
    --  @field Primary_Value Primary Value.
    --  @field Secondary_Value Secondary Value.
+   --  @field Database_Path Explicit independent authority database; no default configuration is consulted.
+   --  @field Request_Path Explicit bounded native request document, never a witness or approval packet.
    --  @field Dry_Run Dry Run.
    --  @field Once Once.
 

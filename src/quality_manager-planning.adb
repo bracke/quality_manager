@@ -12,6 +12,8 @@ with Quality_Manager.Integrations.JSON_CLI;
 with Quality_Manager.Journal;
 with Quality_Manager.Storage.Records;
 with Quality_Manager.Storage.Schema;
+with Quality_Manager.Policies;
+with Quality_Manager.Protection;
 
 package body Quality_Manager.Planning is
    use type Ada.Containers.Count_Type;
@@ -383,6 +385,8 @@ package body Quality_Manager.Planning is
                   Improve_Content_SHA256 => Plan.Content_SHA256,
                   Planned_Source_Fingerprint => To_Unbounded_String (Candidate_Source),
                   Effective_Policy_Digest => To_Unbounded_String (Policy_Digest),
+                  Protection_Policy_Digest => Quality_Manager.Protection.Effective_Policy
+                    (Quality_Manager.Policies.Initial_Maximum, Quality_Manager.Policies.Initial_Maximum).Digest,
                   State => Quality_Manager.Model.Awaiting_Approval,
                   Outcome => Quality_Manager.Model.Authorization_Required),
                Result);

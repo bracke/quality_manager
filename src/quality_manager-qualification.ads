@@ -93,6 +93,11 @@ package Quality_Manager.Qualification is
    --  Bind the coordinator's opaque frozen policy identity without assuming an upstream fingerprint algorithm.
    --  @param Effective_Policy Exact effective policy retained in the immutable work payload.
    --  @return Domain-separated SHA-256 used by every normalized qualification witness.
+   function Policy_Binding (Quality_Policy, Protection_Policy : String) return String;
+   --  Bind the upstream quality policy and independently frozen coordinator permission map as distinct domains.
+   --  @param Quality_Policy Exact upstream policy fingerprint retained in work and Improve provenance.
+   --  @param Protection_Policy Exact coordinator permission-map digest; empty only for retained legacy contracts.
+   --  @return Complete policy binding; the empty legacy case preserves its original one-policy digest.
    function Witness_Digest (Gate : Gate_Kind; Value : Witness) return String;
    --  Bind the predicate identity and every normalized evidence field.
    --  @param Gate Exact obligation.

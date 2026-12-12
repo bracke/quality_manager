@@ -1,7 +1,8 @@
 separate (Quality_Manager.Storage)
 procedure Read_Blob
   (Item : in out Store; Tx : in out Database.Transactions.Transaction;
-   Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result) is
+   Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result;
+   Maximum : Positive := 16_384) is
    Status : Database.Status.Result;
    Chunk : Stored_Entity;
    Header : constant String := "journal-blob-v1:";
@@ -27,7 +28,7 @@ procedure Read_Blob
          Size : constant String := Reference (Reference'First + Size_Start - 1 .. Reference'Last);
       begin
          Count := Natural'Value (Size);
-         if Count not in 1 .. 16_384 or else Size /= Number_Image (Count) then raise Invalid_Binding; end if;
+         if Count not in 1 .. Maximum or else Size /= Number_Image (Count) then raise Invalid_Binding; end if;
       end;
    end Read_Header;
 

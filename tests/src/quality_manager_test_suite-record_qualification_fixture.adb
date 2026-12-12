@@ -14,7 +14,8 @@ begin
    if Result.Kind /= Quality_Manager.Results.Success then return; end if;
    Packet.Candidate := Value;
    Packet.Candidate.Qualification_Digest := Null_Unbounded_String;
-   Packet.Policy_Digest := To_Unbounded_String (Q.Policy_Binding (To_String (Work.Effective_Policy_Digest)));
+   Packet.Policy_Digest := To_Unbounded_String (Q.Policy_Binding
+     (To_String (Work.Effective_Policy_Digest), To_String (Work.Protection_Policy_Digest)));
    Packet.Lease_Resource := To_Unbounded_String ("project-execution:" & Quality_Manager.Identities.Canonical_Digest
      ([Quality_Manager.Identities.Text_Value (To_String (Work.Project.Quality_Database_Id)),
        Quality_Manager.Identities.Number_Value (Interfaces.Unsigned_64 (Work.Project.Quality_Project_Id)),

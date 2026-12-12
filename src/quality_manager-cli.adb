@@ -36,7 +36,8 @@ package body Quality_Manager.CLI is
       (To_Unbounded_String ("release-verify"), Release_Verify_Command),
       (To_Unbounded_String ("release-sbom"), Release_SBOM_Command),
       (To_Unbounded_String ("approve"), Approve_Command),
-      (To_Unbounded_String ("reject"), Reject_Command)];
+      (To_Unbounded_String ("reject"), Reject_Command),
+      (To_Unbounded_String ("authorize-integration"), Authorize_Integration_Command)];
 
    function Command_For
      (Name : String; Command : out Command_Kind) return Boolean is
@@ -76,6 +77,8 @@ package body Quality_Manager.CLI is
       & "  release-sbom PINNED_MANIFEST OUTPUT" & ASCII.LF
       & "  approve RECORD | reject RECORD" & ASCII.LF
       & "            apply an exact, versioned authorization record" & ASCII.LF
+      & "  authorize-integration --database STORE --request FILE --format json" & ASCII.LF
+      & "            recheck already prepared independent integration authority" & ASCII.LF
       & "  help      show this help" & ASCII.LF
       & "  version   show the application version");
 
@@ -169,6 +172,21 @@ package body Quality_Manager.CLI is
            and then Value (Value'First .. Value'First + Prefix'Length - 1) = Prefix;
       end Starts_With;
 
+      procedure Set_Authority_Path (Argument, Value : String) is
+         Existing : constant Unbounded_String :=
+           (if Argument = "--database" then Item.Database_Path else Item.Request_Path);
+      begin
+         if Length (Existing) > 0 then
+            Fail (Argument & " may be supplied only once", "qm.cli.duplicate-option");
+         elsif Value'Length not in 1 .. 4_096 or else Value (Value'First) /= '/'
+           or else (for some Byte of Value => Byte < ' ' or else Byte = ASCII.DEL)
+         then
+            Fail (Argument & " requires an absolute path", "qm.cli.invalid-path");
+         elsif Argument = "--database" then Item.Database_Path := To_Unbounded_String (Value);
+         else Item.Request_Path := To_Unbounded_String (Value);
+         end if;
+      end Set_Authority_Path;
+
       procedure Process_Value_Option
         (Argument : String;
          Position : in out Positive) is
@@ -191,6 +209,13 @@ package body Quality_Manager.CLI is
             end if;
          elsif Argument'Length > 9 and then Argument (Argument'First .. Argument'First + 8) = "--format=" then
             Set_Format (Argument (Argument'First + 9 .. Argument'Last));
+         elsif Argument in "--database" | "--request" then
+            if Position = Arguments.Last_Index then
+               Fail (Argument & " requires an absolute path", "qm.cli.missing-value");
+            else
+               Position := Position + 1;
+               Set_Authority_Path (Argument, Arguments (Position));
+            end if;
          elsif Argument = "--project" then
             if Position = Arguments.Last_Index then
                Fail ("--project requires a selector", "qm.cli.missing-value");
@@ -226,7 +251,7 @@ package body Quality_Manager.CLI is
             Process_Value_Option (Argument, Position);
          elsif Argument = "--format" or else Starts_With (Argument, "--format=") then
             Process_Value_Option (Argument, Position);
-         elsif Argument = "--project" then
+         elsif Argument in "--project" | "--database" | "--request" then
             Process_Value_Option (Argument, Position);
          else
             Process_Flag_Option (Argument);
@@ -247,9 +272,27 @@ package body Quality_Manager.CLI is
          end if;
       end Process_Token;
 
+      procedure Validate_Authority_Options is
+      begin
+         if Item.Command = Authorize_Integration_Command then
+            if Length (Item.Database_Path) = 0 or else Length (Item.Request_Path) = 0 or else Item.Format /= JSON_Output
+              or else Item.Config_Explicit or else Length (Item.Project_Selector) > 0
+              or else Item.Dry_Run or else Item.Once
+            then
+               Fail ("authority requires only explicit database, request and JSON format", "qm.cli.authority-options");
+               return;
+            end if;
+         elsif Length (Item.Database_Path) > 0 or else Length (Item.Request_Path) > 0 then
+            Fail ("--database and --request require authorize-integration", "qm.cli.option-scope");
+            return;
+         end if;
+      end Validate_Authority_Options;
+
       procedure Validate_Options is
          Required : Natural;
       begin
+         Validate_Authority_Options;
+         if Result.Kind /= Success then return; end if;
          if Item.Once and then Item.Command /= Daemon_Command then
             Fail ("--once is valid only with daemon", "qm.cli.option-scope");
             return;
@@ -289,6 +332,8 @@ package body Quality_Manager.CLI is
          Project_Selector => Null_Unbounded_String,
          Primary_Value   => Null_Unbounded_String,
          Secondary_Value => Null_Unbounded_String,
+         Database_Path   => Null_Unbounded_String,
+         Request_Path    => Null_Unbounded_String,
          Dry_Run         => False,
          Once            => False);
       Result := Make_Result (Success);

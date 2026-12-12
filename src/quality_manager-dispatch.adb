@@ -11,6 +11,7 @@ with Quality_Manager.Policies;
 with Quality_Manager.Storage.Decoding;
 with Quality_Manager.Storage.Records;
 with Quality_Manager.Candidates;
+with Quality_Manager.Integration_Contracts;
 
 package body Quality_Manager.Dispatch is
    use type Quality_Manager.Integrations.Runner.Execution_State;
@@ -864,39 +865,6 @@ package body Quality_Manager.Dispatch is
       Result           : out Operation_Result;
       Maximum_Attempts : Positive := 1) is separate;
 
-   function Integration_Intent
-     (Request : Quality_Manager.Integrations.Runner.Execution_Request) return String is
-     (Quality_Manager.Identities.Canonical_Digest
-        ([Quality_Manager.Identities.Text_Value ("model-runner-integration-v1"),
-          Quality_Manager.Identities.Text_Value (To_String (Request.Project_Path)),
-          Quality_Manager.Identities.Text_Value (To_String (Request.Task_Id)),
-          Quality_Manager.Identities.Text_Value (To_String (Request.Operation_Id)),
-          Quality_Manager.Identities.Text_Value (To_String (Request.Expected_Task_Revision)),
-          Quality_Manager.Identities.Text_Value (To_String (Request.Expected_Project_Identity)),
-          Quality_Manager.Identities.Text_Value (To_String (Request.Expected_Source_Fingerprint)),
-          Quality_Manager.Identities.Text_Value (To_String (Request.Execution_Policy))]));
-
-   procedure Validate_Integration
-     (Snapshot : Quality_Manager.Integrations.Runner.Task_Snapshot;
-      Request  : Quality_Manager.Integrations.Runner.Execution_Request;
-      Result   : out Operation_Result) is
-   begin
-      if Snapshot.Operation_Id /= Request.Operation_Id then
-         Result := Make_Result (Integrity_Error, "integration operation identity mismatch", "qm.integration.operation");
-      elsif Snapshot.Task_Id /= Request.Task_Id then
-         Result := Make_Result (Integrity_Error, "integration task identity mismatch", "qm.integration.task");
-      elsif Snapshot.Task_Revision /= Request.Expected_Task_Revision then
-         Result := Make_Result (Stale_Evidence, "integration task revision changed", "qm.integration.task-revision");
-      elsif Snapshot.Project_Identity /= Request.Expected_Project_Identity then
-         Result := Make_Result (Integrity_Error, "integration project identity mismatch", "qm.integration.project");
-      elsif Snapshot.Execution_Policy /= Request.Execution_Policy then
-         Result := Make_Result
-           (Authorization_Required, "integration policy changed", "qm.integration.policy");
-      else
-         Result := Make_Result (Success);
-      end if;
-   end Validate_Integration;
-
    procedure Integrate_Or_Reconcile
      (Store                     : in out Quality_Manager.Storage.Store;
       Runner                    : Quality_Manager.Integrations.Runner.Adapter;
@@ -919,4 +887,9 @@ package body Quality_Manager.Dispatch is
       Lease_Expires_At : Interfaces.Unsigned_64;
       Snapshot         : out Quality_Manager.Integrations.Runner.Task_Snapshot;
       Result           : out Operation_Result) is separate;
+
+   procedure Integrate_Qualified
+     (Store : in out Quality_Manager.Storage.Store; Runner : Quality_Manager.Integrations.Runner.Adapter;
+      Context : Quality_Manager.Integration_Contexts.Context; Now : Interfaces.Unsigned_64;
+      Outcome : out Quality_Manager.Integrations.Runner.Qualified_Outcome; Result : out Operation_Result) is separate;
 end Quality_Manager.Dispatch;

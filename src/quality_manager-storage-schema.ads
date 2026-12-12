@@ -62,6 +62,7 @@ package Quality_Manager.Storage.Schema is
       Improve_Content_SHA256 : Text;
       Planned_Source_Fingerprint : Text;
       Effective_Policy_Digest : Text;
+      Protection_Policy_Digest : Text;
       State               : Quality_Manager.Model.Work_State := Quality_Manager.Model.Discovered;
       Outcome             : Quality_Manager.Model.Outcome_Kind := Quality_Manager.Model.No_Outcome;
    end record;
@@ -78,7 +79,8 @@ package Quality_Manager.Storage.Schema is
    --  @field Improve_Task_Id Improve Task Id.
    --  @field Improve_Content_SHA256 Improve Content SHA256.
    --  @field Planned_Source_Fingerprint Planned Source Fingerprint.
-   --  @field Effective_Policy_Digest Effective Policy Digest.
+   --  @field Effective_Policy_Digest Upstream quality-policy fingerprint retained for exact Improve provenance.
+   --  @field Protection_Policy_Digest Separately frozen coordinator permission-map digest; absent in legacy records.
    --  @field State State.
    --  @field Outcome Outcome.
 

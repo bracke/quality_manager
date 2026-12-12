@@ -23,6 +23,7 @@ procedure Test_Campaign_Workflow (Item : in out Fixture) is
       Improve_Task_Id => Null_Unbounded_String, Improve_Content_SHA256 => Null_Unbounded_String,
       Planned_Source_Fingerprint => Null_Unbounded_String,
       Effective_Policy_Digest => Null_Unbounded_String,
+      Protection_Policy_Digest => Null_Unbounded_String,
       State => Quality_Manager.Model.Planning,
       Outcome => Quality_Manager.Model.No_Outcome);
 

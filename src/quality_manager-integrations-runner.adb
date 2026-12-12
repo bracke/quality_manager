@@ -484,6 +484,34 @@ package body Quality_Manager.Integrations.Runner is
            (Incompatible_Contract, "invalid model_runner work snapshot", "qm.runner.snapshot");
    end Decode_Snapshot;
 
+   procedure Validate_Qualified_Capabilities (Response : JSON_CLI.Response; Result : out Operation_Result) is
+      Document : Jsonlib.Documents.Document;
+      Commands : Jsonlib.Documents.Node;
+      Contract : Unbounded_String;
+   begin
+      Validate_Capabilities (Response, Result);
+      if Result.Kind /= Success then return; end if;
+      Parse (To_String (Response.Document), Document, Result);
+      if Result.Kind /= Success then return; end if;
+      Commands := Document.Member (Document.Root, "commands");
+      if not Required_String (Document, Document.Root, "qualified_integration_contract", Contract)
+        or else To_String (Contract) /= "qualified-integration-v1"
+        or else not Has_Command (Document, Commands, "integrate-qualified")
+      then
+         Result := Make_Result
+           (Incompatible_Contract, "native qualified integration capability is missing",
+            "qm.runner.qualified-capability");
+      end if;
+   end Validate_Qualified_Capabilities;
+
+   procedure Integrate_Qualified
+     (Item : Adapter; Expected : Quality_Manager.Integration_Contracts.Binding;
+      Response : out JSON_CLI.Response; Timeout_Seconds : Positive := 3_600) is separate;
+
+   procedure Decode_Qualified_Outcome
+     (Response : JSON_CLI.Response; Expected : Quality_Manager.Integration_Contracts.Binding;
+      Value : out Qualified_Outcome; Result : out Operation_Result) is separate;
+
    procedure Validate_Execution
      (Snapshot : Task_Snapshot;
       Request  : Execution_Request;

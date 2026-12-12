@@ -103,6 +103,10 @@ package Quality_Manager.Storage is
    --  Return Identity.
    --  @param Item Item.
    --  @return Identity result.
+   function Location (Item : Store) return String;
+   --  Inspect the normalized carrier path of an open store without granting access to native project state.
+   --  @param Item Caller-owned open coordinator store.
+   --  @return Absolute database path, or empty when closed.
 
    procedure Put
      (Item   : in out Store;
@@ -215,6 +219,63 @@ package Quality_Manager.Storage is
    --  @param Digest Exact complete qualification identity.
    --  @param Payload Reassembled immutable evidence, empty on failure; consumers must recheck current authority.
    --  @param Result Integrity and historical predicate result, never fresh integration authorization.
+
+   procedure Prepare_Qualified_Integration
+     (Item : in out Store; Context : String; Now : Interfaces.Unsigned_64;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Atomically retain complete trusted integration-context-v1 evidence under its exact existing project fence.
+   --  @param Item Writable coordinator store.
+   --  @param Context Complete independently captured inventories, policies, grants and native descriptor.
+   --  @param Now Caller clock; current producer time independently bounds every decision.
+   --  @param Result No intent is retained unless current complete qualification and protection checks pass.
+   procedure With_Independent_Writer
+     (Item : in out Store; Work : not null access procedure;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Release the database process lock across a bounded independent writer, then reopen the same installation.
+   --  @param Item Open writable store whose committed intent precedes external work.
+   --  @param Work Existing bounded external invocation; must not re-enter this store or retain a transaction.
+   --  @param Result Close/reopen and installation identity result; the caller checks the callback's outcome.
+   procedure Authorize_Qualified_Integration
+     (Item : in out Store; Request : String; Now : Interfaces.Unsigned_64;
+      Reply : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Admit only an exact already prepared native request; recheck current qualifications, grants and fencing.
+   --  @param Item Writable independent authority store; never opens or invokes the governed native project.
+   --  @param Request Untrusted qualified-integration-request-v1 envelope.
+   --  @param Now Caller clock, never earlier than current producer time.
+   --  @param Reply Original immutable native decision on success, empty on every refusal.
+   --  @param Result Success only after atomic durable admission or still-authorized exact replay.
+   procedure Read_Integration_Context
+     (Item : in out Store; Operation : String; Context : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Inspect the exact complete prepared context without granting integration authority.
+   --  @param Item Open coordinator store.
+   --  @param Operation Explicit native integration operation; no latest lookup occurs.
+   --  @param Context Immutable integration-context-v1 evidence, empty on failure.
+   --  @param Result Header, chunk and SHA-256 integrity result only; current admission remains mandatory.
+   procedure Record_Integration_Outcome
+     (Item : in out Store; Operation, Payload : String; Result : out Quality_Manager.Results.Operation_Result);
+   --  Retain exact validated native application evidence independently of subsequent verification or recovery.
+   --  @param Item Writable coordinator store.
+   --  @param Operation Explicit native integration operation with a prepared context and durable authority admission.
+   --  @param Payload Complete native qualified-integration-outcome-v1 response; never a model completion claim.
+   --  @param Result Atomic immutable publication or exact replay; historical retention grants no new apply authority.
+   procedure Read_Work_Integration_Context
+     (Item : in out Store; Work_Id : String; Context : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Resolve the sole prepared integration for the exact current candidate qualification, without latest selection.
+   --  @param Item Open coordinator store.
+   --  @param Work_Id Exact durable work identity.
+   --  @param Context Complete immutable prepared context, empty when absent or inconsistent.
+   --  @param Result Reference integrity only; fresh admission is still required before invocation.
+   procedure Read_Integration_Outcome
+     (Item : in out Store; Operation : String; Payload : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Read exact immutable application evidence without invoking native integration or refreshing authority.
+   --  @param Item Open coordinator store.
+   --  @param Operation Explicit native integration operation.
+   --  @param Payload Complete validated retained native response, empty on failure.
+   --  @param Result Exact context, header, chunk and native provenance validation result.
 
    procedure Complete_Cycle
      (Item           : in out Store;
@@ -356,6 +417,7 @@ private
       Opened   : Boolean := False;
       Writable : Boolean := False;
       Store_Id : Ada.Strings.Unbounded.Unbounded_String;
+      Store_Path : Ada.Strings.Unbounded.Unbounded_String;
       Next_Id  : Positive := 1;
    end record;
 

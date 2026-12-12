@@ -24,7 +24,8 @@ procedure Test_Candidate_Progress (Item : in out Fixture) is
       Improve_Revision => 1, Improve_Task_Id => To_Unbounded_String ("IMP-001"),
       Improve_Content_SHA256 => To_Unbounded_String ("plan-content"),
       Planned_Source_Fingerprint => To_Unbounded_String ("planned-source"),
-      Effective_Policy_Digest => To_Unbounded_String ("policy"), State => Executing, Outcome => No_Outcome);
+      Effective_Policy_Digest => To_Unbounded_String ("policy"), Protection_Policy_Digest => Null_Unbounded_String,
+      State => Executing, Outcome => No_Outcome);
    Mapping : constant Quality_Manager.Storage.Schema.Dispatch :=
      (Dispatch_Id => To_Unbounded_String ("dispatch:candidate"), Work_Id => Work.Work_Id,
       Logical_Remediation => Work.Global_Remediation,

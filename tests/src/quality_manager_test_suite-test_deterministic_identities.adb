@@ -29,5 +29,27 @@ begin
       /= Quality_Manager.Identities.Execution_Identity
         (Quality_Manager.Identities.Dispatch_Identity (First, "plan", 2, "task"), 2),
       "attempt number participates in execution identity");
+   declare
+      --  An independent SHA-256 engine receives explicitly encoded wire frames, crossing the streaming buffer.
+      Payload : constant String (1 .. 4_096) := [others => 'x'];
+      Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
+      Text_Frame : constant String := ASCII.SOH & [1 .. 6 => ASCII.NUL] & ASCII.DLE & ASCII.NUL;
+      Number_Frame : constant String := ASCII.STX & [1 .. 7 => ASCII.NUL] & ASCII.BS
+        & [1 .. 7 => ASCII.NUL] & ASCII.SOH;
+   begin
+      GNAT.SHA256.Update (Hash, Text_Frame);
+      GNAT.SHA256.Update (Hash, Payload);
+      GNAT.SHA256.Update (Hash, Number_Frame);
+      Assert (Quality_Manager.Identities.Canonical_Digest
+                ([Quality_Manager.Identities.Text_Value (Payload), Quality_Manager.Identities.Number_Value (1)])
+              = GNAT.SHA256.Digest (Hash),
+              "streamed coordinator identity retains exact field-kind, length and big-endian number framing");
+   end;
+   Assert (Quality_Manager.Qualification.Policy_Binding ("quality-policy", "")
+             = Quality_Manager.Qualification.Policy_Binding ("quality-policy"),
+           "legacy work retains its original qualification policy domain");
+   Assert (Quality_Manager.Qualification.Policy_Binding ("quality-policy", "protection-policy")
+             /= Quality_Manager.Qualification.Policy_Binding ("protection-policy", "quality-policy"),
+           "quality and permission identities remain separately ordered policy domains");
 end Test_Deterministic_Identities;
 

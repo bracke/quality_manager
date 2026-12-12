@@ -52,9 +52,12 @@ procedure Test_Native_Dispatch (Item : in out Fixture) is
        Improve_Plan_Id => To_Unbounded_String ("PLAN-001"),
        Improve_Revision => 1,
        Improve_Task_Id => To_Unbounded_String ("IMP-001"),
-       Improve_Content_SHA256 => To_Unbounded_String ("content"),
+       Improve_Content_SHA256 => To_Unbounded_String
+         ("plan-content-sha256-v2:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
        Planned_Source_Fingerprint => To_Unbounded_String (Source),
        Effective_Policy_Digest => To_Unbounded_String ("policy-fingerprint"),
+       Protection_Policy_Digest => Quality_Manager.Protection.Effective_Policy
+         (Quality_Manager.Policies.Initial_Maximum, Quality_Manager.Policies.Initial_Maximum).Digest,
        State => State,
        Outcome => Quality_Manager.Model.No_Outcome));
 
@@ -545,14 +548,14 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
      ("integrate-task-drift", Quality_Manager.Model.Awaiting_Integration, "candidate-source", "TASK-OTHER");
    Quality_Manager.Dispatch.Integrate_Persisted
      (Store, Runner, "work:integrate-task-drift", "owner", 10, Future, Snapshot, Result);
-   Assert (Result.Kind = Quality_Manager.Results.Integrity_Error,
-           "integration rejects execution task drift");
+   Assert (Result.Kind = Quality_Manager.Results.Not_Ready and then Length (Snapshot.Workspace_Id) = 0,
+           "unprepared execution task cannot reach native integration");
    Persist_Boundary
      ("integrate-source-drift", Quality_Manager.Model.Awaiting_Integration, "different-source");
    Quality_Manager.Dispatch.Integrate_Persisted
      (Store, Runner, "work:integrate-source-drift", "owner", 10, Future, Snapshot, Result);
-   Assert (Result.Kind = Quality_Manager.Results.Stale_Evidence,
-           "integration rejects execution source drift");
+   Assert (Result.Kind = Quality_Manager.Results.Not_Ready and then Length (Snapshot.Workspace_Id) = 0,
+           "unprepared source cannot reach native integration");
    declare
       procedure Exercise_Integration_Lease_Failure
         (Name        : String;
@@ -607,23 +610,28 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
            (Store, Runner, "work:" & Name, "owner", 10, Future, Snapshot, Result);
          Assert
            (Result.Kind = Expected,
-            "integration lease failure is classified for " & Name & ": " &
+            "legacy lease cannot replace qualified preparation for " & Name & ": " &
               Quality_Manager.Results.Result_Kind'Image (Result.Kind));
+         Quality_Manager.Storage.Read (Store, To_String (Lease.Entity_Key), Loaded, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success and then Loaded.Kind = Lease.Kind
+                 and then Loaded.State = Lease.State and then Loaded.Payload = Lease.Payload
+                 and then Loaded.Generation = Lease.Generation,
+                 "unprepared integration preserves the legacy lease exactly");
       end Exercise_Integration_Lease_Failure;
    begin
       Exercise_Integration_Lease_Failure
         ("integration-wrong-lease-kind", Quality_Manager.Storage.Project_Record,
-         "owner", "100", 1, Quality_Manager.Results.Integrity_Error);
+         "owner", "100", 1, Quality_Manager.Results.Not_Ready);
       Exercise_Integration_Lease_Failure
         ("integration-malformed-lease", Quality_Manager.Storage.Lease_Record,
-         "owner", "not-a-time", 1, Quality_Manager.Results.Integrity_Error);
+         "owner", "not-a-time", 1, Quality_Manager.Results.Not_Ready);
       Exercise_Integration_Lease_Failure
         ("integration-owned-lease", Quality_Manager.Storage.Lease_Record,
          "another-owner", Interfaces.Unsigned_64'Image (Future), 1, Quality_Manager.Results.Not_Ready);
       Exercise_Integration_Lease_Failure
         ("integration-exhausted-lease", Quality_Manager.Storage.Lease_Record,
          "owner", "100", Interfaces.Unsigned_64 (Interfaces.Integer_64'Last),
-         Quality_Manager.Results.Integrity_Error);
+         Quality_Manager.Results.Not_Ready);
    end;
 
    Quality_Manager.Dispatch.Execute_Or_Reconcile
@@ -701,19 +709,11 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Request                   => Request,
       Snapshot                  => Snapshot,
       Result                    => Result);
-Assert (Result.Kind = Quality_Manager.Results.Success,
-      "native integration is separately leased, journaled, and awaiting independent assessment");
-   Assert (To_String (Snapshot.Workspace_State) = "integrated",
-      "native integration is separately leased, journaled, and awaiting independent assessment");
-   Assert (Quality_Manager.Dispatch.Coordinator_State (Snapshot.State) =
-        Quality_Manager.Model.Awaiting_Assessment,
-      "native integration is separately leased, journaled, and awaiting independent assessment");
+   Assert (Result.Kind = Quality_Manager.Results.Not_Ready and then Length (Snapshot.Workspace_Id) = 0,
+           "a completed execution alone cannot authorize integration or mint another fence");
    Quality_Manager.Storage.Read (Store, "journal:100", Loaded, Result);
-Assert (Result.Kind = Quality_Manager.Results.Success,
-      "confirmed native integration commits its own durable journal");
-   Assert (To_String (Loaded.State) = Quality_Manager.Journal.Journal_State'Image
-        (Quality_Manager.Journal.Committed),
-      "confirmed native integration commits its own durable journal");
+   Assert (Result.Kind = Quality_Manager.Results.Not_Found,
+           "unprepared integration creates no legacy journal or success receipt");
 
    declare
       Recovery_Request : Quality_Manager.Integrations.Runner.Execution_Request := Request;
@@ -845,7 +845,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
         (Store, Runner, 108, "project:runner:pending-integration", "coordinator:test",
          0, 1, 100, Pending, Snapshot, Result);
       Assert (Result.Kind = Quality_Manager.Results.Not_Ready,
-              "integration recovery queries and re-enters only the native operation");
+              "unprepared retry cannot enter native integration");
    end;
    declare
       Changed : Quality_Manager.Integrations.Runner.Execution_Request := Request;
@@ -855,13 +855,13 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Quality_Manager.Dispatch.Integrate_Or_Reconcile
         (Store, Runner, 109, "project:runner:policy-change", "coordinator:test",
          0, 1, 100, Changed, Snapshot, Result);
-      Assert (Result.Kind = Quality_Manager.Results.Authorization_Required,
-              "integration policy drift requires intervention");
+      Assert (Result.Kind = Quality_Manager.Results.Not_Ready and then Length (Snapshot.Workspace_Id) = 0,
+              "changed policy without independent preparation cannot reach integration");
       Quality_Manager.Dispatch.Integrate_Or_Reconcile
         (Store, Runner, 109, "project:runner:policy-change", "coordinator:test",
          0, 1, 100, Changed, Snapshot, Result);
-      Assert (Result.Kind = Quality_Manager.Results.Authorization_Required,
-              "intervention remains durable across integration replay");
+      Assert (Result.Kind = Quality_Manager.Results.Not_Ready and then Length (Snapshot.Workspace_Id) = 0,
+              "unprepared changed policy remains refused on replay");
    end;
    declare
       procedure Reject_Integration_Identity
@@ -884,13 +884,13 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       end Reject_Integration_Identity;
    begin
       Reject_Integration_Identity
-        (110, "/integration-operation-drift", Quality_Manager.Results.Integrity_Error);
+        (110, "/integration-operation-drift", Quality_Manager.Results.Not_Ready);
       Reject_Integration_Identity
-        (111, "/integration-task-drift", Quality_Manager.Results.Integrity_Error);
+        (111, "/integration-task-drift", Quality_Manager.Results.Not_Ready);
       Reject_Integration_Identity
-        (112, "/integration-revision-drift", Quality_Manager.Results.Stale_Evidence);
+        (112, "/integration-revision-drift", Quality_Manager.Results.Not_Ready);
       Reject_Integration_Identity
-        (113, "/integration-project-drift", Quality_Manager.Results.Integrity_Error);
+        (113, "/integration-project-drift", Quality_Manager.Results.Not_Ready);
    end;
    Quality_Manager.Storage.Close (Store, Result);
    Cleanup;

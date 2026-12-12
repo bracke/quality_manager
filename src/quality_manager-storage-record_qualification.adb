@@ -56,7 +56,8 @@ procedure Record_Qualification
          if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
          if Ada.Strings.Fixed.Trim (To_String (Typed_Work.Effective_Policy_Digest), Ada.Strings.Both) = ""
            or else To_String (Parsed.Policy_Digest) /=
-           Q.Policy_Binding (To_String (Typed_Work.Effective_Policy_Digest))
+           Q.Policy_Binding
+             (To_String (Typed_Work.Effective_Policy_Digest), To_String (Typed_Work.Protection_Policy_Digest))
          then
             Refuse (Stale_Evidence, "qualification policy differs from immutable work", "qm.qualification.policy");
          end if;

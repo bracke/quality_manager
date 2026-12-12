@@ -35,6 +35,12 @@ procedure Verify_Awaiting_Remediations
       Candidate_Lease_Owner := To_Unbounded_String
         ("coordinator:" & Quality_Manager.Storage.Identity (Item.Database.all));
       Quality_Manager.Storage.Read (Item.Database.all, "lease:" & Resource, Candidate_Lease, Result);
+      if Result.Kind = Not_Found then
+         Quality_Manager.Storage.Acquire_Exclusive_Lease
+           (Item.Database.all, Resource, To_String (Candidate_Lease_Owner), Checked_Now,
+            Checked_Now + Interfaces.Unsigned_64 (Item.Maximum_Task_Seconds) + 60,
+            Candidate_Lease.Generation, Result);
+      end if;
       if Result.Kind /= Success then return; end if;
       Quality_Manager.Storage.Renew_Exclusive_Lease
         (Item.Database.all, Resource, To_String (Candidate_Lease_Owner), Candidate_Lease.Generation,

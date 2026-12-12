@@ -85,6 +85,7 @@ begin
          Improve_Content_SHA256 => To_Unbounded_String ("content"),
          Planned_Source_Fingerprint => To_Unbounded_String ("source"),
          Effective_Policy_Digest => To_Unbounded_String ("policy"),
+         Protection_Policy_Digest => Null_Unbounded_String,
          State => Quality_Manager.Model.Awaiting_Approval,
          Outcome => Quality_Manager.Model.No_Outcome);
    begin
@@ -409,6 +410,7 @@ begin
             Improve_Content_SHA256 => To_Unbounded_String ("content"),
             Planned_Source_Fingerprint => To_Unbounded_String ("candidate-source"),
             Effective_Policy_Digest => To_Unbounded_String ("policy"),
+            Protection_Policy_Digest => Null_Unbounded_String,
             State => Quality_Manager.Model.Executing,
             Outcome => Quality_Manager.Model.No_Outcome);
          Operation : constant Quality_Manager.Identities.Operation_Id :=

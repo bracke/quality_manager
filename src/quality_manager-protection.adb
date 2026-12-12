@@ -208,7 +208,10 @@ package body Quality_Manager.Protection is
      (Work : Quality_Manager.Storage.Schema.Work_Item;
       Candidate : Quality_Manager.Candidates.Evidence;
       Baseline, Proposed : Inventory; Policy : Policy_Set) return Boolean is
-     (Work.Work_Id = Candidate.Work_Id and then Work.Effective_Policy_Digest = Policy.Digest
+     (Work.Work_Id = Candidate.Work_Id and then
+      (if Length (Work.Protection_Policy_Digest) > 0 then Work.Protection_Policy_Digest
+       else Work.Effective_Policy_Digest)
+        = Policy.Digest
       and then Baseline.Source_Identity = Work.Planned_Source_Fingerprint
       and then Proposed.Source_Identity = Candidate.Candidate_Source
       and then Proposed.Manifest_Digest = Candidate.Manifest_Digest);
@@ -249,31 +252,23 @@ package body Quality_Manager.Protection is
       Result := Make_Result (Success);
    end Assess;
 
-   procedure Check_Grant
-     (Store : in out Quality_Manager.Storage.Store;
-      Id : Text; Action : Action_Kind;
+   procedure Validate_Grant
+     (Stored : Quality_Manager.Storage.Stored_Entity;
       Work : Quality_Manager.Storage.Schema.Work_Item;
-      Now : Interfaces.Unsigned_64;
-      Value : in out Decision;
-      Result : out Operation_Result) is
-      Stored, Rejection : Quality_Manager.Storage.Stored_Entity;
+      Action, Content, Policy : String; Now : Interfaces.Unsigned_64;
+      Expires_At : out Interfaces.Unsigned_64; Result : out Operation_Result) is
       Approval : Quality_Manager.Storage.Schema.Approval;
+      use type Quality_Manager.Storage.Record_Kind;
    begin
-      Quality_Manager.Storage.Read (Store, "approval:" & To_String (Id), Stored, Result);
-      if Result.Kind /= Success then return; end if;
-      if not Stored.Terminal or else To_String (Stored.State) /= "APPROVED" then
+      Expires_At := 0;
+      if Stored.Kind /= Quality_Manager.Storage.Approval_Record or else not Stored.Terminal
+        or else To_String (Stored.State) /= "APPROVED"
+      then
          Result := Make_Result (Integrity_Error, "approval is not immutable approved evidence", "qm.protection.grant");
          return;
       end if;
       Quality_Manager.Storage.Decoding.Decode_Approval (Stored, Approval, Result);
       if Result.Kind /= Success then return; end if;
-      Quality_Manager.Storage.Read (Store, "approval-rejection:" & To_String (Id), Rejection, Result);
-      if Result.Kind = Success then
-         Result := Make_Result
-           (Authorization_Required, "protected approval was rejected or revoked", "qm.protection.revoked");
-         return;
-      elsif Result.Kind /= Not_Found then return;
-      end if;
       if not Present (Approval.Approver) or else Approval.Created_At > Now
         or else Approval.Expires_At <= Now or else Approval.Expires_At <= Approval.Created_At
       then
@@ -283,10 +278,35 @@ package body Quality_Manager.Protection is
       end if;
       Quality_Manager.Policies.Validate_Approval
         (Approval, Work.Project, To_String (Work.Improve_Plan_Id), Positive (Work.Improve_Revision),
-         To_String (Value.Request_Digest), Action_Name (Action), To_String (Value.Policy_Digest), Now, Result);
+         Content, Action, Policy, Now, Result);
+      if Result.Kind = Success then Expires_At := Approval.Expires_At; end if;
+   end Validate_Grant;
+
+   procedure Check_Grant
+     (Store : in out Quality_Manager.Storage.Store;
+      Id : Text; Action : Action_Kind;
+      Work : Quality_Manager.Storage.Schema.Work_Item;
+      Now : Interfaces.Unsigned_64;
+      Value : in out Decision;
+      Result : out Operation_Result) is
+      Stored, Rejection : Quality_Manager.Storage.Stored_Entity;
+      Expires_At : Interfaces.Unsigned_64;
+   begin
+      Quality_Manager.Storage.Read (Store, "approval:" & To_String (Id), Stored, Result);
       if Result.Kind /= Success then return; end if;
-      Value.Valid_Until := (if Value.Valid_Until = 0 then Approval.Expires_At
-                           else Interfaces.Unsigned_64'Min (Value.Valid_Until, Approval.Expires_At));
+      Quality_Manager.Storage.Read (Store, "approval-rejection:" & To_String (Id), Rejection, Result);
+      if Result.Kind = Success then
+         Result := Make_Result
+           (Authorization_Required, "protected approval was rejected or revoked", "qm.protection.revoked");
+         return;
+      elsif Result.Kind /= Not_Found then return;
+      end if;
+      Validate_Grant
+        (Stored, Work, Action_Name (Action), To_String (Value.Request_Digest), To_String (Value.Policy_Digest),
+         Now, Expires_At, Result);
+      if Result.Kind /= Success then return; end if;
+      Value.Valid_Until := (if Value.Valid_Until = 0 then Expires_At
+                           else Interfaces.Unsigned_64'Min (Value.Valid_Until, Expires_At));
       Value.Evidence_Digest := To_Unbounded_String (Canonical_Digest
         ([Text_Value (To_String (Value.Evidence_Digest)), Text_Value (Action_Name (Action)),
           Text_Value (To_String (Stored.Entity_Key)), Text_Value (To_String (Stored.Payload))]));

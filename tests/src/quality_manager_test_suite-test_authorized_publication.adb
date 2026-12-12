@@ -27,6 +27,8 @@ procedure Test_Authorized_Publication (Item : in out Fixture) is
         ("plan-content-sha256-v2:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
       Planned_Source_Fingerprint => To_Unbounded_String ("candidate-source"),
       Effective_Policy_Digest => To_Unbounded_String ("policy-1"),
+      Protection_Policy_Digest => Quality_Manager.Protection.Effective_Policy
+        (Quality_Manager.Policies.Initial_Maximum, Quality_Manager.Policies.Initial_Maximum).Digest,
       State => Quality_Manager.Model.Awaiting_Approval,
       Outcome => Quality_Manager.Model.Authorization_Required);
    Approval : constant Quality_Manager.Storage.Schema.Approval :=

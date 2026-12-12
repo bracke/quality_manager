@@ -25,6 +25,7 @@ procedure Test_Durable_Scheduler (Item : in out Fixture) is
       Improve_Task_Id => To_Unbounded_String ("task-1"), Improve_Content_SHA256 => Null_Unbounded_String,
       Planned_Source_Fingerprint => Null_Unbounded_String,
       Effective_Policy_Digest => Null_Unbounded_String,
+      Protection_Policy_Digest => Null_Unbounded_String,
       State => Quality_Manager.Model.Queued,
       Outcome => Quality_Manager.Model.No_Outcome);
    Work_2 : constant Quality_Manager.Storage.Schema.Work_Item :=
@@ -37,6 +38,7 @@ procedure Test_Durable_Scheduler (Item : in out Fixture) is
       Improve_Task_Id => To_Unbounded_String ("task-2"), Improve_Content_SHA256 => Null_Unbounded_String,
       Planned_Source_Fingerprint => Null_Unbounded_String,
       Effective_Policy_Digest => Null_Unbounded_String,
+      Protection_Policy_Digest => Null_Unbounded_String,
       State => Quality_Manager.Model.Queued,
       Outcome => Quality_Manager.Model.No_Outcome);
 

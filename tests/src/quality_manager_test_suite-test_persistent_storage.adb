@@ -172,6 +172,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          Improve_Content_SHA256 => Null_Unbounded_String,
          Planned_Source_Fingerprint => Null_Unbounded_String,
          Effective_Policy_Digest => Null_Unbounded_String,
+         Protection_Policy_Digest => Null_Unbounded_String,
          State => Quality_Manager.Model.Discovered,
          Outcome => Quality_Manager.Model.No_Outcome);
       Dispatch : Quality_Manager.Storage.Schema.Dispatch :=

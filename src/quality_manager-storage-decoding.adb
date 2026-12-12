@@ -25,6 +25,7 @@ package body Quality_Manager.Storage.Decoding is
       Improve_Content_SHA256 => Null_Unbounded_String,
       Planned_Source_Fingerprint => Null_Unbounded_String,
       Effective_Policy_Digest => Null_Unbounded_String,
+      Protection_Policy_Digest => Null_Unbounded_String,
       State => Quality_Manager.Model.Discovered,
       Outcome => Quality_Manager.Model.No_Outcome);
 
@@ -204,6 +205,16 @@ package body Quality_Manager.Storage.Decoding is
          Read_String ("content_sha256", Value.Improve_Content_SHA256, Complete);
          Read_String ("planned_source_fingerprint", Value.Planned_Source_Fingerprint, Complete);
          Read_String ("policy_digest", Value.Effective_Policy_Digest, Complete);
+         if Jsonlib.Documents.Is_Present (Document.Member (Root, "protection_policy_digest")) then
+            Read_String ("protection_policy_digest", Value.Protection_Policy_Digest, Complete);
+            declare
+               Digest : constant String := To_String (Value.Protection_Policy_Digest);
+            begin
+               if Digest'Length /= 64 or else (for some Byte of Digest => Byte not in '0' .. '9' | 'a' .. 'f') then
+                  Complete := False;
+               end if;
+            end;
+         end if;
          Read_String ("outcome", Outcome, Complete);
       end Read_Fields;
 
