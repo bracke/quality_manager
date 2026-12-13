@@ -84,8 +84,10 @@ begin
    pragma Assert (Length (Reply) > 0);
    pragma Assert (not Ada.Directories.Exists ("applied.txt"));
    Write ("applied.txt", "one explicitly simulated native application");
-   Write ("native-outcome.json", QM_Qualified_Integration_Fixture.Outcome (Context.Native));
-   if Mode = "response-loss" then
+   Write ("native-outcome.json", QM_Qualified_Integration_Fixture.Outcome
+     (Context.Native, Verification =>
+        (if Mode in "verification-failed" | "failure-response-loss" then "failed" else "unavailable")));
+   if Mode in "response-loss" | "failure-response-loss" then
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
    else Ada.Text_IO.Put (Read ("native-outcome.json"));
    end if;

@@ -24,7 +24,12 @@ procedure Test_Qualified_Dispatch is
       return To_String (Value);
    end Read;
 
-   procedure Exercise (Lose_Response : Boolean) is
+   function Native_Mode (Lose_Response, Failed_Verification : Boolean) return String is
+     (if Lose_Response and then Failed_Verification then "failure-response-loss"
+      elsif Lose_Response then "response-loss"
+      elsif Failed_Verification then "verification-failed" else "normal");
+
+   procedure Exercise (Lose_Response : Boolean; Failed_Verification : Boolean := False) is
       Directory : constant String := Hostkit.FS.Create_Temporary_Directory ("qm-qualified-dispatch-test-");
       Local_Store : S.Store;
       Runner : Native.Adapter;
@@ -38,6 +43,40 @@ procedure Test_Qualified_Dispatch is
          S.Read (Local_Store, To_String (Context.Work_Id), Row, Result);
          return Result.Kind = Success;
       end Store_Fence;
+      procedure Check_Failed_Application is
+      begin
+         Check ("native verification failure remains negative", Negative_Result);
+         Assert (Outcome.Verification = Native.Failed_Verification,
+                 "independent native failure remains visible");
+         S.Read_Candidate (Local_Store, To_String (Context.Work_Id), Current, Result);
+         Check ("failed native application retains candidate evidence");
+         Assert (To_String (Current.Integration_Operation) = Op
+                 and then To_String (Current.Integrated_Native_Source) = "native-integrated-source"
+                 and then Length (Current.Final_Verification) = 0,
+                 "failed native application preserves provenance without inventing independent verification");
+         S.Read (Local_Store, To_String (Context.Work_Id), Row, Result);
+         Check ("read failed native application state");
+         Assert (To_String (Row.State) = Needs_Intervention'Image,
+                 "native verification failure stops automatic integration scheduling");
+         S.Read_Integration_Outcome (Local_Store, Op, Original_Outcome, Result);
+         Check ("retain exact failed native outcome");
+         Write (Directory & "/developer.txt", "later unrelated developer bytes");
+         S.Close (Local_Store, Result);
+         Check ("close failed application before process restart");
+         S.Open (Local_Store, Directory & "/coordinator.database", True, Result);
+         Check ("reopen failed application before historical replay");
+         Native.Initialize (Runner, "/bin/false", Directory);
+         Quality_Manager.Dispatch.Integrate_Qualified (Local_Store, Runner, Context, Now + 1_000, Outcome, Result);
+         Check ("expired failed application replays its negative receipt without invoking native", Negative_Result);
+         Assert (Outcome.Verification = Native.Failed_Verification
+                 and then Read (Directory & "/developer.txt") = "later unrelated developer bytes",
+                 "failed replay preserves failure and unrelated state");
+         S.Read_Integration_Outcome (Local_Store, Op, Historical, Result);
+         Check ("read failed application receipt after replay");
+         Assert (Historical = Original_Outcome, "failed application receipt remains immutable");
+         S.Close (Local_Store, Result);
+         Check ("close failed native application fixture");
+      end Check_Failed_Application;
    begin
       Assert (Directory'Length > 0, "qualified dispatch creates a private fixture directory");
       --  A closed test database copy is a component fixture, never a production backup qualification.
@@ -62,7 +101,7 @@ procedure Test_Qualified_Dispatch is
       Quality_Manager.Integrations.Processes.Set_Fence (null);
       Check ("reentrant fence monitor is refused before database handoff", Incompatible_Contract);
       Assert (not Ada.Directories.Exists (Directory & "/applied.txt"), "unsupported fence cannot apply source");
-      Write (Directory & "/mode.txt", (if Lose_Response then "response-loss" else "normal"));
+      Write (Directory & "/mode.txt", Native_Mode (Lose_Response, Failed_Verification));
       Quality_Manager.Dispatch.Integrate_Qualified (Local_Store, Runner, Context, Now, Outcome, Result);
       if Lose_Response then
          Assert (Result.Kind /= Success and then Ada.Directories.Exists (Directory & "/applied.txt"),
@@ -70,6 +109,10 @@ procedure Test_Qualified_Dispatch is
          S.Read_Integration_Outcome (Local_Store, Op, Historical, Result);
          Check ("response loss does not invent a coordinator outcome", Not_Found);
          Quality_Manager.Dispatch.Integrate_Qualified (Local_Store, Runner, Context, Now, Outcome, Result);
+      end if;
+      if Failed_Verification then
+         Check_Failed_Application;
+         return;
       end if;
       Check ("qualified dispatch retains exact native outcome");
       Assert (Outcome.Verification = Native.Unavailable_Verification
@@ -107,6 +150,8 @@ begin
    Check ("close authority fixture before coherent test copy");
    Exercise (False);
    Exercise (True);
+   Exercise (False, Failed_Verification => True);
+   Exercise (True, Failed_Verification => True);
    S.Open (Store, Path, True, Result);
    Check ("reopen original authority fixture after isolated dispatch tests");
 end Test_Qualified_Dispatch;

@@ -114,12 +114,10 @@ procedure Integrate_Qualified
       Work : S.Stored_Entity;
       Lease_Generation : constant Interfaces.Unsigned_64 :=
         Interfaces.Unsigned_64'Value (To_String (Context.Native (C.Fence)));
+      Target : constant Quality_Manager.Model.Work_State :=
+        (if Outcome.Verification = Native.Failed_Verification then Quality_Manager.Model.Needs_Intervention
+         else Quality_Manager.Model.Awaiting_Assessment);
    begin
-      if Outcome.Verification = Native.Failed_Verification then
-         Result := Make_Result (Negative_Result, "native post-integration verification failed; recovery required",
-                                "qm.integration.verification-failed");
-         return;
-      end if;
       S.Read_Candidate (Store, To_String (Context.Work_Id), Candidate, Result);
       if Result.Kind /= Success then return; end if;
       S.Read (Store, To_String (Context.Work_Id), Work, Result);
@@ -136,9 +134,12 @@ procedure Integrate_Qualified
       Candidate.Integration_Operation := To_Unbounded_String (Operation);
       Candidate.Integrated_Native_Source := Outcome.Snapshot.Source_Fingerprint;
       S.Advance_Candidate
-        (Store, Candidate, Quality_Manager.Model.Awaiting_Integration, Quality_Manager.Model.Awaiting_Assessment,
+        (Store, Candidate, Quality_Manager.Model.Awaiting_Integration, Target,
          Work.Generation, To_String (Context.Native (C.Lease_Owner)), Lease_Generation, Now,
-         "native qualified application retained; independent registered-source verification remains required", Result);
+         (if Outcome.Verification = Native.Failed_Verification
+          then "native application retained; failed native verification requires independent intervention"
+          else "native qualified application retained; independent registered-source verification remains required"),
+         Result);
    end Advance_Work;
 
    procedure Reconcile is
@@ -177,4 +178,10 @@ begin
    Invoke;
    if Result.Kind /= Success then return; end if;
    Reconcile;
+   if Result.Kind = Success and then Outcome.Verification = Native.Failed_Verification then
+      --  The native application committed even though its verification failed. Historical replay retains both
+      --  facts without granting recovery authority or fabricating an independent registered-source verdict.
+      Result := Make_Result (Negative_Result, "native post-integration verification failed; intervention required",
+                             "qm.integration.verification-failed");
+   end if;
 end Integrate_Qualified;
