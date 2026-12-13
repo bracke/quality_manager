@@ -16,6 +16,7 @@ procedure Test_Maintenance_Cycle (Item : in out Fixture) is
    Result    : Quality_Manager.Results.Operation_Result;
    Values    : Quality_Manager.Storage.Entity_Vectors.Vector;
    Remediation_Work : Unbounded_String;
+   procedure Check_Planning_Replay is separate;
 
    function Logical_Snapshot return String is
       Records : Quality_Manager.Storage.Entity_Vectors.Vector;
@@ -457,6 +458,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Assert (Result.Kind = Quality_Manager.Results.Integrity_Error,
               "cycle reconciliation rejects multiple physical assessment work items");
    end;
+   Check_Planning_Replay;
    Quality_Manager.Storage.Close (Store, Result);
    Cleanup;
 exception

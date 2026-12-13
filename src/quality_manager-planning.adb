@@ -11,6 +11,7 @@ with Jsonlib.Parsers;
 with Quality_Manager.Integrations.JSON_CLI;
 with Quality_Manager.Journal;
 with Quality_Manager.Storage.Records;
+with Quality_Manager.Storage.Decoding;
 with Quality_Manager.Storage.Schema;
 with Quality_Manager.Policies;
 with Quality_Manager.Protection;
@@ -374,6 +375,44 @@ package body Quality_Manager.Planning is
       Workflow       : Quality_Manager.Model.Workflow_Kind;
       Plan           : Plan_Result;
       Result         : out Operation_Result) is
+      procedure Retain (Value : Quality_Manager.Storage.Schema.Work_Item) is
+         use type Quality_Manager.Storage.Schema.Work_Item;
+         Existing : Quality_Manager.Storage.Schema.Work_Item;
+
+         procedure Check_Existing is
+         begin
+            --  Lifecycle progress is owned by guarded transitions; planning never writes it back.
+            --  The resolved content address was already checked by Read_Work.
+            Existing.State := Value.State;
+            Existing.Source_Binding_Reference := Value.Source_Binding_Reference;
+            if Existing /= Value then
+               Result := Make_Result
+                 (Integrity_Error, "persisted planning work has different immutable content",
+                  "qm.planning.work-content");
+            end if;
+         end Check_Existing;
+      begin
+         Quality_Manager.Storage.Decoding.Read_Work (Store, To_String (Value.Work_Id), Existing, Result);
+         if Result.Kind = Success then
+            Check_Existing;
+         elsif Result.Kind = Not_Found then
+            Quality_Manager.Storage.Records.Save (Store, Value, Result);
+            if Result.Kind = Integrity_Error then
+               declare
+                  Save_Failure : constant Operation_Result := Result;
+               begin
+                  --  A concurrent planner may have created and advanced this exact work.
+                  Quality_Manager.Storage.Decoding.Read_Work
+                    (Store, To_String (Value.Work_Id), Existing, Result);
+                  if Result.Kind = Success then
+                     Check_Existing;
+                  elsif Result.Kind = Not_Found then
+                     Result := Save_Failure;
+                  end if;
+               end;
+            end if;
+         end if;
+      end Retain;
    begin
       for Plan_Task of Plan.Tasks loop
          declare
@@ -383,9 +422,8 @@ package body Quality_Manager.Planning is
             Global_Id : constant String := Quality_Manager.Identities.Global_Remediation_Identity
               (Project, Assessment_Run, To_String (Plan_Task.Finding_Digest));
          begin
-            Quality_Manager.Storage.Records.Save
-              (Store,
-               Quality_Manager.Storage.Schema.Work_Item'
+            Retain
+              (Quality_Manager.Storage.Schema.Work_Item'
                  (Work_Id => To_Unbounded_String (Work_Id),
                   Global_Remediation => To_Unbounded_String (Global_Id),
                   Project => Project,
@@ -404,8 +442,7 @@ package body Quality_Manager.Planning is
                   Protection_Policy_Digest => Quality_Manager.Protection.Effective_Policy
                     (Quality_Manager.Policies.Initial_Maximum, Quality_Manager.Policies.Initial_Maximum).Digest,
                   State => Quality_Manager.Model.Awaiting_Approval,
-                  Outcome => Quality_Manager.Model.Authorization_Required),
-               Result);
+                  Outcome => Quality_Manager.Model.Authorization_Required));
             if Result.Kind /= Success then
                return;
             end if;

@@ -26,6 +26,14 @@ logic. Missing or substituted evidence refuses before native execution or a stat
 transition. Existing candidate verification, independent qualification, integration
 and recovery authority remain mandatory.
 
+Planning replay resolves existing work and verifies its complete immutable content
+instead of saving its initial lifecycle state again. Guarded publication, queueing,
+blocking and intervention progress remain unchanged, including their generations
+and events. The resolved binding address is checked before comparison. Different
+plan content, findings, native policy or other immutable fields remain an integrity
+failure; concurrent creation may only adopt the same complete work. Generic storage
+writes and lifecycle transition permissions are unchanged.
+
 This change is an A16 acceptance candidate, not completed programme or production
 qualification. Its regression fixtures are simulated owner observations. The separate
 isolated real-model candidate and supported owner handoff evidence retain their actual
