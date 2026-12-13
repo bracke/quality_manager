@@ -37,7 +37,8 @@ package Quality_Manager.CLI is
       Release_SBOM_Command,
       Approve_Command,
       Reject_Command,
-      Authorize_Integration_Command);
+      Authorize_Integration_Command,
+      Authorize_Recovery_Command);
    --  Command Kind values.
    --  @enum Help_Command Help Command.
    --  @enum Version_Command Version Command.
@@ -67,6 +68,7 @@ package Quality_Manager.CLI is
    --  @enum Approve_Command Approve Command.
    --  @enum Reject_Command Reject Command.
    --  @enum Authorize_Integration_Command Recheck exact prepared integration through the independent authority store.
+   --  @enum Authorize_Recovery_Command Recheck exact failed verification and separate prepared recovery authority.
    type Output_Format is (Terminal_Output, JSON_Output, Markdown_Output);
    --  Output Format values.
    --  @enum Terminal_Output Terminal Output.

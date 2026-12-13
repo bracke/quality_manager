@@ -299,62 +299,17 @@ package body Quality_Manager.Storage is
       or else Ada.Strings.Fixed.Index (Key, "integration-authorization:") = 1
       or else Ada.Strings.Fixed.Index (Key, "integration-outcome:") = 1
       or else Ada.Strings.Fixed.Index (Key, "integration-work:") = 1
-      or else Ada.Strings.Fixed.Index (Key, "integration-fence:") = 1);
+      or else Ada.Strings.Fixed.Index (Key, "integration-fence:") = 1
+      or else Ada.Strings.Fixed.Index (Key, "recovery-context:") = 1
+      or else Ada.Strings.Fixed.Index (Key, "recovery-authorization:") = 1
+      or else Ada.Strings.Fixed.Index (Key, "recovery-outcome:") = 1
+      or else Ada.Strings.Fixed.Index (Key, "recovery-work:") = 1
+      or else Ada.Strings.Fixed.Index (Key, "recovery-fence:") = 1);
 
    procedure Put
      (Item   : in out Store;
       Value  : Stored_Entity;
-      Result : out Operation_Result) is
-      Guard : Serialization (Item.Gate'Access);
-      pragma Unreferenced (Guard);
-      Tx       : Database.Transactions.Transaction;
-      Existing : Stored_Entity;
-      Status   : Database.Status.Result;
-      New_Item : Stored_Entity := Value;
-   begin
-      if Value.Kind = Candidate_Record or else Qualification_Key (To_String (Value.Entity_Key)) then
-         Result := Make_Result
-           (Authorization_Required, "candidate progress requires atomic evidence", "qm.storage.candidate-write");
-         return;
-      end if;
-      Result := Validate_Entity (Value);
-      if Result.Kind /= Success then
-         return;
-      end if;
-      Begin_Write (Item, Tx, Result);
-      if Result.Kind /= Success then
-         return;
-      end if;
-      Find_In_Transaction (Item, Tx, To_String (Value.Entity_Key), Existing, Status);
-      if Database.Status.Is_Ok (Status) then
-         Database.Transactions.Rollback (Tx);
-         Result :=
-           (if Same (Existing, Value)
-            then Make_Result (Success)
-            else Make_Result (Integrity_Error, "entity key already has different content", "qm.storage.conflict"));
-         return;
-      elsif Status.Code /= Database.Status.Not_Found then
-         Database.Transactions.Rollback (Tx);
-         Result := Database_Failure (Status, "check existing coordinator entity");
-         return;
-      end if;
-      New_Item.Internal_Id := Item.Next_Id;
-      Status := Entity_Tables.Insert (Tx, Item.DB, Item.Table, New_Item);
-      if Database.Status.Is_Ok (Status) then
-         Status := Database.Transactions.Commit (Tx);
-      else
-         Database.Transactions.Rollback (Tx);
-      end if;
-      if Database.Status.Is_Ok (Status) then
-         Item.Next_Id := Item.Next_Id + 1;
-         Result := Make_Result (Success);
-      else
-         Result := Database_Failure (Status, "persist coordinator entity");
-      end if;
-   exception
-      when Constraint_Error =>
-         Result := Make_Result (Integrity_Error, "coordinator identity space exhausted", "qm.storage.ids");
-   end Put;
+      Result : out Operation_Result) is separate;
 
    procedure Put_Current
      (Item   : in out Store;
@@ -523,6 +478,55 @@ package body Quality_Manager.Storage is
      (Item : in out Store; Context : String; Now : Interfaces.Unsigned_64; Authorize : Boolean;
       Reply : out Unbounded_String; Result : out Operation_Result) is separate;
 
+   procedure Process_Qualified_Recovery
+     (Item : in out Store; Context : String; Now : Interfaces.Unsigned_64; Authorize : Boolean;
+      Reply : out Unbounded_String; Result : out Operation_Result) is separate;
+
+   procedure Prepare_Qualified_Recovery
+     (Item : in out Store; Context : String; Now : Interfaces.Unsigned_64; Result : out Operation_Result) is
+      Unused : Unbounded_String;
+   begin
+      Process_Qualified_Recovery (Item, Context, Now, False, Unused, Result);
+   end Prepare_Qualified_Recovery;
+
+   procedure Authorize_Qualified_Recovery
+     (Item : in out Store; Request : String; Now : Interfaces.Unsigned_64;
+      Reply : out Unbounded_String; Result : out Operation_Result) is separate;
+
+   procedure Read_Recovery_Context
+     (Item : in out Store; Operation : String; Context : out Unbounded_String;
+      Result : out Operation_Result) is separate;
+
+   procedure Read_Work_Recovery_Context
+     (Item : in out Store; Work_Id : String; Context : out Unbounded_String; Result : out Operation_Result) is separate;
+
+   procedure Read_Recovery_Authorization
+     (Item : in out Store; Operation : String; Reply, Authorization_Id : out Unbounded_String;
+      Result : out Operation_Result) is separate;
+
+   function Operation_Key (Operation : Quality_Manager.Identities.Operation_Id) return String;
+
+   procedure Recovery_Outcome
+     (Item : in out Store; Operation : String; Payload : in out Unbounded_String; Exit_Status : in out Integer;
+      Writing : Boolean; Result : out Operation_Result) is separate;
+
+   procedure Record_Recovery_Outcome
+     (Item : in out Store; Operation, Payload : String; Exit_Status : Integer; Result : out Operation_Result) is
+      Document : Unbounded_String := To_Unbounded_String (Payload);
+      Code : Integer := Exit_Status;
+   begin
+      Recovery_Outcome (Item, Operation, Document, Code, True, Result);
+   end Record_Recovery_Outcome;
+
+   procedure Read_Recovery_Outcome
+     (Item : in out Store; Operation : String; Payload : out Unbounded_String; Exit_Status : out Integer;
+      Result : out Operation_Result) is
+   begin
+      Payload := Null_Unbounded_String;
+      Exit_Status := -1;
+      Recovery_Outcome (Item, Operation, Payload, Exit_Status, False, Result);
+   end Read_Recovery_Outcome;
+
    procedure Prepare_Qualified_Integration
      (Item : in out Store; Context : String; Now : Interfaces.Unsigned_64; Result : out Operation_Result) is
       Unused : Unbounded_String;
@@ -540,8 +544,6 @@ package body Quality_Manager.Storage is
 
    procedure Read_Work_Integration_Context
      (Item : in out Store; Work_Id : String; Context : out Unbounded_String; Result : out Operation_Result) is separate;
-
-   function Operation_Key (Operation : Quality_Manager.Identities.Operation_Id) return String;
 
    procedure Integration_Outcome
      (Item : in out Store; Operation : String; Payload : in out Unbounded_String;

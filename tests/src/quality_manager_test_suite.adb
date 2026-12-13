@@ -168,6 +168,7 @@ package body Quality_Manager_Test_Suite is
    procedure Test_Protected_Resources (Item : in out Fixture) is separate;
    procedure Test_Candidate_Qualification (Item : in out Fixture) is separate;
    procedure Test_Integration_Contracts (Item : in out Fixture) is separate;
+   procedure Test_Recovery_Contracts (Item : in out Fixture) is separate;
    procedure Test_Integration_Authority (Item : in out Fixture) is separate;
 
    procedure Test_Release_Qualification (Item : in out Fixture) is separate;
@@ -209,6 +210,8 @@ package body Quality_Manager_Test_Suite is
         (Caller.Create ("complete candidate qualification", Test_Candidate_Qualification'Access));
       Result.Add_Test
         (Caller.Create ("qualified integration contracts", Test_Integration_Contracts'Access));
+      Result.Add_Test
+        (Caller.Create ("qualified recovery contracts", Test_Recovery_Contracts'Access));
       Result.Add_Test
         (Caller.Create ("durable integration authority", Test_Integration_Authority'Access));
       Result.Add_Test (Caller.Create ("release qualification", Test_Release_Qualification'Access));

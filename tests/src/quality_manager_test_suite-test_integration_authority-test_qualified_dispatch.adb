@@ -3,6 +3,8 @@ procedure Test_Qualified_Dispatch is
    package Native renames Quality_Manager.Integrations.Runner;
    use type Native.Verification_State;
    Fixture_Program : constant String := Ada.Directories.Full_Name ("bin/qm_qualified_native_fixture");
+   procedure Test_Qualified_Recovery
+     (Local_Store : in out S.Store; Current : in out Quality_Manager.Candidates.Evidence) is separate;
 
    procedure Write (Path, Value : String) is
       File : Ada.Text_IO.File_Type;
@@ -96,6 +98,7 @@ procedure Test_Qualified_Dispatch is
       S.Read_Integration_Outcome (Local_Store, Op, Historical, Result);
       Check ("replay keeps original native response");
       Assert (Historical = Original_Outcome, "original application receipt remains byte-identical");
+      if not Lose_Response then Test_Qualified_Recovery (Local_Store, Current); end if;
       S.Close (Local_Store, Result);
       Check ("close isolated dispatch fixture");
    end Exercise;

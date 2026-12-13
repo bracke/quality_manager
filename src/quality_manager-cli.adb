@@ -37,7 +37,8 @@ package body Quality_Manager.CLI is
       (To_Unbounded_String ("release-sbom"), Release_SBOM_Command),
       (To_Unbounded_String ("approve"), Approve_Command),
       (To_Unbounded_String ("reject"), Reject_Command),
-      (To_Unbounded_String ("authorize-integration"), Authorize_Integration_Command)];
+      (To_Unbounded_String ("authorize-integration"), Authorize_Integration_Command),
+      (To_Unbounded_String ("authorize-recovery"), Authorize_Recovery_Command)];
 
    function Command_For
      (Name : String; Command : out Command_Kind) return Boolean is
@@ -78,6 +79,7 @@ package body Quality_Manager.CLI is
       & "  approve RECORD | reject RECORD" & ASCII.LF
       & "            apply an exact, versioned authorization record" & ASCII.LF
       & "  authorize-integration --database STORE --request FILE --format json" & ASCII.LF
+      & "  authorize-recovery --database STORE --request FILE --format json" & ASCII.LF
       & "            recheck already prepared independent integration authority" & ASCII.LF
       & "  help      show this help" & ASCII.LF
       & "  version   show the application version");
@@ -274,7 +276,7 @@ package body Quality_Manager.CLI is
 
       procedure Validate_Authority_Options is
       begin
-         if Item.Command = Authorize_Integration_Command then
+         if Item.Command in Authorize_Integration_Command | Authorize_Recovery_Command then
             if Length (Item.Database_Path) = 0 or else Length (Item.Request_Path) = 0 or else Item.Format /= JSON_Output
               or else Item.Config_Explicit or else Length (Item.Project_Selector) > 0
               or else Item.Dry_Run or else Item.Once
@@ -283,7 +285,7 @@ package body Quality_Manager.CLI is
                return;
             end if;
          elsif Length (Item.Database_Path) > 0 or else Length (Item.Request_Path) > 0 then
-            Fail ("--database and --request require authorize-integration", "qm.cli.option-scope");
+            Fail ("--database and --request require an authority command", "qm.cli.option-scope");
             return;
          end if;
       end Validate_Authority_Options;

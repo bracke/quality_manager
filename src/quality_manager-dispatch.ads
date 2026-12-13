@@ -7,6 +7,7 @@ with Quality_Manager.Results;
 with Quality_Manager.Storage;
 with Quality_Manager.Storage.Schema;
 with Quality_Manager.Integration_Contexts;
+with Quality_Manager.Recovery_Contexts;
 
 --  Publishes, executes, and integrates authorized remediation tasks.
 package Quality_Manager.Dispatch is
@@ -141,6 +142,20 @@ package Quality_Manager.Dispatch is
    --  @param Result Successful application still requires independent registered-source assessment and verification.
    --  An attached process fence that can reenter this store is refused before yielding its handle. Such callers
    --  require an independent cancellation monitor; this operation never silently disables their fence.
+
+   procedure Recover_Qualified
+     (Store : in out Quality_Manager.Storage.Store; Runner : Quality_Manager.Integrations.Runner.Adapter;
+      Context : Quality_Manager.Recovery_Contexts.Context; Now : Interfaces.Unsigned_64;
+      Outcome : out Quality_Manager.Integrations.Runner.Recovery_Outcome;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Journal, invoke and reconcile separately authorized native recovery without changing failed verification.
+   --  @param Store Writable coordinator store with exact original integration and independent failed verification.
+   --  @param Runner Existing native execution adapter with the explicit qualified recovery capability.
+   --  @param Context Trusted complete recovery evidence and separate operator approval.
+   --  @param Now Caller clock; every fresh admission independently checks current producer time.
+   --  @param Outcome Exact immutable native restoration result; never a successful remediation.
+   --  @param Result Restoration succeeds only for the original baseline; negative terminal outcomes remain negative.
+   --  Reentrant process fences are refused before database handoff, as for qualified integration.
 
    procedure Integrate_Persisted
      (Store            : in out Quality_Manager.Storage.Store;

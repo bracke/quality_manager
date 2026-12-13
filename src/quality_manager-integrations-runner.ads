@@ -3,6 +3,7 @@ with Quality_Manager.Integrations.JSON_CLI;
 with Quality_Manager.Integrations.Processes;
 with Quality_Manager.Results;
 with Quality_Manager.Integration_Contracts;
+with Quality_Manager.Recovery_Contracts;
 
 --  Adapts durable headless model_runner work operations.
 package Quality_Manager.Integrations.Runner is
@@ -90,11 +91,13 @@ package Quality_Manager.Integrations.Runner is
    procedure Initialize
      (Item              : out Adapter;
       Executable        : String;
-      Working_Directory : String := "");
+      Working_Directory : String := "";
+      Evidence_Executable : String := "");
    --  Perform Initialize.
    --  @param Item Item.
    --  @param Executable Executable.
    --  @param Working_Directory Working Directory.
+   --  @param Evidence_Executable Explicit qualified read-only SDK evidence adapter; empty disables evidence capture.
 
    procedure Capabilities
      (Item   : Adapter;
@@ -210,6 +213,63 @@ package Quality_Manager.Integrations.Runner is
    --  @param Value Complete validated result on success, empty on failure.
    --  @param Result Integration may succeed with verification unavailable; this never certifies remediation success.
 
+   type Recovery_Evidence is record
+      Preimage_SHA256, Configuration, Issuer, Verifier_SHA256 : Ada.Strings.Unbounded.Unbounded_String;
+   end record;
+   --  Current read-only native evidence, matched against the complete independently retained original request.
+   --  @field Preimage_SHA256 Native SDK-validated original-file descriptor identity.
+   --  @field Configuration Complete current native configuration fingerprint.
+   --  @field Issuer Current operator-pinned independent authority identity.
+   --  @field Verifier_SHA256 Current native verifier executable content digest.
+   procedure Read_Recovery_Evidence
+     (Item : Adapter; Original : Quality_Manager.Integration_Contracts.Binding;
+      Value : out Recovery_Evidence; Result : out Quality_Manager.Results.Operation_Result);
+   --  Capture through the explicitly configured SDK adapter without mutation authority or private-file parsing.
+   --  @param Item Existing bounded adapter with an explicit evidence executable.
+   --  @param Original Independently retained complete original integration context.
+   --  @param Value Complete validated evidence on success, empty on failure.
+   --  @param Result No decoded evidence authorizes recovery; separate current durable authority remains mandatory.
+
+   type Restoration_State is (Unavailable_Restoration, Restored, Aborted, Intervention_Required);
+   --  Native restoration results never certify a successful remediation.
+   --  @enum Unavailable_Restoration No complete validated recovery result.
+   --  @enum Restored Exact original source restored; remediation verification remains failed.
+   --  @enum Aborted Recovery ended without a positive restoration claim.
+   --  @enum Intervention_Required Native ownership is uncertain and requires intervention.
+   type Recovery_Outcome is record
+      State : Restoration_State := Unavailable_Restoration;
+      Resulting_Source : Ada.Strings.Unbounded.Unbounded_String;
+   end record;
+   --  Complete native recovery result after checking its exact retained bindings and authorization.
+   --  @field State Explicit native terminal restoration state.
+   --  @field Resulting_Source Native observed source, equal to the original baseline for Restored only.
+   procedure Validate_Recovery_Capabilities
+     (Response : Quality_Manager.Integrations.JSON_CLI.Response;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Require the published recovery contract and explicit command before dispatch.
+   --  @param Response Native capabilities response.
+   --  @param Result Missing or unsupported contracts refuse recovery without fallback.
+   procedure Recover_Qualified
+     (Item : Adapter; Expected : Quality_Manager.Recovery_Contracts.Binding;
+      Response : out Quality_Manager.Integrations.JSON_CLI.Response; Timeout_Seconds : Positive := 3_600);
+   --  Invoke the native owner through the existing bounded direct-argument process adapter.
+   --  @param Item Configured native executable.
+   --  @param Expected Independently retained recovery request; the emitted claim grants no mutation authority.
+   --  @param Response Complete bounded response for independent decoding and durable reconciliation.
+   --  @param Timeout_Seconds Finite native recovery deadline.
+   procedure Decode_Recovery_Outcome
+     (Response : Quality_Manager.Integrations.JSON_CLI.Response;
+      Expected : Quality_Manager.Recovery_Contracts.Binding;
+      Original : Quality_Manager.Integration_Contracts.Binding; Authorization_Id : String;
+      Value : out Recovery_Outcome; Result : out Quality_Manager.Results.Operation_Result);
+   --  Validate all 25 members and transport status against independently retained original evidence.
+   --  @param Response Complete bounded native qualified-recovery-outcome-v1 response.
+   --  @param Expected Independently prepared recovery request.
+   --  @param Original Independently retained original integration context.
+   --  @param Authorization_Id Exact independently retained recovery decision identity.
+   --  @param Value Validated restoration only; empty on failure and never a passing remediation.
+   --  @param Result Evidence validation result; negative restoration remains explicit in Value.State.
+
    procedure Decode_Snapshot
      (Response : Quality_Manager.Integrations.JSON_CLI.Response;
       Snapshot : out Task_Snapshot;
@@ -231,6 +291,7 @@ package Quality_Manager.Integrations.Runner is
 private
    type Adapter is record
       Executable        : Ada.Strings.Unbounded.Unbounded_String;
+      Evidence_Executable : Ada.Strings.Unbounded.Unbounded_String;
       Working_Directory : Ada.Strings.Unbounded.Unbounded_String;
       Environment       : Quality_Manager.Integrations.Processes.String_Vectors.Vector;
    end record;

@@ -120,8 +120,9 @@ package body Quality_Manager.Storage.Decoding is
    function Project_Field
      (Document : Jsonlib.Documents.Document;
       Parent   : Jsonlib.Documents.Node;
-      Value    : out Quality_Manager.Identities.Project_Key) return Boolean is
-      Node     : constant Jsonlib.Documents.Node := Document.Member (Parent, "project");
+      Value    : out Quality_Manager.Identities.Project_Key;
+      Name     : String := "project") return Boolean is
+      Node     : constant Jsonlib.Documents.Node := Document.Member (Parent, Name);
       Database : Unbounded_String;
       Path     : Unbounded_String;
       Id       : Natural;
@@ -158,6 +159,10 @@ package body Quality_Manager.Storage.Decoding is
            (Integrity_Error, "persisted coordinator record is invalid JSON", "qm.storage.decode-json")
          else Make_Result (Success));
    end Parse;
+
+   procedure Decode_Verification
+     (Stored : Stored_Entity; Value : out Quality_Manager.Storage.Schema.Verification;
+      Result : out Operation_Result) is separate;
 
    procedure Decode_Work
      (Stored  : Quality_Manager.Storage.Stored_Entity;

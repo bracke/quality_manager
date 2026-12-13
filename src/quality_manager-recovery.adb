@@ -17,9 +17,14 @@ package body Quality_Manager.Recovery is
    use type Quality_Manager.Identities.Operation_Id;
    use type Quality_Manager.Journal.Journal_State;
    use type Quality_Manager.Model.Work_State;
-   use type Quality_Manager.Results.Result_Kind;
    use type Quality_Manager.Storage.Record_Kind;
    use Quality_Manager.Results;
+
+   procedure Describe_Qualified
+     (Store : in out Quality_Manager.Storage.Store; Runner : Quality_Manager.Integrations.Runner.Adapter;
+      Work_Id, Recovery_Operation, Recovery_Approval : String;
+      Global_Policy, Project_Policy : Quality_Manager.Policies.Policy_Set;
+      Value : out Quality_Manager.Recovery_Contexts.Context; Result : out Operation_Result) is separate;
 
    procedure Reconstruct
      (Store   : in out Quality_Manager.Storage.Store;

@@ -14,6 +14,15 @@ package Quality_Manager.Storage.Decoding is
    --  @param Value Typed approval; callers must check Result before use.
    --  @param Result Normalized decode result.
 
+   procedure Decode_Verification
+     (Stored : Quality_Manager.Storage.Stored_Entity;
+      Value : out Quality_Manager.Storage.Schema.Verification;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Decode one exact immutable independent verification row without inferring that its gates passed.
+   --  @param Stored Exact persisted verification row.
+   --  @param Value Complete typed evidence on success, empty on failure.
+   --  @param Result Header, shape and field integrity only; failure and subject checks remain mandatory.
+
    procedure Decode_Work
      (Stored : Quality_Manager.Storage.Stored_Entity;
       Value  : out Quality_Manager.Storage.Schema.Work_Item;

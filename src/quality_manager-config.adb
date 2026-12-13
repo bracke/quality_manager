@@ -33,6 +33,7 @@ package body Quality_Manager.Config is
       To_Unbounded_String ("integrations.improve_config"),
       To_Unbounded_String ("integrations.improve_state"),
       To_Unbounded_String ("integrations.model_runner"),
+      To_Unbounded_String ("integrations.model_runner_evidence"),
       To_Unbounded_String ("scheduler.assessment_workers"),
       To_Unbounded_String ("scheduler.agent_workers"),
       To_Unbounded_String ("scheduler.maximum_task_seconds"),
@@ -49,6 +50,7 @@ package body Quality_Manager.Config is
       Improve_Config       => Null_Unbounded_String,
       Improve_State        => To_Unbounded_String ("var/improve.db"),
       Model_Runner_Executable => To_Unbounded_String ("model_runner"),
+      Model_Runner_Evidence_Executable => Null_Unbounded_String,
       Assessment_Workers   => 4,
       Agent_Workers        => 1,
       Maximum_Task_Seconds => 3_600,
@@ -395,6 +397,7 @@ package body Quality_Manager.Config is
         (Store, "integrations.model_runner", To_String (Item.Model_Runner_Executable),
          "integrations.model_runner must not be empty", "qm.config.empty-executable", False,
          Item.Model_Runner_Executable, Result);
+      Read_Optional_Path (Store, "integrations.model_runner_evidence", Item.Model_Runner_Evidence_Executable, Result);
       Read_Required_Value
         (Store, "integrations.improve", To_String (Item.Improve_Executable),
          "integrations.improve must not be empty", "qm.config.empty-executable", False,

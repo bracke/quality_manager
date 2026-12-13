@@ -49,6 +49,14 @@ package Quality_Manager.Integration_Contracts is
    --  Reproduce native Records serialization and its two raw uint64 big-endian length frames.
    --  @param Value Complete native binding in the committed version-one contract.
    --  @return Native request SHA-256, with no coordinator identity-field kind bytes.
+   function Canonical_Binding (Value : Binding) return String;
+   --  Reproduce the original complete native record for comparison with embedded recovery provenance.
+   --  @param Value Original binding; callers validate it and resolve independent retained evidence.
+   --  @return Exact version-one native record bytes, without a request envelope or authority.
+   function Outcome_Digest (Payload : String) return String;
+   --  Hash the complete public native integration outcome, excluding its CLI stdout framing newline only.
+   --  @param Payload Independently validated original native outcome JSON or its exact stdout bytes.
+   --  @return SHA-256 after removing at most one final LF; every other byte remains significant.
    function Matches_Candidate
      (Value : Binding; Candidate : Quality_Manager.Candidates.Evidence; Project_Path : String) return Boolean;
    --  Compare the exact retained native execution, candidate and qualification references without granting authority.

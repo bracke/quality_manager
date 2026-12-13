@@ -892,4 +892,9 @@ package body Quality_Manager.Dispatch is
      (Store : in out Quality_Manager.Storage.Store; Runner : Quality_Manager.Integrations.Runner.Adapter;
       Context : Quality_Manager.Integration_Contexts.Context; Now : Interfaces.Unsigned_64;
       Outcome : out Quality_Manager.Integrations.Runner.Qualified_Outcome; Result : out Operation_Result) is separate;
+
+   procedure Recover_Qualified
+     (Store : in out Quality_Manager.Storage.Store; Runner : Quality_Manager.Integrations.Runner.Adapter;
+      Context : Quality_Manager.Recovery_Contexts.Context; Now : Interfaces.Unsigned_64;
+      Outcome : out Quality_Manager.Integrations.Runner.Recovery_Outcome; Result : out Operation_Result) is separate;
 end Quality_Manager.Dispatch;

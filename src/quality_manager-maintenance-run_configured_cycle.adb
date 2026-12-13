@@ -49,7 +49,8 @@ procedure Run_Configured_Cycle
         (Planner, To_String (Settings.Improve_Executable), To_String (Settings.Improve_Config),
          To_String (Settings.Quality_Database), To_String (Settings.Improve_State));
       Quality_Manager.Integrations.Runner.Initialize
-        (Runner, To_String (Settings.Model_Runner_Executable));
+        (Runner, To_String (Settings.Model_Runner_Executable),
+         Evidence_Executable => To_String (Settings.Model_Runner_Evidence_Executable));
       Initialize
         (Item, Store'Unchecked_Access, Scheduler'Unchecked_Access, Quality, Planner, Runner,
          Settings.Maximum_Task_Seconds, Settings.Remediation_Attempts);

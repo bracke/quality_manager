@@ -509,6 +509,10 @@ package body Quality_Manager.Maintenance is
       Project_Selector : String;
       Result           : out Operation_Result) is separate;
 
+   procedure Recover_Failed_Remediations
+     (Item : in out Context; Project_Selector : String; Now : Interfaces.Unsigned_64;
+      Result : out Operation_Result) is separate;
+
    procedure Reconcile_Authorized_Work
      (Item             : in out Context;
       Project_Selector : String;
@@ -535,6 +539,9 @@ package body Quality_Manager.Maintenance is
       end if;
       if Result.Kind = Success then
          Verify_Awaiting_Remediations (Item, Project_Selector, Result);
+      end if;
+      if Result.Kind = Success then
+         Recover_Failed_Remediations (Item, Project_Selector, Now, Result);
       end if;
    end Reconcile_Authorized_Work;
 

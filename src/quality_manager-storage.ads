@@ -277,6 +277,67 @@ package Quality_Manager.Storage is
    --  @param Payload Complete validated retained native response, empty on failure.
    --  @param Result Exact context, header, chunk and native provenance validation result.
 
+   procedure Prepare_Qualified_Recovery
+     (Item : in out Store; Context : String; Now : Interfaces.Unsigned_64;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Retain trusted complete recovery context only after resolving an actual failed independent verification.
+   --  @param Item Writable coordinator store.
+   --  @param Context Complete recovery-context-v1 owner-adapter evidence, never model assertions.
+   --  @param Now Caller clock; current producer time independently bounds admission.
+   --  @param Result Requires a separate recovery approval, current policy and live project recovery fence.
+   procedure Authorize_Qualified_Recovery
+     (Item : in out Store; Request : String; Now : Interfaces.Unsigned_64;
+      Reply : out Ada.Strings.Unbounded.Unbounded_String; Result : out Quality_Manager.Results.Operation_Result);
+   --  Independently authorize only an exact already prepared native recovery request.
+   --  @param Item Independent coordinator store; this operation never opens the governed native project.
+   --  @param Request Untrusted qualified-recovery-request-v1 envelope.
+   --  @param Now Caller clock, never earlier than current producer time.
+   --  @param Reply Original immutable recovery authorization on success; empty on failure.
+   --  @param Result Every decision rechecks current subject, failed verification, approval and fenced ownership.
+   procedure Read_Recovery_Context
+     (Item : in out Store; Operation : String; Context : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Inspect the exact retained recovery context without granting mutation authority.
+   --  @param Item Open coordinator store.
+   --  @param Operation Explicit native recovery operation; no latest lookup occurs.
+   --  @param Context Complete immutable recovery-context-v1, empty on failure.
+   --  @param Result Historical header, chunk and SHA-256 integrity only.
+   procedure Read_Recovery_Authorization
+     (Item : in out Store; Operation : String; Reply, Authorization_Id : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Read the exact historical independent decision without checking or extending its mutation deadline.
+   --  @param Item Open coordinator store.
+   --  @param Operation Explicit native recovery operation.
+   --  @param Reply Original complete immutable authorization JSON, empty on failure.
+   --  @param Authorization_Id Validated original decision identity, empty on failure; never a mutation permit.
+   --  @param Result Historical header, interval, context and digest integrity; no new authority is granted.
+   procedure Record_Recovery_Outcome
+     (Item : in out Store; Operation, Payload : String; Exit_Status : Integer;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Atomically retain an exact native recovery result after independent request and historical decision checks.
+   --  @param Item Writable coordinator store.
+   --  @param Operation Explicit journaled native recovery operation.
+   --  @param Payload Complete native qualified-recovery-outcome-v1 stdout, preserved byte for byte.
+   --  @param Exit_Status Original native process result; zero for restored, six for a negative terminal result.
+   --  @param Result Immutable publication or exact replay only; remediation verification remains failed.
+   procedure Read_Recovery_Outcome
+     (Item : in out Store; Operation : String; Payload : out Ada.Strings.Unbounded.Unbounded_String;
+      Exit_Status : out Integer; Result : out Quality_Manager.Results.Operation_Result);
+   --  Read and validate exact historical recovery output without invoking the native owner or renewing grants.
+   --  @param Item Open coordinator store.
+   --  @param Operation Explicit native recovery operation.
+   --  @param Payload Complete original native stdout, empty on failure.
+   --  @param Exit_Status Original terminal process status, minus one on failure.
+   --  @param Result Context, decision, journal, transport and all native outcome bindings must agree.
+   procedure Read_Work_Recovery_Context
+     (Item : in out Store; Work_Id : String; Context : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Resolve the sole prepared recovery for this work's exact original integration and final failed verification.
+   --  @param Item Open coordinator store.
+   --  @param Work_Id Exact existing remediation work identity.
+   --  @param Context Complete immutable prepared recovery context, empty when absent or inconsistent.
+   --  @param Result Reference integrity only; a prepared context never replaces fresh independent mutation admission.
+
    procedure Complete_Cycle
      (Item           : in out Store;
       Cycle_Key      : String;

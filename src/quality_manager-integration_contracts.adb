@@ -92,15 +92,30 @@ package body Quality_Manager.Integration_Contracts is
       return Make_Result (Success);
    end Validate;
 
-   function Request_Digest (Value : Binding) return String is
+   function Canonical_Binding (Value : Binding) return String is
       Record_Text : Text := To_Unbounded_String ("model_runner-record 1" & ASCII.LF);
-      Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
-
       procedure Emit (Name, Raw : String) is
       begin
          Append (Record_Text, Name & ' ' & Image (Interfaces.Unsigned_64 (Raw'Length)) & ASCII.LF & Raw & ASCII.LF);
       end Emit;
+   begin
+      Emit ("schema_id", "model_runner.qualified-integration-request");
+      Emit ("schema_version", "1");
+      Emit ("entity_id", To_String (Value (Integration_Operation)));
+      Emit ("revision", "1");
+      for Field in Binding_Field loop
+         Emit (Field_Name (Field), To_String (Value (Field)));
+      end loop;
+      return To_String (Record_Text);
+   end Canonical_Binding;
 
+   function Outcome_Digest (Payload : String) return String is
+     (GNAT.SHA256.Digest
+        (if Payload'Length > 0 and then Payload (Payload'Last) = ASCII.LF
+         then Payload (Payload'First .. Payload'Last - 1) else Payload));
+
+   function Request_Digest (Value : Binding) return String is
+      Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
       procedure Frame (Raw : String) is
          Size : Interfaces.Unsigned_64 := Interfaces.Unsigned_64 (Raw'Length);
          Header : Ada.Streams.Stream_Element_Array (1 .. 8);
@@ -113,15 +128,8 @@ package body Quality_Manager.Integration_Contracts is
          GNAT.SHA256.Update (Hash, Raw);
       end Frame;
    begin
-      Emit ("schema_id", "model_runner.qualified-integration-request");
-      Emit ("schema_version", "1");
-      Emit ("entity_id", To_String (Value (Integration_Operation)));
-      Emit ("revision", "1");
-      for Field in Binding_Field loop
-         Emit (Field_Name (Field), To_String (Value (Field)));
-      end loop;
       Frame ("qualified-integration-request-v1");
-      Frame (To_String (Record_Text));
+      Frame (Canonical_Binding (Value));
       return GNAT.SHA256.Digest (Hash);
    end Request_Digest;
 

@@ -24,7 +24,7 @@ project Quality_Manager is
    end case;
    case Coverage is
       when "false" => null;
-      when "true"  => Coverage_Switches := ("-fprofile-arcs", "-ftest-coverage");
+      when "true"  => Coverage_Switches := ("-fprofile-arcs", "-ftest-coverage", "-fprofile-update=atomic");
    end case;
 
    for Languages use ("Ada");

@@ -1,3 +1,5 @@
+with Quality_Manager.Candidates;
+
 separate (Quality_Manager.Maintenance)
 procedure Verify_Awaiting_Remediations
   (Item             : in out Context;
@@ -17,6 +19,19 @@ procedure Verify_Awaiting_Remediations
    Candidate_Lease : Quality_Manager.Storage.Stored_Entity;
    Candidate_Lease_Owner : Unbounded_String;
    Checked_Now : Interfaces.Unsigned_64;
+   Candidate : Quality_Manager.Candidates.Evidence;
+   Candidate_Mode : Boolean := False;
+
+   procedure Read_Current_Candidate is
+   begin
+      Candidate_Mode := False;
+      Quality_Manager.Storage.Read_Candidate (Item.Database.all, To_String (Work.Work_Id), Candidate, Result);
+      if Result.Kind = Not_Found then
+         Result := Make_Result (Success);
+      elsif Result.Kind = Success then
+         Candidate_Mode := True;
+      end if;
+   end Read_Current_Candidate;
 
    procedure Prepare_Candidate_Verification is
       Candidate_Row : Quality_Manager.Storage.Stored_Entity;
@@ -109,7 +124,9 @@ procedure Verify_Awaiting_Remediations
       Decode_Plan (Response, Work.Project, Plan, Result);
       if Result.Kind /= Success then
          return;
-      elsif Plan.Source_Fingerprint /= Native.Source_Fingerprint then
+      elsif Plan.Source_Fingerprint /=
+        (if Candidate_Mode then Candidate.Candidate_Source else Native.Source_Fingerprint)
+      then
          Result := Make_Result
            (Stale_Evidence, "integrated source or policy changed before verification",
             "qm.maintenance.verification-drift");
@@ -130,7 +147,7 @@ procedure Verify_Awaiting_Remediations
               (Positive'Image (Work.Project.Quality_Project_Id), Ada.Strings.Both)),
          Profile => Null_Unbounded_String,
          Candidate_Revision => Native.Source_Fingerprint,
-         Candidate_Source => Native.Source_Fingerprint,
+         Candidate_Source => Plan.Source_Fingerprint,
          Policy_Fingerprint => Plan.Policy_Fingerprint,
          Toolchain_Fingerprint => Plan.Toolchain_Fingerprint,
          Baseline_Assessment => Positive (Work.Baseline_Assessment_Run),
@@ -156,6 +173,9 @@ procedure Verify_Awaiting_Remediations
    procedure Verify_Work is
    begin
       Load_Native_Evidence;
+      if Result.Kind = Success then
+         Read_Current_Candidate;
+      end if;
       if Result.Kind = Success then
          Load_Verification_Plan;
       end if;

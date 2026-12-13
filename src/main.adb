@@ -42,8 +42,13 @@ procedure Main is
    procedure Run_Integration_Authority is
       Reply : Unbounded_String;
    begin
-      Quality_Manager.Integration_Authority.Run
-        (To_String (Options.Database_Path), To_String (Options.Request_Path), Reply, Result);
+      if Options.Command = Quality_Manager.CLI.Authorize_Recovery_Command then
+         Quality_Manager.Integration_Authority.Run_Recovery
+           (To_String (Options.Database_Path), To_String (Options.Request_Path), Reply, Result);
+      else
+         Quality_Manager.Integration_Authority.Run
+           (To_String (Options.Database_Path), To_String (Options.Request_Path), Reply, Result);
+      end if;
       if Result.Kind = Quality_Manager.Results.Success then Ada.Text_IO.Put_Line (To_String (Reply));
       else Report_Failure;
       end if;
@@ -330,7 +335,7 @@ begin
          Ada.Text_IO.Put_Line (Quality_Manager.CLI.Usage);
       when Quality_Manager.CLI.Version_Command =>
          Ada.Text_IO.Put_Line (Quality_Manager.Application_Name & " " & Quality_Manager.Version);
-      when Quality_Manager.CLI.Authorize_Integration_Command =>
+      when Quality_Manager.CLI.Authorize_Integration_Command | Quality_Manager.CLI.Authorize_Recovery_Command =>
          Run_Integration_Authority;
       when Quality_Manager.CLI.Doctor_Command =>
          Run_Doctor;

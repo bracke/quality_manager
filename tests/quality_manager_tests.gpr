@@ -14,14 +14,15 @@ project Quality_Manager_Tests is
    end case;
    case Coverage is
       when "false" => null;
-      when "true"  => Coverage_Switches := ("-fprofile-arcs", "-ftest-coverage");
+      when "true"  => Coverage_Switches := ("-fprofile-arcs", "-ftest-coverage", "-fprofile-update=atomic");
    end case;
 
    for Source_Dirs use ("src");
    for Object_Dir use "obj";
    for Exec_Dir use "bin";
    for Main use
-     ("quality_manager_tests.adb", "qm_adapter_fixture.adb", "phase12_native_tests.adb", "qm_qualified_native_fixture.adb");
+     ("quality_manager_tests.adb", "qm_adapter_fixture.adb", "phase12_native_tests.adb",
+      "qm_qualified_native_fixture.adb", "qm_recovery_native_fixture.adb");
    for Create_Missing_Dirs use "True";
 
    package Compiler is
