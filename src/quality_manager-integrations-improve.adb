@@ -52,6 +52,7 @@ package body Quality_Manager.Integrations.Improve is
            (To_Unbounded_String
               (Ada.Strings.Fixed.Trim (Natural'Image (Run), Ada.Strings.Both)));
       end if;
+      Args.Append (To_Unbounded_String ("--bind-sources"));
       Invoke (Item, Args, "plan", Result);
    end Generate_Plan;
 

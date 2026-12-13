@@ -11,6 +11,7 @@ procedure Execute_Persisted
    Result           : out Operation_Result;
    Maximum_Attempts : Positive := 1) is
    Work       : Quality_Manager.Storage.Schema.Work_Item;
+   Binding    : Quality_Manager.Source_Bindings.Binding;
    Mapping    : Quality_Manager.Storage.Schema.Dispatch;
    Inspected  : Quality_Manager.Integrations.Runner.Task_Snapshot;
    Response   : Quality_Manager.Integrations.JSON_CLI.Response;
@@ -108,7 +109,10 @@ procedure Execute_Persisted
          Result := Make_Result
            (Stale_Evidence, "remediation has no assessed source fingerprint", "qm.dispatch.source-missing");
       else
-         Current := Work.State;
+         Quality_Manager.Source_Bindings.Decode (To_String (Work.Owner_Source_Binding), Binding, Result);
+         if Result.Kind = Success then
+            Current := Work.State;
+         end if;
       end if;
    end Load_Work;
 
@@ -147,9 +151,7 @@ procedure Execute_Persisted
       elsif Inspected.Task_Id /= Mapping.Native_Task_Id then
          Result := Make_Result
            (Integrity_Error, "inspected native task does not match publication", "qm.dispatch.native-task");
-      elsif Inspected.Source_Fingerprint /= Work.Planned_Source_Fingerprint then
-         Result := Make_Result
-           (Stale_Evidence, "native project source changed after planning", "qm.dispatch.source-drift");
+
       elsif Length (Inspected.Task_Revision) = 0 then
          Result := Make_Result
            (Incompatible_Contract, "native inspection lacks execution identity", "qm.dispatch.inspect-identity");
@@ -169,6 +171,11 @@ procedure Execute_Persisted
       then
          Result := Make_Result
            (Not_Ready, "published native task is not ready", "qm.dispatch.native-not-ready");
+      end if;
+      if Result.Kind = Success then
+         Quality_Manager.Source_Bindings.Check_Native
+           (Binding, To_String (Work.Planned_Source_Fingerprint), To_String (Inspected.Source_Fingerprint),
+            To_String (Inspected.Project_Identity), To_String (Inspected.Execution_Policy), Result);
       end if;
    end Inspect_Native;
 
@@ -194,7 +201,7 @@ procedure Execute_Persisted
          Operation_Id => To_Unbounded_String (Operation_Name (Operation)),
          Expected_Task_Revision => Inspected.Task_Revision,
          Expected_Project_Identity => Inspected.Project_Identity,
-         Expected_Source_Fingerprint => Work.Planned_Source_Fingerprint,
+         Expected_Source_Fingerprint => Binding.Native_Source,
          Execution_Policy => Inspected.Execution_Policy,
          Timeout_Seconds => Timeout_Seconds);
       if not Lease_Available then

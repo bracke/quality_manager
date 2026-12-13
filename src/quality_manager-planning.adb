@@ -14,6 +14,7 @@ with Quality_Manager.Storage.Records;
 with Quality_Manager.Storage.Schema;
 with Quality_Manager.Policies;
 with Quality_Manager.Protection;
+with Quality_Manager.Source_Bindings;
 
 package body Quality_Manager.Planning is
    use type Ada.Containers.Count_Type;
@@ -44,6 +45,7 @@ package body Quality_Manager.Planning is
       Revision    : Natural := 0;
       Fingerprint : Unbounded_String;
       Content_SHA256 : Unbounded_String;
+      Owner_Source_Binding : Unbounded_String;
       Tasks       : Task_Vectors.Vector;
    end record;
 
@@ -128,6 +130,8 @@ package body Quality_Manager.Planning is
       Run_Id     : Natural;
       Command    : Unbounded_String;
       Source     : Unbounded_String;
+      Owner_Binding : Quality_Manager.Source_Bindings.Binding;
+      Binding_Result : Operation_Result;
       Dry_Run    : Boolean;
       Stored     : Boolean;
 
@@ -164,7 +168,17 @@ package body Quality_Manager.Planning is
          elsif Run_Id /= Assessment_Run then Valid := False;
          end if;
          if not String_Field (Document, Data, "working_source_fingerprint", Source) then Valid := False;
-         elsif To_String (Source) /= Candidate_Source then Valid := False;
+         end if;
+         Quality_Manager.Source_Bindings.Read
+           (Document, Document.Member (Data, "source_binding"), Owner_Binding, Binding_Result);
+         if Binding_Result.Kind /= Success or else
+           To_String (Owner_Binding.Assessment_Source) /= Candidate_Source or else
+           Owner_Binding.Working_Source /= Source
+         then
+            Valid := False;
+         else
+            Plan.Owner_Source_Binding := To_Unbounded_String
+              (Quality_Manager.Source_Bindings.Encode (Owner_Binding));
          end if;
       end Validate_Identity;
 
@@ -384,6 +398,8 @@ package body Quality_Manager.Planning is
                   Improve_Task_Id => Plan_Task.Task_Id,
                   Improve_Content_SHA256 => Plan.Content_SHA256,
                   Planned_Source_Fingerprint => To_Unbounded_String (Candidate_Source),
+                  Owner_Source_Binding => Plan.Owner_Source_Binding,
+                  Source_Binding_Reference => Null_Unbounded_String,
                   Effective_Policy_Digest => To_Unbounded_String (Policy_Digest),
                   Protection_Policy_Digest => Quality_Manager.Protection.Effective_Policy
                     (Quality_Manager.Policies.Initial_Maximum, Quality_Manager.Policies.Initial_Maximum).Digest,

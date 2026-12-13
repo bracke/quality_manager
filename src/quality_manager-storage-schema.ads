@@ -61,6 +61,8 @@ package Quality_Manager.Storage.Schema is
       Improve_Task_Id     : Text;
       Improve_Content_SHA256 : Text;
       Planned_Source_Fingerprint : Text;
+      Owner_Source_Binding : Text;
+      Source_Binding_Reference : Text;
       Effective_Policy_Digest : Text;
       Protection_Policy_Digest : Text;
       State               : Quality_Manager.Model.Work_State := Quality_Manager.Model.Discovered;
@@ -78,7 +80,9 @@ package Quality_Manager.Storage.Schema is
    --  @field Improve_Revision Improve Revision.
    --  @field Improve_Task_Id Improve Task Id.
    --  @field Improve_Content_SHA256 Improve Content SHA256.
-   --  @field Planned_Source_Fingerprint Planned Source Fingerprint.
+   --  @field Planned_Source_Fingerprint AQ baseline source fingerprint.
+   --  @field Owner_Source_Binding Complete versioned binding when supplied for save or loaded by Read_Work.
+   --  @field Source_Binding_Reference Immutable content address retained in the work payload.
    --  @field Effective_Policy_Digest Upstream quality-policy fingerprint retained for exact Improve provenance.
    --  @field Protection_Policy_Digest Separately frozen coordinator permission-map digest; absent in legacy records.
    --  @field State State.

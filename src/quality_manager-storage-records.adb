@@ -4,11 +4,13 @@ with Interfaces;
 with Jsonlib.Serializers;
 with Quality_Manager.Identities;
 with Quality_Manager.Transitions;
+with Quality_Manager.Source_Bindings;
 
 package body Quality_Manager.Storage.Records is
    use Quality_Manager.Storage.Schema;
    use type Quality_Manager.Identities.Attempt_Id;
    use type Quality_Manager.Model.Outcome_Kind;
+   use type Quality_Manager.Results.Result_Kind;
 
    function Q (Value : String) return String is
      ('"' & Jsonlib.Serializers.Escape (Value) & '"');
@@ -70,8 +72,11 @@ package body Quality_Manager.Storage.Records is
      (Item   : in out Quality_Manager.Storage.Store;
       Value  : Work_Item;
       Result : out Quality_Manager.Results.Operation_Result) is
-      Entity : constant Stored_Entity :=
-        (Internal_Id => 1,
+      Binding : Quality_Manager.Source_Bindings.Binding;
+      Retained_Evidence : Unbounded_String;
+      Entity : Stored_Entity;
+      function Work_Entity return Stored_Entity is
+        ((Internal_Id => 1,
          Kind => Work_Item_Record,
          Entity_Key => Value.Work_Id,
          State => To_Unbounded_String (Quality_Manager.Model.Work_State'Image (Value.State)),
@@ -79,7 +84,9 @@ package body Quality_Manager.Storage.Records is
            ("{""global_remediation"":" & Q (To_String (Value.Global_Remediation))
             & ",""project"":" & Project_JSON (Value.Project)
             & ",""origin"":" & Q (Quality_Manager.Model.Workflow_Kind'Image (Value.Origin))
-            & ",""findings"":" & Q (To_String (Value.Finding_Identities))
+            & ",""findings"":" & Q
+              (if Length (Value.Owner_Source_Binding) > 0 and then Length (Value.Finding_Identities) > 64
+               then Quality_Manager.Source_Bindings.Findings_Marker else To_String (Value.Finding_Identities))
             & ",""priority"":" & N (Value.Priority)
             & ",""baseline_assessment_run"":" & N (Value.Baseline_Assessment_Run)
             & ",""plan_id"":" & Q (To_String (Value.Improve_Plan_Id))
@@ -88,14 +95,45 @@ package body Quality_Manager.Storage.Records is
             & ",""content_sha256"":" & Q (To_String (Value.Improve_Content_SHA256))
             & ",""planned_source_fingerprint"":"
             & Q (To_String (Value.Planned_Source_Fingerprint))
+            & (if Length (Value.Owner_Source_Binding) = 0 then "" else
+                 ",""source_binding"":" & Q (Quality_Manager.Source_Bindings.Reference
+                   (To_String (Retained_Evidence))))
             & ",""policy_digest"":" & Q (To_String (Value.Effective_Policy_Digest))
             & (if Length (Value.Protection_Policy_Digest) = 0 then "" else
                  ",""protection_policy_digest"":" & Q (To_String (Value.Protection_Policy_Digest)))
             & ",""outcome"":" & Q (Quality_Manager.Model.Outcome_Kind'Image (Value.Outcome)) & "}"),
          Terminal => Quality_Manager.Transitions.Is_Terminal (Value.State),
-         Generation => 1);
+         Generation => 1));
    begin
-      Quality_Manager.Storage.Put (Item, Entity, Result);
+      if Length (Value.Owner_Source_Binding) > 0 then
+         Quality_Manager.Source_Bindings.Decode (To_String (Value.Owner_Source_Binding), Binding, Result);
+         if Result.Kind /= Quality_Manager.Results.Success then
+            return;
+         elsif Binding.Assessment_Source /= Value.Planned_Source_Fingerprint then
+            Result := Quality_Manager.Results.Make_Result
+              (Quality_Manager.Results.Integrity_Error,
+               "owner source binding does not match the assessed work", "qm.sources.assessment");
+            return;
+         end if;
+      end if;
+      if Length (Value.Owner_Source_Binding) > 0 then
+         Retained_Evidence := To_Unbounded_String (Quality_Manager.Source_Bindings.Retained
+           (Binding, To_String (Value.Finding_Identities)));
+      end if;
+      if Length (Retained_Evidence) > 16_384 then
+         Result := Quality_Manager.Results.Make_Result
+           (Quality_Manager.Results.Invalid_Request, "work source evidence exceeds its bound", "qm.sources.limit");
+         return;
+      end if;
+      Entity := Work_Entity;
+      Quality_Manager.Storage.Put (Item, Entity, Result, To_String (Retained_Evidence));
+      if Result.Kind /= Quality_Manager.Results.Success then
+         Result := Quality_Manager.Results.Make_Result
+           (Result.Kind, Quality_Manager.Results.Message (Result) &
+            "; work payload bytes=" & N (Length (Entity.Payload)) &
+            "; finding bytes=" & N (Length (Value.Finding_Identities)),
+            Quality_Manager.Results.Diagnostic_Strings.To_String (Result.Upstream_Code));
+      end if;
    end Save;
 
    procedure Save

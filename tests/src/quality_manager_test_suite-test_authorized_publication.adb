@@ -26,6 +26,11 @@ procedure Test_Authorized_Publication (Item : in out Fixture) is
       Improve_Content_SHA256 => To_Unbounded_String
         ("plan-content-sha256-v2:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
       Planned_Source_Fingerprint => To_Unbounded_String ("candidate-source"),
+      Owner_Source_Binding => To_Unbounded_String (Quality_Manager.Source_Bindings.Encode
+        ((To_Unbounded_String ("candidate-source"), To_Unbounded_String ("working-fixture-source"),
+          To_Unbounded_String ("native-fixture-source"), To_Unbounded_String ("project-identity"),
+          To_Unbounded_String ("policy-fingerprint")))),
+      Source_Binding_Reference => Null_Unbounded_String,
       Effective_Policy_Digest => To_Unbounded_String ("policy-1"),
       Protection_Policy_Digest => Quality_Manager.Protection.Effective_Policy
         (Quality_Manager.Policies.Initial_Maximum, Quality_Manager.Policies.Initial_Maximum).Digest,
@@ -226,6 +231,10 @@ begin
       Stale_Work.Work_Id := To_Unbounded_String ("work:publication-stale");
       Stale_Work.Global_Remediation := To_Unbounded_String ("remediation:publication-stale");
       Stale_Work.Planned_Source_Fingerprint := To_Unbounded_String ("obsolete-source");
+      Stale_Work.Owner_Source_Binding := To_Unbounded_String (Quality_Manager.Source_Bindings.Encode
+        ((To_Unbounded_String ("obsolete-source"), To_Unbounded_String ("working-fixture-source"),
+          To_Unbounded_String ("obsolete-native-source"), To_Unbounded_String ("project-identity"),
+          To_Unbounded_String ("policy-fingerprint"))));
       Stale_Mapping.Dispatch_Id := To_Unbounded_String ("dispatch:publication-stale");
       Stale_Mapping.Work_Id := Stale_Work.Work_Id;
       Stale_Mapping.Logical_Remediation := Stale_Work.Global_Remediation;

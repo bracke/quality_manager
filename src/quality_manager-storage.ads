@@ -111,11 +111,22 @@ package Quality_Manager.Storage is
    procedure Put
      (Item   : in out Store;
       Value  : Stored_Entity;
-      Result : out Quality_Manager.Results.Operation_Result);
-   --  Perform Put.
+      Result : out Quality_Manager.Results.Operation_Result;
+      Source_Binding : String := "");
+   --  Persist an immutable entity and optional source binding in the same transaction.
+   --  @param Source_Binding Canonical retained owner and finding evidence for a work record, or empty.
    --  @param Item Item.
    --  @param Value Value.
    --  @param Result Result.
+
+   procedure Read_Source_Binding
+     (Item : in out Store; Reference : String; Payload : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Resolve and validate an immutable source binding content address.
+   --  @param Item Open coordinator store.
+   --  @param Reference Frozen source-binding SHA-256 address.
+   --  @param Payload Exact canonical owner and finding evidence JSON on success.
+   --  @param Result Missing or changed content is never accepted.
 
    procedure Put_Current
      (Item   : in out Store;

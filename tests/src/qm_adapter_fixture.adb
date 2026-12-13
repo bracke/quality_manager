@@ -221,7 +221,11 @@ procedure QM_Adapter_Fixture is
                Ada.Text_IO.Put
                  ("{""schema_version"":2,""command"":""plan"",""data"":{" &
                   """plan_id"":""PLAN-001"",""revision"":1,""project_id"":7,""run_id"":2," &
-                  """working_source_fingerprint"":""candidate-source""," &
+                  """working_source_fingerprint"":""working-fixture-source""," &
+                  """source_binding"":{""contract"":""planned-source-binding-v1""," &
+                  """assessment_source"":""candidate-source"",""working_source"":""working-fixture-source""," &
+                  """native_source"":""native-fixture-source"",""native_project"":""project-identity""," &
+                  """native_policy"":""policy-fingerprint""}," &
                   """fingerprint"":""plan-fingerprint"",""content_sha256"":""plan-content-sha256-v2:" &
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""," &
                   """dry_run"":false,""stored"":true,""tasks"":[]}}");
@@ -231,7 +235,11 @@ procedure QM_Adapter_Fixture is
                Ada.Text_IO.Put
                  ("{""schema_version"":2,""command"":""plan"",""data"":{" &
                   """plan_id"":""PLAN-001"",""revision"":1,""project_id"":7,""run_id"":2," &
-                  """working_source_fingerprint"":""candidate-source""," &
+                  """working_source_fingerprint"":""working-fixture-source""," &
+                  """source_binding"":{""contract"":""planned-source-binding-v1""," &
+                  """assessment_source"":""candidate-source"",""working_source"":""working-fixture-source""," &
+                  """native_source"":""native-fixture-source"",""native_project"":""project-identity""," &
+                  """native_policy"":""policy-fingerprint""}," &
                   """fingerprint"":""plan-fingerprint"",""content_sha256"":""plan-content-sha256-v2:" &
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""," &
                   """dry_run"":false,""stored"":true,""tasks"":[1]}}");
@@ -241,7 +249,11 @@ procedure QM_Adapter_Fixture is
                Ada.Text_IO.Put
                  ("{""schema_version"":2,""command"":""plan"",""data"":{" &
                   """plan_id"":""PLAN-001"",""revision"":1,""project_id"":7,""run_id"":2," &
-                  """working_source_fingerprint"":""candidate-source""," &
+                  """working_source_fingerprint"":""working-fixture-source""," &
+                  """source_binding"":{""contract"":""planned-source-binding-v1""," &
+                  """assessment_source"":""candidate-source"",""working_source"":""working-fixture-source""," &
+                  """native_source"":""native-fixture-source"",""native_project"":""project-identity""," &
+                  """native_policy"":""policy-fingerprint""}," &
                   """fingerprint"":""plan-fingerprint"",""content_sha256"":""plan-content-sha256-v2:" &
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""," &
                   """dry_run"":false,""stored"":true,""tasks"":[{""id"":""IMP-001"",""findings"":[]}]}}");
@@ -251,7 +263,11 @@ procedure QM_Adapter_Fixture is
                Ada.Text_IO.Put
                  ("{""schema_version"":2,""command"":""plan"",""data"":{" &
                   """plan_id"":""PLAN-001"",""revision"":1,""project_id"":7,""run_id"":2," &
-                  """working_source_fingerprint"":""candidate-source""," &
+                  """working_source_fingerprint"":""working-fixture-source""," &
+                  """source_binding"":{""contract"":""planned-source-binding-v1""," &
+                  """assessment_source"":""candidate-source"",""working_source"":""working-fixture-source""," &
+                  """native_source"":""native-fixture-source"",""native_project"":""project-identity""," &
+                  """native_policy"":""policy-fingerprint""}," &
                   """fingerprint"":""plan-fingerprint"",""content_sha256"":""plan-content-sha256-v2:" &
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""," &
                   """dry_run"":false,""stored"":true,""tasks"":[{" &
@@ -264,7 +280,11 @@ procedure QM_Adapter_Fixture is
                """plan_id"":""PLAN-001"",""revision"":1,""project_id"":7," &
                """project"":""fixture"",""run_id"":2," &
                """assessment_fingerprint"":""assessment-2""," &
-               """working_source_fingerprint"":""candidate-source""," &
+               """working_source_fingerprint"":""working-fixture-source""," &
+                  """source_binding"":{""contract"":""planned-source-binding-v1""," &
+                  """assessment_source"":""candidate-source"",""working_source"":""working-fixture-source""," &
+                  """native_source"":""native-fixture-source"",""native_project"":""project-identity""," &
+                  """native_policy"":""policy-fingerprint""}," &
                """fingerprint"":""plan-fingerprint""," &
                """content_sha256"":""plan-content-sha256-v2:" &
                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""," &
@@ -733,11 +753,11 @@ procedure QM_Adapter_Fixture is
                   elsif Persisted_Integrated then
                      return "integrated-source";
                   elsif Is_Inspect then
-                     return "candidate-source";
+                     return "native-fixture-source";
                   elsif Option_Value (Text, "expected-source-fingerprint") /= "" then
                      return Option_Value (Text, "expected-source-fingerprint");
                   elsif not Known_Operation then
-                     return "candidate-source";
+                     return "native-fixture-source";
                   else
                      return "source-fingerprint";
                   end if;

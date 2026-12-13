@@ -27,6 +27,8 @@ procedure Test_Verification_Workflow (Item : in out Fixture) is
       Improve_Content_SHA256 => To_Unbounded_String
         ("plan-content-sha256-v2:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
       Planned_Source_Fingerprint => To_Unbounded_String ("candidate-source"),
+      Owner_Source_Binding => Null_Unbounded_String,
+      Source_Binding_Reference => Null_Unbounded_String,
       Effective_Policy_Digest => To_Unbounded_String ("policy"),
       Protection_Policy_Digest => Null_Unbounded_String,
       State              => Quality_Manager.Model.Awaiting_Assessment,

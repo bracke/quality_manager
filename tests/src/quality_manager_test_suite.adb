@@ -33,6 +33,7 @@ with Quality_Manager.Journal;
 with Quality_Manager.Maintenance;
 with Quality_Manager.Model;
 with Quality_Manager.Planning;
+with Quality_Manager.Source_Bindings;
 with Quality_Manager.Reporting;
 with Quality_Manager.Recovery;
 with Quality_Manager.Releases;
@@ -151,6 +152,7 @@ package body Quality_Manager_Test_Suite is
    procedure Test_Authorized_Publication (Item : in out Fixture) is separate;
 
    procedure Test_Native_Dispatch (Item : in out Fixture) is separate;
+   procedure Test_Source_Bindings (Item : in out Fixture) is separate;
    procedure Test_Candidate_Progress (Item : in out Fixture) is separate;
 
    procedure Test_Verification_Engine (Item : in out Fixture) is separate;
@@ -197,6 +199,7 @@ package body Quality_Manager_Test_Suite is
       Result.Add_Test (Caller.Create ("JSON CLI contracts", Test_JSON_CLI_Contracts'Access));
       Result.Add_Test (Caller.Create ("authorized publication", Test_Authorized_Publication'Access));
       Result.Add_Test (Caller.Create ("durable native dispatch", Test_Native_Dispatch'Access));
+      Result.Add_Test (Caller.Create ("owner source bindings", Test_Source_Bindings'Access));
       Result.Add_Test (Caller.Create ("atomic candidate progress", Test_Candidate_Progress'Access));
       Result.Add_Test (Caller.Create ("independent verification", Test_Verification_Engine'Access));
       Result.Add_Test (Caller.Create ("verification workflow", Test_Verification_Workflow'Access));

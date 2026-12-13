@@ -4,6 +4,7 @@ with Ada.Calendar.Conversions;
 with Ada.Exceptions;
 with Ada.IO_Exceptions;
 with Ada.Strings.Fixed;
+with Quality_Manager.Source_Bindings;
 with Ada.Strings.UTF_Encoding.Wide_Wide_Strings;
 with Ada.Strings.Wide_Wide_Unbounded;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
@@ -60,22 +61,7 @@ package body Quality_Manager.Storage is
    function Number_Image (Value : Positive) return String is
      (Ada.Strings.Fixed.Trim (Positive'Image (Value), Ada.Strings.Both));
 
-   function To_Row (Item : Stored_Entity) return Database.Rows.Row is
-      Row : Database.Rows.Row;
-   begin
-      if Item.Generation > Interfaces.Unsigned_64 (Long_Long_Integer'Last) then
-         raise Constraint_Error with "storage generation exceeds database range";
-      end if;
-      Database.Rows.Append (Row, Database.Values.From_Integer (Item.Internal_Id));
-      Database.Rows.Append (Row, Database.Values.From_Text (Encode (Image (Item.Kind))));
-      Database.Rows.Append (Row, Database.Values.From_Text (Encode (To_String (Item.Entity_Key))));
-      Database.Rows.Append (Row, Database.Values.From_Text (Encode (To_String (Item.State))));
-      Database.Rows.Append (Row, Database.Values.From_Text (Encode (To_String (Item.Payload))));
-      Database.Rows.Append (Row, Database.Values.From_Boolean (Item.Terminal));
-      Database.Rows.Append
-        (Row, Database.Values.From_Long_Integer (Long_Long_Integer (Item.Generation)));
-      return Row;
-   end To_Row;
+   function To_Row (Item : Stored_Entity) return Database.Rows.Row is separate;
 
    function From_Row (Row : Database.Rows.Row) return Stored_Entity is
    begin
@@ -305,11 +291,6 @@ package body Quality_Manager.Storage is
       or else Ada.Strings.Fixed.Index (Key, "recovery-outcome:") = 1
       or else Ada.Strings.Fixed.Index (Key, "recovery-work:") = 1
       or else Ada.Strings.Fixed.Index (Key, "recovery-fence:") = 1);
-
-   procedure Put
-     (Item   : in out Store;
-      Value  : Stored_Entity;
-      Result : out Operation_Result) is separate;
 
    procedure Put_Current
      (Item   : in out Store;
@@ -862,6 +843,16 @@ package body Quality_Manager.Storage is
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;
       Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result;
       Maximum : Positive := 16_384) is separate;
+
+   procedure Put
+     (Item   : in out Store;
+      Value  : Stored_Entity;
+      Result : out Operation_Result;
+      Source_Binding : String := "") is separate;
+
+   procedure Read_Source_Binding
+     (Item : in out Store; Reference : String; Payload : out Unbounded_String;
+      Result : out Operation_Result) is separate;
 
    procedure Store_Operation_Blob
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;

@@ -4,6 +4,7 @@ with Jsonlib.Errors;
 with Jsonlib.Parsers;
 with Quality_Manager.Identities;
 with Quality_Manager.Model;
+with Quality_Manager.Source_Bindings;
 
 package body Quality_Manager.Storage.Decoding is
    use type Jsonlib.Documents.Value_Kind;
@@ -24,6 +25,8 @@ package body Quality_Manager.Storage.Decoding is
       Improve_Task_Id => Null_Unbounded_String,
       Improve_Content_SHA256 => Null_Unbounded_String,
       Planned_Source_Fingerprint => Null_Unbounded_String,
+      Owner_Source_Binding => Null_Unbounded_String,
+      Source_Binding_Reference => Null_Unbounded_String,
       Effective_Policy_Digest => Null_Unbounded_String,
       Protection_Policy_Digest => Null_Unbounded_String,
       State => Quality_Manager.Model.Discovered,
@@ -209,6 +212,15 @@ package body Quality_Manager.Storage.Decoding is
          Read_String ("task_id", Value.Improve_Task_Id, Complete);
          Read_String ("content_sha256", Value.Improve_Content_SHA256, Complete);
          Read_String ("planned_source_fingerprint", Value.Planned_Source_Fingerprint, Complete);
+         if Jsonlib.Documents.Is_Present (Document.Member (Root, "source_binding")) then
+            Read_String ("source_binding", Value.Source_Binding_Reference, Complete);
+            declare
+               Reference : constant String := To_String (Value.Source_Binding_Reference);
+            begin
+               Complete := Complete and then Reference'Length = 64 and then
+                 (for all Byte of Reference => Byte in '0' .. '9' | 'a' .. 'f');
+            end;
+         end if;
          Read_String ("policy_digest", Value.Effective_Policy_Digest, Complete);
          if Jsonlib.Documents.Is_Present (Document.Member (Root, "protection_policy_digest")) then
             Read_String ("protection_policy_digest", Value.Protection_Policy_Digest, Complete);
@@ -268,8 +280,37 @@ package body Quality_Manager.Storage.Decoding is
    begin
       Value := Empty_Work;
       Quality_Manager.Storage.Read (Item, Work_Id, Stored, Result);
-      if Result.Kind = Success then
-         Decode_Work (Stored, Value, Result);
+      if Result.Kind /= Success then return; end if;
+      Decode_Work (Stored, Value, Result);
+      if Result.Kind = Success and then Length (Value.Source_Binding_Reference) > 0 then
+         Quality_Manager.Storage.Read_Source_Binding
+           (Item, To_String (Value.Source_Binding_Reference), Value.Owner_Source_Binding, Result);
+         if Result.Kind = Success then
+            declare
+               Binding : Quality_Manager.Source_Bindings.Binding;
+               Findings : Unbounded_String;
+            begin
+               Quality_Manager.Source_Bindings.Read_Retained
+                 (To_String (Value.Owner_Source_Binding), Binding, Findings, Result);
+               if Result.Kind = Success then
+                  if To_String (Value.Finding_Identities) /= Quality_Manager.Source_Bindings.Findings_Marker
+                    and then Value.Finding_Identities /= Findings
+                  then
+                     Result := Make_Result
+                       (Integrity_Error, "retained finding identities differ", "qm.sources.findings");
+                  else
+                     Value.Finding_Identities := Findings;
+                     Value.Owner_Source_Binding := To_Unbounded_String
+                       (Quality_Manager.Source_Bindings.Encode (Binding));
+                  end if;
+               end if;
+               if Result.Kind = Success and then Binding.Assessment_Source /= Value.Planned_Source_Fingerprint then
+                  Result := Make_Result
+                    (Integrity_Error, "binding differs from work baseline", "qm.sources.assessment");
+               end if;
+            end;
+         end if;
+         if Result.Kind /= Success then Value := Empty_Work; end if;
       end if;
    end Read_Work;
 

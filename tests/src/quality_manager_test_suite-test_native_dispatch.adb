@@ -55,6 +55,13 @@ procedure Test_Native_Dispatch (Item : in out Fixture) is
        Improve_Content_SHA256 => To_Unbounded_String
          ("plan-content-sha256-v2:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
        Planned_Source_Fingerprint => To_Unbounded_String (Source),
+       Owner_Source_Binding => (if Source = "" then Null_Unbounded_String else To_Unbounded_String
+         (Quality_Manager.Source_Bindings.Encode
+           ((To_Unbounded_String (Source), To_Unbounded_String ("working-fixture-source"),
+             To_Unbounded_String (if Source = "different-source" then "stale-native-source"
+                                  else "native-fixture-source"),
+             To_Unbounded_String ("project-identity"), To_Unbounded_String ("policy-fingerprint"))))),
+      Source_Binding_Reference => Null_Unbounded_String,
        Effective_Policy_Digest => To_Unbounded_String ("policy-fingerprint"),
        Protection_Policy_Digest => Quality_Manager.Protection.Effective_Policy
          (Quality_Manager.Policies.Initial_Maximum, Quality_Manager.Policies.Initial_Maximum).Digest,
@@ -118,6 +125,7 @@ procedure Test_Native_Dispatch (Item : in out Fixture) is
    end Persist_Boundary;
 
    procedure Check_Backdated_Coordination is separate;
+   procedure Check_Source_Binding_Refusals is separate;
 
    procedure Cleanup is
    begin
@@ -205,6 +213,8 @@ begin
    Quality_Manager.Dispatch.Queue_Persisted (Store, Runner, "work:source-drift", Result);
    Assert (Result.Kind = Quality_Manager.Results.Stale_Evidence, "native source drift is rejected");
 
+   Check_Source_Binding_Refusals;
+
    Quality_Manager.Dispatch.Execute_Persisted
      (Store, Runner, "", "owner", 10, Future, 60, Snapshot, Result);
    Assert (Result.Kind = Quality_Manager.Results.Invalid_Request, "empty persisted execution identity is rejected");
@@ -252,7 +262,11 @@ begin
       begin
          Work.Project.Canonical_Path := To_Unbounded_String (Path_Value);
          Quality_Manager.Storage.Records.Save (Store, Work, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success,
+                 "work persisted for " & Name & ": " & Quality_Manager.Results.Message (Result));
          Quality_Manager.Storage.Records.Save (Store, Published, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success,
+                 "mapping persisted for " & Name & ": " & Quality_Manager.Results.Message (Result));
          Quality_Manager.Dispatch.Execute_Persisted
            (Store, Runner, "work:" & Name, "owner", 10, Future, 60, Snapshot, Result);
          Assert (Result.Kind = Expected, "persisted execution classifies " & Name);
@@ -365,7 +379,11 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       begin
          Work.Project.Canonical_Path := To_Unbounded_String (Path_Value);
          Quality_Manager.Storage.Records.Save (Store, Work, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success,
+                 "work persisted for " & Name & ": " & Quality_Manager.Results.Message (Result));
          Quality_Manager.Storage.Records.Save (Store, Published, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success,
+                 "mapping persisted for " & Name & ": " & Quality_Manager.Results.Message (Result));
          Quality_Manager.Storage.Put (Store, Lease, Result);
          Assert (Result.Kind = Quality_Manager.Results.Success,
                  "execution lease fixture persists for " & Name);
@@ -374,7 +392,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          Assert
            (Result.Kind = Expected,
             "execution lease failure is classified for " & Name & ": " &
-              Quality_Manager.Results.Result_Kind'Image (Result.Kind));
+              Quality_Manager.Results.Result_Kind'Image (Result.Kind) & " " & Quality_Manager.Results.Message (Result));
       end Exercise_Lease_Failure;
    begin
       Exercise_Lease_Failure
@@ -586,7 +604,11 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       begin
          Work.Project.Canonical_Path := To_Unbounded_String (Path_Value);
          Quality_Manager.Storage.Records.Save (Store, Work, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success,
+                 "work persisted for " & Name & ": " & Quality_Manager.Results.Message (Result));
          Quality_Manager.Storage.Records.Save (Store, Published, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success,
+                 "mapping persisted for " & Name & ": " & Quality_Manager.Results.Message (Result));
          declare
             Number : Positive;
             Operation : Quality_Manager.Identities.Operation_Id;
@@ -611,7 +633,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          Assert
            (Result.Kind = Expected,
             "legacy lease cannot replace qualified preparation for " & Name & ": " &
-              Quality_Manager.Results.Result_Kind'Image (Result.Kind));
+              Quality_Manager.Results.Result_Kind'Image (Result.Kind) & " " & Quality_Manager.Results.Message (Result));
          Quality_Manager.Storage.Read (Store, To_String (Lease.Entity_Key), Loaded, Result);
          Assert (Result.Kind = Quality_Manager.Results.Success and then Loaded.Kind = Lease.Kind
                  and then Loaded.State = Lease.State and then Loaded.Payload = Lease.Payload
@@ -880,7 +902,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          Assert
            (Result.Kind = Expected,
             "integration rejects " & Path & ": "
-            & Quality_Manager.Results.Result_Kind'Image (Result.Kind));
+            & Quality_Manager.Results.Result_Kind'Image (Result.Kind) & " " & Quality_Manager.Results.Message (Result));
       end Reject_Integration_Identity;
    begin
       Reject_Integration_Identity

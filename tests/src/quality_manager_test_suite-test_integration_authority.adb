@@ -82,6 +82,8 @@ begin
       Improve_Task_Id => To_Unbounded_String ("IMP-001"),
       Improve_Content_SHA256 => To_Unbounded_String ("plan-content-sha256-v2:" & To_String (Digest ("plan"))),
       Planned_Source_Fingerprint => To_Unbounded_String ("aq-original-source"),
+      Owner_Source_Binding => Null_Unbounded_String,
+      Source_Binding_Reference => Null_Unbounded_String,
       Effective_Policy_Digest => R.Effective_Policy (Context.Global_Policy, Context.Project_Policy).Digest,
       State => Executing, others => <>);
    Mapping :=
