@@ -31,9 +31,11 @@ package Quality_Manager.Integration_Contexts is
    --  @param Value Trusted adapter context.
    --  @return Canonical single-line context-v1 JSON with explicit version-one or version-two inventories.
    procedure Decode
-     (Payload : String; Value : out Context; Result : out Quality_Manager.Results.Operation_Result);
+     (Payload : String; Value : out Context; Result : out Quality_Manager.Results.Operation_Result;
+      Historical : Boolean := False);
    --  Decode retained evidence with exact members, duplicate rejection and explicit complete-inventory bounds.
    --  @param Payload Complete integration-context-v1 coordinator evidence.
    --  @param Value Decoded context, empty on failure.
    --  @param Result Syntax result; current qualification, grants and fencing must still be independently checked.
+   --  @param Historical Explicitly read an original legacy request for recovery; never permit live legacy admission.
 end Quality_Manager.Integration_Contexts;

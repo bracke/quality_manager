@@ -17,6 +17,12 @@ package body Quality_Manager.Integration_Contracts is
 
    function Quoted (Value : String) return String is ('"' & Jsonlib.Serializers.Escape (Value) & '"');
 
+   function Request_Version (Value : Binding) return Positive is
+     (if Length (Value (Original_Source_SHA256)) = 0 then 1 else 2);
+
+   function Included (Value : Binding; Field : Binding_Field) return Boolean is
+     (Field /= Original_Source_SHA256 or else Request_Version (Value) = 2);
+
    function Is_SHA256 (Value : String) return Boolean is
      (Value'Length = 64 and then (for all Byte of Value => Byte in '0' .. '9' | 'a' .. 'f'));
 
@@ -56,7 +62,7 @@ package body Quality_Manager.Integration_Contracts is
          return Make_Result (Integrity_Error, "incomplete native integration binding", "qm.integration.fields");
       end if;
       case Field is
-         when Candidate | Coordinator_Policy | Qualification_SHA256 | Verifier_SHA256 =>
+         when Candidate | Coordinator_Policy | Original_Source_SHA256 | Qualification_SHA256 | Verifier_SHA256 =>
             if not Is_SHA256 (Raw) then
                return Make_Result (Integrity_Error, "invalid integration SHA-256", "qm.integration.digest");
             end if;
@@ -77,14 +83,16 @@ package body Quality_Manager.Integration_Contracts is
       return Make_Result (Success);
    end Validate_Field;
 
-   function Validate (Value : Binding) return Operation_Result is
+   function Validate (Value : Binding; Historical : Boolean := False) return Operation_Result is
    begin
       for Field in Binding_Field loop
-         declare
-            Result : constant Operation_Result := Validate_Field (Field, To_String (Value (Field)));
-         begin
-            if Result.Kind /= Success then return Result; end if;
-         end;
+         if not (Historical and then not Included (Value, Field)) then
+            declare
+               Result : constant Operation_Result := Validate_Field (Field, To_String (Value (Field)));
+            begin
+               if Result.Kind /= Success then return Result; end if;
+            end;
+         end if;
       end loop;
       if Value (Execution_Operation) = Value (Integration_Operation) then
          return Make_Result (Integrity_Error, "execution and integration operations coincide", "qm.integration.alias");
@@ -100,11 +108,11 @@ package body Quality_Manager.Integration_Contracts is
       end Emit;
    begin
       Emit ("schema_id", "model_runner.qualified-integration-request");
-      Emit ("schema_version", "1");
+      Emit ("schema_version", Image (Interfaces.Unsigned_64 (Request_Version (Value))));
       Emit ("entity_id", To_String (Value (Integration_Operation)));
       Emit ("revision", "1");
       for Field in Binding_Field loop
-         Emit (Field_Name (Field), To_String (Value (Field)));
+         if Included (Value, Field) then Emit (Field_Name (Field), To_String (Value (Field))); end if;
       end loop;
       return To_String (Record_Text);
    end Canonical_Binding;
@@ -128,19 +136,23 @@ package body Quality_Manager.Integration_Contracts is
          GNAT.SHA256.Update (Hash, Raw);
       end Frame;
    begin
-      Frame ("qualified-integration-request-v1");
+      Frame ("qualified-integration-request-v" & Image (Interfaces.Unsigned_64 (Request_Version (Value))));
       Frame (Canonical_Binding (Value));
       return GNAT.SHA256.Digest (Hash);
    end Request_Digest;
 
    function Encode_Request (Value : Binding) return String is
       Output : Text := To_Unbounded_String
-        ("{""schema_version"":1,""kind"":""qualified-integration-request-v1"",""request_sha256"":"
+        ("{""schema_version"":" & Image (Interfaces.Unsigned_64 (Request_Version (Value)))
+         & ",""kind"":""qualified-integration-request-v"
+         & Image (Interfaces.Unsigned_64 (Request_Version (Value))) & """,""request_sha256"":"
          & Quoted (Request_Digest (Value)) & ",""binding"":{");
    begin
       for Field in Binding_Field loop
-         Append (Output, (if Field = Binding_Field'First then "" else ",")
-                 & Quoted (Field_Name (Field)) & ':' & Quoted (To_String (Value (Field))));
+         if Included (Value, Field) then
+            Append (Output, (if Field = Binding_Field'First then "" else ",")
+                    & Quoted (Field_Name (Field)) & ':' & Quoted (To_String (Value (Field))));
+         end if;
       end loop;
       return To_String (Output) & "}}";
    end Encode_Request;
@@ -159,7 +171,9 @@ package body Quality_Manager.Integration_Contracts is
       and then Value (Integration_Contracts.Candidate) = Candidate.Candidate_Id
       and then Value (Qualification) = Candidate.Qualification_Digest);
 
-   procedure Decode_Request (Payload : String; Value : out Binding; Result : out Operation_Result) is separate;
+   procedure Decode_Request
+     (Payload : String; Value : out Binding; Result : out Operation_Result;
+      Historical : Boolean := False) is separate;
 
    function Encode_Claim (Value : Binding) return String is
       function Q (Field : Binding_Field) return String is (Quoted (To_String (Value (Field))));

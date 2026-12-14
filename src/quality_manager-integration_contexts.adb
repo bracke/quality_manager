@@ -59,5 +59,6 @@ package body Quality_Manager.Integration_Contexts is
    end Encode;
 
    procedure Decode
-     (Payload : String; Value : out Context; Result : out Quality_Manager.Results.Operation_Result) is separate;
+     (Payload : String; Value : out Context; Result : out Quality_Manager.Results.Operation_Result;
+      Historical : Boolean := False) is separate;
 end Quality_Manager.Integration_Contexts;

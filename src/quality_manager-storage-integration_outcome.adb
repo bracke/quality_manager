@@ -163,7 +163,8 @@ begin
    end if;
    Read_Integration_Context (Item, Operation, Context_Payload, Result);
    if Result.Kind /= Success then return; end if;
-   Quality_Manager.Integration_Contexts.Decode (To_String (Context_Payload), Context, Result);
+   Quality_Manager.Integration_Contexts.Decode
+     (To_String (Context_Payload), Context, Result, Historical => True);
    if Result.Kind /= Success then return; end if;
    if Writing then Check_Native (Payload); end if;
    if Result.Kind /= Success then return; end if;

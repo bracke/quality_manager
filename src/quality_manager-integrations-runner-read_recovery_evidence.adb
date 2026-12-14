@@ -30,7 +30,7 @@ procedure Read_Recovery_Evidence
      (Length (Raw) = 64 and then (for all Byte of To_String (Raw) => Byte in '0' .. '9' | 'a' .. 'f'));
 begin
    Value := (others => <>);
-   Result := C.Validate (Original);
+   Result := C.Validate (Original, Historical => True);
    if Result.Kind /= Success then return; end if;
    if Length (Item.Evidence_Executable) = 0 then
       Result := Make_Result

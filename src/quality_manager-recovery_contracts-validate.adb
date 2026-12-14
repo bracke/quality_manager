@@ -26,7 +26,20 @@ function Validate (Value : Binding) return Operation_Result is
    end Field_Valid;
 
    Original : constant String := To_String (Value (Integration_Request));
-   Prefix : constant String := Header ("integration", To_String (Value (Integration_Operation)));
+   function Original_Version return Natural is
+   begin
+      for Version in 1 .. 2 loop
+         declare
+            Prefix : constant String := Header ("integration", To_String (Value (Integration_Operation)), Version);
+         begin
+            if Original'Length > Prefix'Length
+              and then Original (Original'First .. Original'First + Prefix'Length - 1) = Prefix
+            then return Version; end if;
+         end;
+      end loop;
+      return 0;
+   end Original_Version;
+   Version : constant Natural := Original_Version;
 begin
    for Field in Binding_Field loop
       if not Field_Valid (Field, To_String (Value (Field))) then
@@ -38,12 +51,10 @@ begin
      or else Value (Integration_Operation) = Value (Execution_Operation)
    then
       return Make_Result (Integrity_Error, "recovery operation aliases an original operation", "qm.recovery.alias");
-   elsif Original'Length <= Prefix'Length
-     or else Original (Original'First .. Original'First + Prefix'Length - 1) /= Prefix
-   then
+   elsif Version = 0 then
       return Make_Result
         (Integrity_Error, "embedded original native request has incompatible provenance", "qm.recovery.original");
-   elsif Digest_Record ("integration", Original) /= To_String (Value (Integration_Request_SHA256)) then
+   elsif Digest_Record ("integration", Original, Version) /= To_String (Value (Integration_Request_SHA256)) then
       return Make_Result
         (Integrity_Error, "original integration request digest differs", "qm.recovery.original-digest");
    end if;

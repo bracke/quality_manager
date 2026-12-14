@@ -3,14 +3,15 @@ with Interfaces;
 with Quality_Manager.Results;
 with Quality_Manager.Candidates;
 
---  The committed model_runner qualified-integration-v1 wire contract; decoding grants no authority.
+--  Current native source-bound integration and explicitly historical request decoding grant no authority.
 package Quality_Manager.Integration_Contracts is
    --  Implements the committed native wire format without issuing or inferring integration authority.
    subtype Text is Ada.Strings.Unbounded.Unbounded_String;
    --  Bounded UTF-8 wire text, validated before use.
    type Binding_Field is
      (Baseline, Candidate, Coordinator_Policy, Execution_Operation, Execution_Policy, Fence, Generation,
-      Integration_Operation, Invocation, Issuer, Lease_Owner, Lease_Resource, Project, Project_Directory,
+      Integration_Operation, Invocation, Issuer, Lease_Owner, Lease_Resource, Original_Source_SHA256,
+      Project, Project_Directory,
       Qualification, Qualification_SHA256, Task_Id, Task_Revision, Verifier_SHA256, Workspace, Workspace_Directory);
    --  Exact native binding members, in the producer's lexical serialization order.
    --  @enum Baseline Original native repository fingerprint.
@@ -25,6 +26,7 @@ package Quality_Manager.Integration_Contracts is
    --  @enum Issuer Operator-configured independent authority identity.
    --  @enum Lease_Owner Exact durable coordinator lease owner.
    --  @enum Lease_Resource Exact project execution resource.
+   --  @enum Original_Source_SHA256 Complete native original source bytes and individual executable bits.
    --  @enum Project Native project identity.
    --  @enum Project_Directory Owner-normalized absolute project path.
    --  @enum Qualification Exact independent qualification identity.
@@ -35,24 +37,26 @@ package Quality_Manager.Integration_Contracts is
    --  @enum Workspace Original isolated native workspace identity.
    --  @enum Workspace_Directory Owner-normalized absolute execution path.
    type Binding is array (Binding_Field) of Text;
-   --  All 21 native facts; an empty member is never accepted.
+   --  All 22 current native facts; historical version one omits only Original_Source_SHA256.
 
    function Field_Name (Field : Binding_Field) return String;
    --  Return the exact lower-case published JSON and native record member name.
    --  @param Field Published binding member.
    --  @return Case-sensitive wire name.
-   function Validate (Value : Binding) return Quality_Manager.Results.Operation_Result;
+   function Validate
+     (Value : Binding; Historical : Boolean := False) return Quality_Manager.Results.Operation_Result;
    --  Check bounded nonempty fields, digests, operations, paths and canonical positive unsigned numbers.
    --  @param Value Complete untrusted binding.
+   --  @param Historical Permit the exact legacy shape for historical evidence, never live authorization.
    --  @return Syntax result only; durable independent evidence must still be checked.
    function Request_Digest (Value : Binding) return String;
    --  Reproduce native Records serialization and its two raw uint64 big-endian length frames.
-   --  @param Value Complete native binding in the committed version-one contract.
+   --  @param Value Current native binding or exact historical version-one binding with an absent original SHA-256.
    --  @return Native request SHA-256, with no coordinator identity-field kind bytes.
    function Canonical_Binding (Value : Binding) return String;
    --  Reproduce the original complete native record for comparison with embedded recovery provenance.
    --  @param Value Original binding; callers validate it and resolve independent retained evidence.
-   --  @return Exact version-one native record bytes, without a request envelope or authority.
+   --  @return Exact original version-one or current version-two native bytes, without authority or retagging.
    function Outcome_Digest (Payload : String) return String;
    --  Hash the complete public native integration outcome, excluding its CLI stdout framing newline only.
    --  @param Payload Independently validated original native outcome JSON or its exact stdout bytes.
@@ -67,13 +71,15 @@ package Quality_Manager.Integration_Contracts is
    function Encode_Request (Value : Binding) return String;
    --  Encode the exact bounded native request envelope.
    --  @param Value Binding; callers validate it before use.
-   --  @return Version-one JSON envelope including its recomputed digest.
+   --  @return Original version-one or current version-two JSON envelope including its recomputed digest.
    procedure Decode_Request
-     (Payload : String; Value : out Binding; Result : out Quality_Manager.Results.Operation_Result);
+     (Payload : String; Value : out Binding; Result : out Quality_Manager.Results.Operation_Result;
+      Historical : Boolean := False);
    --  Reject extra or duplicate members, unsupported versions, malformed values and substituted request digests.
    --  @param Payload Complete native authority request, at most 98,304 bytes.
    --  @param Value Complete binding on success, empty on failure.
    --  @param Result Contract and digest validation only; success does not authorize integration.
+   --  @param Historical Explicitly allow historical v1 decoding; current live callers retain the default false.
    function Encode_Claim (Value : Binding) return String;
    --  Encode only the nine explicitly published claim fields for native qualified dispatch.
    --  @param Value Independently retained complete binding.

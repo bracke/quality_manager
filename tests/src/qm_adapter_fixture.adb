@@ -565,7 +565,7 @@ procedure QM_Adapter_Fixture is
                """operation_lookup"":true,""workspace_isolation"":true," &
                """semantic_conflict_resolution"":false,""commands"":" &
                "[""inspect"",""execute"",""status"",""cancel"",""recover"",""integrate"",""integrate-qualified""]," &
-               """qualified_integration_contract"":""qualified-integration-v1""}");
+               """qualified_integration_contract"":""qualified-integration-v2""}");
             Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);
             Done := True; return;
          elsif Ada.Strings.Fixed.Index (Text, "work cancel ") = 1 then

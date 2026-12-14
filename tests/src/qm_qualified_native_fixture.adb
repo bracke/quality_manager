@@ -56,7 +56,7 @@ begin
          & """semantic_conflict_resolution"":false,""commands"":[""inspect"",""execute"",""status"","
          & """cancel"",""recover"",""integrate"""
          & (if Mode = "legacy-only" then "]}" else
-              ",""integrate-qualified""],""qualified_integration_contract"":""qualified-integration-v1""}"));
+              ",""integrate-qualified""],""qualified_integration_contract"":""qualified-integration-v2""}"));
       return;
    elsif Ada.Command_Line.Argument (2) /= "integrate-qualified" then
       Write ("legacy-called.txt", "unsafe legacy invocation");

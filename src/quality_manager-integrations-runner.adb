@@ -508,7 +508,7 @@ package body Quality_Manager.Integrations.Runner is
       if Result.Kind /= Success then return; end if;
       Commands := Document.Member (Document.Root, "commands");
       if not Required_String (Document, Document.Root, "qualified_integration_contract", Contract)
-        or else To_String (Contract) /= "qualified-integration-v1"
+        or else To_String (Contract) /= "qualified-integration-v2"
         or else not Has_Command (Document, Commands, "integrate-qualified")
       then
          Result := Make_Result

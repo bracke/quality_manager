@@ -80,6 +80,19 @@ procedure Test_Recovery_Contracts (Item : in out Fixture) is
       Changed (R.Coordinator_Policy) := To_Unbounded_String ([1 .. 64 => 'e']);
       Assert (R.Matches_Integration (Changed, Original),
               "original provenance comparison confused current recovery authority with historical authority");
+      Other := Original;
+      Other (C.Original_Source_SHA256) := To_Unbounded_String ([1 .. 64 => 'e']);
+      Rebound := Value;
+      Bind_Original (Rebound, Other);
+      R.Decode_Request (R.Encode_Request (Rebound), Loaded, Result);
+      Assert (Result.Kind = Success and then Loaded = Rebound and then R.Matches_Integration (Loaded, Other)
+              and then not R.Matches_Integration (Loaded, Original),
+              "recovery must preserve the exact v2 original request and its v2 digest domain");
+      Rebound (R.Integration_Request) := To_Unbounded_String
+        (Replace (To_String (Rebound (R.Integration_Request)),
+                  "schema_version 1" & ASCII.LF & "2" & ASCII.LF,
+                  "schema_version 1" & ASCII.LF & "3" & ASCII.LF));
+      Refuse (R.Encode_Request (Rebound));
    end Check_Original_Binding;
 
    procedure Check_Complete_Bounds is
@@ -330,6 +343,7 @@ begin
    Original (C.Coordinator_Policy) := To_Unbounded_String ([1 .. 64 => 'b']);
    Original (C.Qualification_SHA256) := To_Unbounded_String ([1 .. 64 => 'c']);
    Original (C.Verifier_SHA256) := To_Unbounded_String ([1 .. 64 => 'd']);
+   Original (C.Original_Source_SHA256) := Null_Unbounded_String;
    Original (C.Generation) := To_Unbounded_String ("18446744073709551615");
    Original (C.Fence) := To_Unbounded_String ("1");
    Original (C.Project_Directory) := To_Unbounded_String ("/tmp/native-project");

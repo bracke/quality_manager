@@ -6,7 +6,6 @@ procedure Check_Outcomes is
    Response : Quality_Manager.Integrations.JSON_CLI.Response;
    Outcome : Native.Qualified_Outcome;
    use type Native.Verification_State;
-   use type C.Binding_Field;
    Encoded : constant String := QM_Qualified_Integration_Fixture.Outcome (Value);
 
    procedure Decode (Payload : String; Expected : Result_Kind := Integrity_Error) is
@@ -40,7 +39,9 @@ begin
    Decode (Replace (Encoded, """verification_state"":""unavailable""", """verification_state"":""succeeded"""));
    Decode (Replace (Encoded, """verification_state"":""unavailable""", """verification_state"":""failed"""));
    for Field in C.Binding_Field loop
-      if Field not in C.Baseline | C.Issuer | C.Project_Directory | C.Verifier_SHA256 | C.Workspace_Directory then
+      if Field not in C.Baseline | C.Issuer | C.Original_Source_SHA256 | C.Project_Directory
+        | C.Verifier_SHA256 | C.Workspace_Directory
+      then
          if Field = C.Fence then
             Decode (Replace (Encoded, """fence"":""1""", """fence"":""2"""));
          else

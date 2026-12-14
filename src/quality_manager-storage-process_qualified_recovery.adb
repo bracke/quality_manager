@@ -342,7 +342,8 @@ begin
    Canonical := To_Unbounded_String (Contexts.Encode (Value));
    Read_Integration_Context (Item, To_String (Value.Native (C.Integration_Operation)), Original_Payload, Result);
    if Result.Kind /= Success then return; end if;
-   Quality_Manager.Integration_Contexts.Decode (To_String (Original_Payload), Original, Result);
+   Quality_Manager.Integration_Contexts.Decode
+     (To_String (Original_Payload), Original, Result, Historical => True);
    if Result.Kind /= Success then return; end if;
    Read_Integration_Outcome (Item, To_String (Value.Native (C.Integration_Operation)), Native_Payload, Result);
    if Result.Kind /= Success then return; end if;

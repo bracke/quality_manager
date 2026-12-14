@@ -2,6 +2,7 @@ with Ada.Strings.Unbounded;
 with Interfaces;
 with Quality_Manager.Candidates;
 with Quality_Manager.Integration_Contexts;
+with Quality_Manager.Protection;
 with Quality_Manager.Results;
 with Quality_Manager.Storage;
 
@@ -11,7 +12,8 @@ package QM_Qualified_Adapter_Fixture is
      (Store : in out Quality_Manager.Storage.Store; Value : in out Quality_Manager.Candidates.Evidence;
       Owner : Ada.Strings.Unbounded.Unbounded_String; Fence, Now : Interfaces.Unsigned_64;
       Context : out Quality_Manager.Integration_Contexts.Context;
-      Result : out Quality_Manager.Results.Operation_Result);
+      Result : out Quality_Manager.Results.Operation_Result;
+      Original, Proposed : Quality_Manager.Protection.Inventory := (others => <>));
    procedure Prepare
      (Store : in out Quality_Manager.Storage.Store; Context : Quality_Manager.Integration_Contexts.Context;
       Now : Interfaces.Unsigned_64; Result : out Quality_Manager.Results.Operation_Result);

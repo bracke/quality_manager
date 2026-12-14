@@ -57,7 +57,8 @@ procedure Recover_Qualified
       S.Read_Integration_Context
         (Store, To_String (Context.Native (C.Integration_Operation)), Original_Payload, Result);
       if Result.Kind /= Success then return; end if;
-      Quality_Manager.Integration_Contexts.Decode (To_String (Original_Payload), Original, Result);
+      Quality_Manager.Integration_Contexts.Decode
+        (To_String (Original_Payload), Original, Result, Historical => True);
       if Result.Kind /= Success then return; end if;
       Native.Decode_Recovery_Outcome (Response, Context.Native, Original.Native, To_String (Authorization_Id),
                                       Outcome, Result);

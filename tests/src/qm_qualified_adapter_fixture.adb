@@ -12,7 +12,6 @@ with Quality_Manager.Identities;
 with Quality_Manager.Integration_Authority;
 with Quality_Manager.Integration_Contracts;
 with Quality_Manager.Policies;
-with Quality_Manager.Protection;
 with Quality_Manager.Qualification;
 with Quality_Manager.Storage.Decoding;
 with Quality_Manager.Storage.Records;
@@ -56,7 +55,8 @@ package body QM_Qualified_Adapter_Fixture is
    procedure Qualify
      (Store : in out S.Store; Value : in out Quality_Manager.Candidates.Evidence;
       Owner : Unbounded_String; Fence, Now : Interfaces.Unsigned_64;
-      Context : out Quality_Manager.Integration_Contexts.Context; Result : out Operation_Result) is
+      Context : out Quality_Manager.Integration_Contexts.Context; Result : out Operation_Result;
+      Original, Proposed : R.Inventory := (others => <>)) is
       Work : S.Schema.Work_Item;
       Decision : R.Decision;
       Packet : Q.Request;
@@ -82,7 +82,7 @@ package body QM_Qualified_Adapter_Fixture is
       Context.Project_Policy := P.Initial_Maximum;
       Context.Baseline :=
         (Source_Identity => Work.Planned_Source_Fingerprint,
-         Manifest_Digest => Digest ("simulated baseline"), others => <>);
+         Manifest_Digest => Digest ("simulated baseline"), Version => 2, others => <>);
       Context.Baseline.Files.Append
         (R.File_Entry'(Path => To_Unbounded_String ("src/fixture.adb"), SHA256 => Digest ("original"), Size => 1,
                        Executable => False, Kind => R.Regular_File, Executable_Bits => 0));
@@ -91,6 +91,10 @@ package body QM_Qualified_Adapter_Fixture is
       Context.Proposed.Manifest_Digest := Value.Manifest_Digest;
       Context.Proposed.Files.Replace_Element
         (1, (To_Unbounded_String ("src/fixture.adb"), Digest ("changed"), 2, False, R.Regular_File, 0));
+      if not Original.Files.Is_Empty then
+         Context.Baseline := Original;
+         Context.Proposed := Proposed;
+      end if;
       R.Assess (Work, Value, Context.Baseline, Context.Proposed,
                 Context.Global_Policy, Context.Project_Policy, Decision, Result);
       if Result.Kind /= Success then return; end if;
@@ -138,7 +142,8 @@ package body QM_Qualified_Adapter_Fixture is
            (Quality_Manager.Dispatch.Operation_Name (Quality_Manager.Identities.Operation_Identity
              ("qualified-integration-fixture", S.Identity (Store) & To_String (Work.Work_Id) & To_String (Id)))),
          C.Invocation => Value.Native.Invocation_Id, C.Issuer => To_Unbounded_String ("simulated-native-authority"),
-         C.Lease_Owner => Owner, C.Lease_Resource => Packet.Lease_Resource, C.Project => Value.Native.Project_Id,
+         C.Lease_Owner => Owner, C.Lease_Resource => Packet.Lease_Resource,
+         C.Original_Source_SHA256 => Context.Baseline.Manifest_Digest, C.Project => Value.Native.Project_Id,
          C.Project_Directory => Work.Project.Canonical_Path, C.Qualification => Id,
          C.Qualification_SHA256 => To_Unbounded_String (GNAT.SHA256.Digest (Q.Encode (Packet))),
          C.Task_Id => Value.Native.Task_Id, C.Task_Revision => Value.Native.Task_Revision,

@@ -132,7 +132,8 @@ procedure Recovery_Outcome
       if Result.Kind /= Success then return; end if;
       Read_Integration_Context (Item, To_String (Context.Native (C.Integration_Operation)), Original_Payload, Result);
       if Result.Kind /= Success then return; end if;
-      Quality_Manager.Integration_Contexts.Decode (To_String (Original_Payload), Original, Result);
+      Quality_Manager.Integration_Contexts.Decode
+        (To_String (Original_Payload), Original, Result, Historical => True);
       if Result.Kind /= Success then return; end if;
       Read_Recovery_Authorization (Item, Operation, Authorization, Authorization_Id, Result);
    end Read_Bindings;

@@ -53,17 +53,17 @@ package body Quality_Manager.Recovery_Contracts is
       Append (Output, Name & ' ' & Image (Interfaces.Unsigned_64 (Raw'Length)) & ASCII.LF & Raw & ASCII.LF);
    end Emit;
 
-   function Header (Domain, Operation : String) return String is
+   function Header (Domain, Operation : String; Version : Positive := 1) return String is
       Output : Text := To_Unbounded_String ("model_runner-record 1" & ASCII.LF);
    begin
       Emit (Output, "schema_id", "model_runner.qualified-" & Domain & "-request");
-      Emit (Output, "schema_version", "1");
+      Emit (Output, "schema_version", Image (Interfaces.Unsigned_64 (Version)));
       Emit (Output, "entity_id", Operation);
       Emit (Output, "revision", "1");
       return To_String (Output);
    end Header;
 
-   function Digest_Record (Domain, Raw : String) return String is
+   function Digest_Record (Domain, Raw : String; Version : Positive := 1) return String is
       Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
       procedure Frame (Value : String) is
          Size : Interfaces.Unsigned_64 := Interfaces.Unsigned_64 (Value'Length);
@@ -77,7 +77,7 @@ package body Quality_Manager.Recovery_Contracts is
          GNAT.SHA256.Update (Hash, Value);
       end Frame;
    begin
-      Frame ("qualified-" & Domain & "-request-v1");
+      Frame ("qualified-" & Domain & "-request-v" & Image (Interfaces.Unsigned_64 (Version)));
       Frame (Raw);
       return GNAT.SHA256.Digest (Hash);
    end Digest_Record;
@@ -110,7 +110,7 @@ package body Quality_Manager.Recovery_Contracts is
          (Project_Directory, C.Project_Directory), (Task_Id, C.Task_Id), (Task_Revision, C.Task_Revision),
          (Workspace, C.Workspace)];
    begin
-      if Validate (Value).Kind /= Success or else C.Validate (Original).Kind /= Success then
+      if Validate (Value).Kind /= Success or else C.Validate (Original, Historical => True).Kind /= Success then
          return False;
       elsif To_String (Value (Integration_Request)) /= C.Canonical_Binding (Original)
         or else To_String (Value (Integration_Request_SHA256)) /= C.Request_Digest (Original)

@@ -160,7 +160,8 @@ procedure Advance_Candidate
          Read_Blob (Item, Tx, "integration-context:" & Operation & ":payload", To_String (Context_Row.Payload),
                     "integration-context-v1", Context_Text, Result, Quality_Manager.Integration_Contexts.Maximum_Bytes);
          if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
-         Quality_Manager.Integration_Contexts.Decode (To_String (Context_Text), Context, Result);
+         Quality_Manager.Integration_Contexts.Decode
+           (To_String (Context_Text), Context, Result, Historical => True);
          if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
          Read_Blob (Item, Tx, "integration-outcome:" & Operation & ":payload", To_String (Outcome_Row.Payload),
                     "qualified-integration-outcome-v1", Outcome_Text, Result, 65_536);

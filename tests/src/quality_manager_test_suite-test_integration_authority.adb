@@ -128,7 +128,7 @@ begin
    Context.Work_Id := Work.Work_Id;
    Context.Baseline :=
      (Source_Identity => Work.Planned_Source_Fingerprint, Manifest_Digest => Digest ("baseline-manifest"),
-      others => <>);
+      Version => 2, others => <>);
    Context.Baseline.Files.Append
      (R.File_Entry'(Path => To_Unbounded_String ("src/calc.adb"), SHA256 => Digest ("original"), Size => 100,
                     Executable => False, Kind => R.Regular_File, Executable_Bits => 0));
@@ -174,6 +174,7 @@ begin
       C.Generation => To_Unbounded_String ("1"), C.Integration_Operation => To_Unbounded_String ("native-integration"),
       C.Invocation => Candidate.Native.Invocation_Id, C.Issuer => To_Unbounded_String ("configured-authority"),
       C.Lease_Owner => Packet.Lease_Owner, C.Lease_Resource => Packet.Lease_Resource,
+      C.Original_Source_SHA256 => Context.Baseline.Manifest_Digest,
       C.Project => Candidate.Native.Project_Id, C.Project_Directory => Work.Project.Canonical_Path,
       C.Qualification => Id, C.Qualification_SHA256 => To_Unbounded_String (GNAT.SHA256.Digest (Q.Encode (Packet))),
       C.Task_Id => Candidate.Native.Task_Id, C.Task_Revision => Candidate.Native.Task_Revision,
@@ -185,6 +186,19 @@ begin
    Contexts.Decode (To_String (Payload), Loaded, Result);
    Check ("complete retained context codec");
    Assert (Contexts.Encode (Loaded) = To_String (Payload), "complete inventories, policies and grants round trip");
+   Authorize (Expected => Not_Found);
+   Changed := Context;
+   Changed.Native (C.Original_Source_SHA256) := Digest ("substituted-original-source");
+   Prepare (Changed, Stale_Evidence);
+   Changed := Context;
+   Changed.Baseline.Version := 1;
+   Prepare (Changed, Stale_Evidence);
+   Changed := Context;
+   Changed.Proposed.Version := 1;
+   Prepare (Changed, Stale_Evidence);
+   Changed := Context;
+   Changed.Native (C.Original_Source_SHA256) := Null_Unbounded_String;
+   Prepare (Changed, Incompatible_Contract);
    Authorize (Expected => Not_Found);
    Changed := Context;
    Changed.Integration_Approval := Null_Unbounded_String;
@@ -236,7 +250,9 @@ begin
    end;
    for Field in C.Binding_Field loop
       Changed := Context;
-      if Field in C.Candidate | C.Coordinator_Policy | C.Qualification_SHA256 | C.Verifier_SHA256 then
+      if Field in C.Candidate | C.Coordinator_Policy | C.Original_Source_SHA256
+        | C.Qualification_SHA256 | C.Verifier_SHA256
+      then
          Changed.Native (Field) := Digest ("substituted");
       elsif Field in C.Fence | C.Generation then Changed.Native (Field) := To_Unbounded_String ("2");
       elsif Field in C.Project_Directory | C.Workspace_Directory then

@@ -5,7 +5,8 @@ with Jsonlib.Parsers;
 
 separate (Quality_Manager.Integration_Contexts)
 procedure Decode
-  (Payload : String; Value : out Context; Result : out Quality_Manager.Results.Operation_Result) is
+  (Payload : String; Value : out Context; Result : out Quality_Manager.Results.Operation_Result;
+   Historical : Boolean := False) is
    package D renames Jsonlib.Documents;
    use Quality_Manager.Results;
    use type D.Value_Kind;
@@ -122,7 +123,7 @@ begin
       Request_Node : constant D.Node := Field (Document.Root, "native_request", D.Object_Value);
    begin
       Quality_Manager.Integration_Contracts.Decode_Request
-        (Jsonlib.Serializers.To_String (Document, Request_Node), Decoded.Native, Result);
+        (Jsonlib.Serializers.To_String (Document, Request_Node), Decoded.Native, Result, Historical => Historical);
    end;
    if Result.Kind /= Success then return; end if;
    Decoded.Baseline := Inventory ("baseline");

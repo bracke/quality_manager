@@ -164,7 +164,8 @@ procedure Resolve_Provenance
          Storage.Read_Integration_Context
            (Item.Database.all, To_String (Subject.Integration_Operation), Context_Text, Result);
          Require (Result.Kind = Success, "complete qualified integration context");
-         Quality_Manager.Integration_Contexts.Decode (To_String (Context_Text), Context, Result);
+         Quality_Manager.Integration_Contexts.Decode
+           (To_String (Context_Text), Context, Result, Historical => True);
          Require (Result.Kind = Success and then Context.Work_Id = Work.Work_Id
            and then C.Matches_Candidate (Context.Native, Subject, To_String (Work.Project.Canonical_Path))
            and then To_String (Context.Native (C.Execution_Operation)) = Dispatch.Operation_Name (Execution),

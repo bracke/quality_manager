@@ -202,7 +202,7 @@ package Quality_Manager.Integrations.Runner is
    procedure Validate_Qualified_Capabilities
      (Response : Quality_Manager.Integrations.JSON_CLI.Response;
       Result : out Quality_Manager.Results.Operation_Result);
-   --  Require the exact qualified-integration-v1 capability and explicit integrate-qualified command.
+   --  Require the exact source-bound qualified-integration-v2 capability and explicit integrate-qualified command.
    --  @param Response Native capabilities response.
    --  @param Result Unsupported or missing qualified contracts are compatibility failures.
    procedure Integrate_Qualified

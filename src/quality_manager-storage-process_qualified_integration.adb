@@ -427,6 +427,16 @@ begin
    Reply := Null_Unbounded_String;
    Contexts.Decode (Context, Value, Result);
    if Result.Kind /= Success then return; end if;
+   Result := C.Validate (Value.Native);
+   if Result.Kind /= Success then return; end if;
+   if Value.Baseline.Version /= 2 or else Value.Proposed.Version /= 2
+     or else Value.Native (C.Original_Source_SHA256) /= Value.Baseline.Manifest_Digest
+   then
+      Result := Make_Result
+        (Stale_Evidence, "native original source differs from the retained exact inventory",
+         "qm.integration.original-source");
+      return;
+   end if;
    Canonical := To_Unbounded_String (Contexts.Encode (Value));
    if Length (Canonical) > Contexts.Maximum_Bytes then
       Result := Make_Result

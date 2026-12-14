@@ -4,13 +4,14 @@ procedure Test_Integration_Contracts (Item : in out Fixture) is
    package C renames Quality_Manager.Integration_Contracts;
    use Quality_Manager.Results;
    use type C.Binding;
+   use type C.Binding_Field;
    Value, Changed, Loaded : C.Binding;
    Result : Operation_Result;
 
    function Replace (Payload, Before, After : String) return String is
       Cut : constant Natural := Ada.Strings.Fixed.Index (Payload, Before);
    begin
-      Assert (Cut > 0, "wire test mutation names an existing field");
+      Assert (Cut > 0, "wire test mutation names an existing field: " & Before);
       return Payload (Payload'First .. Cut - 1) & After & Payload (Cut + Before'Length .. Payload'Last);
    end Replace;
 
@@ -25,7 +26,8 @@ procedure Test_Integration_Contracts (Item : in out Fixture) is
    begin
       Changed := Value;
       Changed (Field) := To_Unbounded_String (Raw);
-      Refuse (C.Encode_Request (Changed));
+      Refuse (C.Encode_Request (Changed),
+              (if Field = C.Original_Source_SHA256 and then Raw = "" then Incompatible_Contract else Integrity_Error));
    end Bad_Field;
 
    procedure Check_Decision_Limits is
@@ -50,6 +52,7 @@ procedure Test_Integration_Contracts (Item : in out Fixture) is
    procedure Check_Context_Codec is separate;
    procedure Check_Outcomes is separate;
    procedure Check_Authority_Options is separate;
+   procedure Check_Source_Version is separate;
 begin
    for Field in C.Binding_Field loop
       Value (Field) := To_Unbounded_String (C.Field_Name (Field) & "-fixture");
@@ -58,13 +61,20 @@ begin
    Value (C.Coordinator_Policy) := To_Unbounded_String ([1 .. 64 => 'b']);
    Value (C.Qualification_SHA256) := To_Unbounded_String ([1 .. 64 => 'c']);
    Value (C.Verifier_SHA256) := To_Unbounded_String ([1 .. 64 => 'd']);
+   Value (C.Original_Source_SHA256) := To_Unbounded_String ([1 .. 64 => 'e']);
    Value (C.Generation) := To_Unbounded_String ("18446744073709551615");
    Value (C.Fence) := To_Unbounded_String ("1");
    Value (C.Project_Directory) := To_Unbounded_String ("/tmp/native-project");
    Value (C.Workspace_Directory) := To_Unbounded_String ("/tmp/native-project/.model_runner/workspaces/one");
    Assert (C.Validate (Value).Kind = Success, "complete native fixture is syntactically valid");
-   Assert (C.Request_Digest (Value) = "64a715783efbe8e68eeb4420b0e6d1c40a7fe96ca2383180c253598108c84419",
-           "request matches the independently executed committed native Records serializer");
+   declare
+      Legacy : C.Binding := Value;
+   begin
+      Legacy (C.Original_Source_SHA256) := Null_Unbounded_String;
+      Assert (C.Request_Digest (Legacy) = "64a715783efbe8e68eeb4420b0e6d1c40a7fe96ca2383180c253598108c84419",
+              "historical request changed its independently executed native Records golden vector");
+   end;
+   Check_Source_Version;
    C.Decode_Request (C.Encode_Request (Value), Loaded, Result);
    Assert (Result.Kind = Success and then Loaded = Value, "native binding retains every exact member");
    for Field in C.Binding_Field loop
@@ -91,13 +101,13 @@ begin
    declare
       Encoded : constant String := C.Encode_Request (Value);
    begin
-      Refuse (Replace (Encoded, """schema_version"":1", """schema_version"":2"), Incompatible_Contract);
-      Refuse (Replace (Encoded, """schema_version"":1", """schema_version"":1.0"));
-      Refuse (Replace (Encoded, "qualified-integration-request-v1", "unknown-request"), Incompatible_Contract);
+      Refuse (Replace (Encoded, """schema_version"":2", """schema_version"":3"), Incompatible_Contract);
+      Refuse (Replace (Encoded, """schema_version"":2", """schema_version"":2.0"));
+      Refuse (Replace (Encoded, "qualified-integration-request-v2", "unknown-request"), Incompatible_Contract);
       Refuse (Replace (Encoded, """binding"":{", """extra"":true,""binding"":{""extra"":""x"","));
       Refuse (Replace (Encoded, """binding"":{", """binding"":{""baseline"":""duplicate"","));
       Refuse (Replace (Encoded, """binding"":{", """binding"":{""unknown"":""extension"","));
-      Refuse (Replace (Encoded, """schema_version"":1", """schema_version"":1,""schema_version"":1"));
+      Refuse (Replace (Encoded, """schema_version"":2", """schema_version"":2,""schema_version"":2"));
       Refuse (Replace (Encoded, C.Request_Digest (Value), [1 .. 64 => '0']));
       Refuse (Replace (Encoded, To_String (Value (C.Invocation)), "substituted-invocation"));
       Refuse (Replace (Encoded, """fence"":""1""", """fence"":1"));

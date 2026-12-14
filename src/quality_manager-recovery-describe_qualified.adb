@@ -37,7 +37,8 @@ begin
    if Result.Kind /= Success then return; end if;
    S.Read_Work_Integration_Context (Store, Work_Id, Original_Payload, Result);
    if Result.Kind /= Success then return; end if;
-   Quality_Manager.Integration_Contexts.Decode (To_String (Original_Payload), Original, Result);
+   Quality_Manager.Integration_Contexts.Decode
+     (To_String (Original_Payload), Original, Result, Historical => True);
    if Result.Kind /= Success then return; end if;
    S.Read_Integration_Outcome (Store, To_String (Candidate.Integration_Operation), Application, Result);
    if Result.Kind /= Success then return; end if;
