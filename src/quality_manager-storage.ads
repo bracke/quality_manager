@@ -48,7 +48,7 @@ package Quality_Manager.Storage is
    --  @enum Release_Record Release Record.
    --  @enum Verification_Record Verification Record.
    --  @enum Event_Record Event Record.
-   --  @enum Candidate_Record Exact candidate provenance and qualification progress for one work item.
+   --  @enum Candidate_Record Exact active or retired candidate provenance for one work item.
 
    type Stored_Entity is record
       Internal_Id : Positive := 1;
@@ -190,6 +190,7 @@ package Quality_Manager.Storage is
       Cause : String;
       Result : out Quality_Manager.Results.Operation_Result);
    --  Atomically fence, validate and retain candidate progress, work state and immutable history.
+   --  Blocked -> Queued retires only an unchanged unexported observation; its evidence and attempts remain retained.
    --  @param Item Writable store.
    --  @param Value Exact monotonically extended evidence.
    --  @param Expected_State Expected current work state.
@@ -211,6 +212,17 @@ package Quality_Manager.Storage is
    --  @param Work_Key Owning work identity.
    --  @param Value Validated references, empty on failure.
    --  @param Result Missing or mismatched evidence is never success.
+
+   procedure Read_Retired_Candidate
+     (Item : in out Store; Work_Key, Subject : String;
+      Value : out Quality_Manager.Candidates.Evidence;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Inspect an exact retired unexported observation without granting current candidate authority.
+   --  @param Item Open store; a consistent read-only snapshot is used.
+   --  @param Work_Key Owning work identity, checked against its retained immutable payload.
+   --  @param Subject Exact Candidates.Subject_Digest of the original observation.
+   --  @param Value Original validated evidence, empty on failure.
+   --  @param Result Missing, substituted or nonterminal history is never success.
 
    procedure Record_Qualification
      (Item : in out Store; Payload : String; Now : Interfaces.Unsigned_64;

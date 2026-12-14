@@ -64,6 +64,7 @@ procedure Test_Candidate_Progress (Item : in out Fixture) is
       Assert (Result.Kind = Authorization_Required, "generic writes cannot forge independent qualification receipts");
    end Save_Receipt;
    procedure Test_Qualification_Storage is separate;
+   procedure Check_Unqualified_Retry is separate;
 begin
    if Ada.Directories.Exists (Path) then Ada.Directories.Delete_File (Path); end if;
    Quality_Manager.Storage.Open (Store, Path, True, Result);
@@ -319,4 +320,5 @@ begin
    Changed.Request_Digest := Digest ("substituted-request");
    Assert (not C.Preserves (Value, Changed), "recovery rejects original request substitution");
    Quality_Manager.Storage.Close (Store, Result);
+   Check_Unqualified_Retry;
 end Test_Candidate_Progress;

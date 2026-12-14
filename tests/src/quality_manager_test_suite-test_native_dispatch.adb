@@ -126,6 +126,7 @@ procedure Test_Native_Dispatch (Item : in out Fixture) is
 
    procedure Check_Backdated_Coordination is separate;
    procedure Check_Source_Binding_Refusals is separate;
+   procedure Check_Attempt_Budget is separate;
 
    procedure Cleanup is
    begin
@@ -182,6 +183,7 @@ begin
    Quality_Manager.Dispatch.Bind_Published_Task (Store, Mapping, Result);
    Assert (Result.Kind = Quality_Manager.Results.Success, "published native mapping retained exactly");
    Quality_Manager.Integrations.Runner.Initialize (Runner, "./bin/qm_adapter_fixture");
+   Check_Attempt_Budget;
    Check_Backdated_Coordination;
 
    Quality_Manager.Dispatch.Queue_Persisted (Store, Runner, "work:missing", Result);

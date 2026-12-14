@@ -210,6 +210,15 @@ procedure Execute_Persisted
          Result := Make_Result
            (Integrity_Error, "project execution lease generation is exhausted",
             "qm.dispatch.lease-generation");
+      elsif Attempt_Number > Maximum_Attempts then
+         Move_To
+           (Quality_Manager.Model.Needs_Intervention, "attempt-budget-exhausted",
+            "native execution attempt budget is exhausted; no additional invocation is authorized");
+         if Result.Kind = Success then
+            Result := Make_Result
+              (Negative_Result, "native execution attempt budget is exhausted", "qm.dispatch.attempt-budget");
+         end if;
+         return;
       end if;
    end Prepare_Request;
 

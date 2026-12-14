@@ -560,6 +560,11 @@ package body Quality_Manager.Storage is
       Value : out Quality_Manager.Candidates.Evidence;
       Result : out Operation_Result) is separate;
 
+   procedure Read_Retired_Candidate
+     (Item : in out Store; Work_Key, Subject : String;
+      Value : out Quality_Manager.Candidates.Evidence;
+      Result : out Operation_Result) is separate;
+
    procedure Complete_Cycle
      (Item           : in out Store;
       Cycle_Key      : String;

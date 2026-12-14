@@ -25,6 +25,7 @@ procedure Advance_Candidate
    Previous : Quality_Manager.Candidates.Evidence;
    Status : Database.Status.Result;
    New_Candidate : Boolean := False;
+   Retiring : constant Boolean := New_State = Quality_Manager.Model.Queued;
    Checked_Now : Interfaces.Unsigned_64;
    Next_Id : Positive := Item.Next_Id;
    Previous_Payload, Replay_Payload : Unbounded_String;
@@ -206,6 +207,35 @@ procedure Advance_Candidate
       end if;
    end Check_Fence;
 
+   function Unexported (Evidence : Quality_Manager.Candidates.Evidence) return Boolean is
+     (Length (Evidence.Candidate_Id) = 0 and then Length (Evidence.Manifest_Digest) = 0
+      and then Length (Evidence.Request_Digest) = 0 and then Length (Evidence.Candidate_Source) = 0
+      and then Evidence.Assessment_Run = 0 and then Length (Evidence.Preliminary_Report) = 0
+      and then not Evidence.Target_Satisfied and then Length (Evidence.Qualification_Digest) = 0
+      and then Length (Evidence.Integration_Operation) = 0 and then Length (Evidence.Integrated_Native_Source) = 0
+      and then Length (Evidence.Final_Verification) = 0);
+
+   procedure Check_Retirement is
+   begin
+      if not Retiring then return; end if;
+      if Expected_State /= Blocked or else not Unexported (Previous) or else not Unexported (Value)
+        or else Quality_Manager.Candidates.Encode (Previous) /= Payload
+      then
+         Reject (Not_Ready, "only the exact blocked unexported observation can be retired",
+                 "qm.candidate.retry-subject");
+         return;
+      end if;
+      Find_In_Transaction
+        (Item, Tx, "retired-candidate:" & To_String (Value.Work_Id) & ":"
+         & Quality_Manager.Candidates.Subject_Digest (Value), Existing, Status);
+      if Database.Status.Is_Ok (Status) then
+         Reject (Integrity_Error, "native observation was already retired", "qm.candidate.retry-reused");
+      elsif Status.Code /= Database.Status.Not_Found then
+         Database.Transactions.Rollback (Tx);
+         Result := Database_Failure (Status, "check retired native observation");
+      end if;
+   end Check_Retirement;
+
    procedure Load_Previous is
    begin
       Find_In_Transaction (Item, Tx, "candidate:" & To_String (Value.Work_Id), Candidate, Status);
@@ -246,6 +276,7 @@ procedure Advance_Candidate
             Reject (Integrity_Error, "established candidate evidence changed", "qm.candidate.substitution");
             return;
          end if;
+         Check_Retirement;
       end if;
    end Load_Previous;
 
@@ -285,11 +316,20 @@ procedure Advance_Candidate
       Work.State := To_Unbounded_String (New_State'Image);
       Work.Terminal := Quality_Manager.Transitions.Is_Terminal (New_State);
       Work.Generation := Work.Generation + 1;
-      Candidate.State := Work.State;
-      Candidate.Terminal := Work.Terminal;
-      Candidate.Generation := Work.Generation;
-      Candidate.Payload := To_Unbounded_String
-        (Event_Key & ASCII.LF & Blob_Reference (Payload, "candidate-evidence-v1"));
+      if Retiring then
+         --  Keep the exact old evidence and its event pointer; only remove its active alias.
+         --  The attempt journal is untouched and the execution adapter owns the budget guard.
+         Candidate.Entity_Key := To_Unbounded_String
+           ("retired-candidate:" & To_String (Value.Work_Id) & ":"
+            & Quality_Manager.Candidates.Subject_Digest (Value));
+         Candidate.Terminal := True;
+      else
+         Candidate.State := Work.State;
+         Candidate.Terminal := Work.Terminal;
+         Candidate.Generation := Work.Generation;
+         Candidate.Payload := To_Unbounded_String
+           (Event_Key & ASCII.LF & Blob_Reference (Payload, "candidate-evidence-v1"));
+      end if;
       Event.Internal_Id := Item.Next_Id + Boolean'Pos (New_Candidate);
       Status := Entity_Tables.Update (Tx, Item.DB, Item.Table, Work);
       if Database.Status.Is_Ok (Status) then
