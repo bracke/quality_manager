@@ -56,7 +56,8 @@ package body Quality_Manager.Protection is
 
    function Inventory_Digest (Value : Inventory) return String is
       Digest : Text := To_Unbounded_String (Canonical_Digest
-        ([Text_Value ("qm-protected-inventory-v1"), Number_Value (Interfaces.Unsigned_64 (Value.Version)),
+        ([Text_Value (if Value.Version = 2 then "qm-protected-inventory-v2" else "qm-protected-inventory-v1"),
+          Number_Value (Interfaces.Unsigned_64 (Value.Version)),
           Text_Value (To_String (Value.Source_Identity)), Text_Value (To_String (Value.Manifest_Digest)),
           Number_Value (Interfaces.Unsigned_64 (Value.Files.Length))]));
    begin
@@ -65,6 +66,10 @@ package body Quality_Manager.Protection is
            ([Text_Value (To_String (Digest)), Text_Value (To_String (File_Data.Path)),
              Text_Value (To_String (File_Data.SHA256)), Number_Value (File_Data.Size),
              Text_Value (File_Data.Executable'Image), Text_Value (File_Data.Kind'Image)]));
+         if Value.Version = 2 then
+            Digest := To_Unbounded_String (Canonical_Digest
+              ([Text_Value (To_String (Digest)), Number_Value (Interfaces.Unsigned_64 (File_Data.Executable_Bits))]));
+         end if;
       end loop;
       return To_String (Digest);
    end Inventory_Digest;
@@ -86,10 +91,15 @@ package body Quality_Manager.Protection is
       return Path (First .. Path'Last) not in "." | ".." | ".git";
    end Valid_Path;
 
+   function Valid_Executable (File_Data : File_Entry; Version : Natural) return Boolean is
+     (if Version = 1 then File_Data.Executable_Bits = 0 else
+        (Interfaces.Unsigned_64 (File_Data.Executable_Bits) and not 8#111#) = 0
+        and then File_Data.Executable = (File_Data.Executable_Bits /= 0));
+
    function Validate (Value : Inventory) return Operation_Result is
       Previous : Text;
    begin
-      if Value.Version /= 1 then
+      if Value.Version not in 1 .. 2 then
          return Make_Result (Incompatible_Contract, "unsupported protection inventory", "qm.protection.version");
       elsif Value.Files.Length > Maximum_Files then
          return Make_Result (Resource_Limit, "protection inventory exceeds bound", "qm.protection.limit");
@@ -100,6 +110,9 @@ package body Quality_Manager.Protection is
       for File_Data of Value.Files loop
          if File_Data.Kind /= Regular_File then
             return Make_Result (Incompatible_Contract, "unsupported inventory file kind", "qm.protection.file-kind");
+         elsif not Valid_Executable (File_Data, Value.Version) then
+            return Make_Result
+              (Integrity_Error, "inventory executable bits are inconsistent", "qm.protection.executable-bits");
          elsif not Valid_Path (To_String (File_Data.Path)) or else not SHA256 (File_Data.SHA256)
            or else (Length (Previous) > 0 and then To_String (Previous) >= To_String (File_Data.Path))
          then
@@ -176,7 +189,9 @@ package body Quality_Manager.Protection is
          else
             if Baseline.Files (Left) /= Proposed.Files (Right) then
                Changed (Proposed.Files (Right));
-               if Baseline.Files (Left).Executable /= Proposed.Files (Right).Executable then
+               if Baseline.Files (Left).Executable /= Proposed.Files (Right).Executable
+                 or else Baseline.Files (Left).Executable_Bits /= Proposed.Files (Right).Executable_Bits
+               then
                   Value.Required (Modify_Native_Permissions) := True;
                end if;
             end if;
@@ -232,6 +247,11 @@ package body Quality_Manager.Protection is
       if Result.Kind /= Success then return; end if;
       Result := Validate (Proposed);
       if Result.Kind /= Success then return; end if;
+      if Baseline.Version /= Proposed.Version then
+         Result := Make_Result
+           (Incompatible_Contract, "protection inventory versions differ", "qm.protection.inventory-version");
+         return;
+      end if;
       if not Known_Work (Work) or else not Present (Global.Digest) or else not Present (Project.Digest)
         or else not Matches_Subject (Work, Candidate, Baseline, Proposed, Policy)
       then

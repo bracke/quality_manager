@@ -131,12 +131,12 @@ begin
       others => <>);
    Context.Baseline.Files.Append
      (R.File_Entry'(Path => To_Unbounded_String ("src/calc.adb"), SHA256 => Digest ("original"), Size => 100,
-                    Executable => False, Kind => R.Regular_File));
+                    Executable => False, Kind => R.Regular_File, Executable_Bits => 0));
    Context.Proposed := Context.Baseline;
    Context.Proposed.Source_Identity := Candidate.Candidate_Source;
    Context.Proposed.Manifest_Digest := Candidate.Manifest_Digest;
    Context.Proposed.Files.Replace_Element
-     (1, (To_Unbounded_String ("src/calc.adb"), Digest ("changed"), 100, False, R.Regular_File));
+     (1, (To_Unbounded_String ("src/calc.adb"), Digest ("changed"), 100, False, R.Regular_File, 0));
    R.Assess (Work, Candidate, Context.Baseline, Context.Proposed,
              Context.Global_Policy, Context.Project_Policy, Protection, Result);
    Check ("independent protection request");
@@ -206,7 +206,7 @@ begin
    Prepare (Changed, Authorization_Required);
    Changed := Context;
    Changed.Proposed.Files.Replace_Element
-     (1, (To_Unbounded_String ("src/calc.adb"), Digest ("substituted-bytes"), 100, False, R.Regular_File));
+     (1, (To_Unbounded_String ("src/calc.adb"), Digest ("substituted-bytes"), 100, False, R.Regular_File, 0));
    Prepare (Changed, Authorization_Required);
    Prepare (Context);
    Prepare (Context);

@@ -32,7 +32,7 @@ procedure Test_Protected_Resources (Item : in out Fixture) is
        ([Quality_Manager.Identities.Text_Value (Label)])));
 
    function File_Data (Name : String; Label : String := "original") return P.File_Entry is
-     ((To_Unbounded_String (Name), Digest (Label), 100, False, P.Regular_File));
+     ((To_Unbounded_String (Name), Digest (Label), 100, False, P.Regular_File, 0));
 
    procedure Assess (Expected : Result_Kind := Success) is
    begin
@@ -75,6 +75,76 @@ procedure Test_Protected_Resources (Item : in out Fixture) is
          "simulated independent owner evidence for protection component test", Result);
       Assert (Result.Kind = Success, "protection candidate fixture " & Target'Image & ": " & Message (Result));
    end Advance;
+
+   procedure Check_Legacy_Digest is
+      Legacy : P.Inventory;
+   begin
+      Legacy.Source_Identity := To_Unbounded_String ("legacy-source");
+      Legacy.Manifest_Digest := To_Unbounded_String ([1 .. 64 => 'a']);
+      Legacy.Files.Append
+        (P.File_Entry'(Path => To_Unbounded_String ("src/legacy.adb"),
+          SHA256 => To_Unbounded_String ([1 .. 64 => 'b']), Size => 7, others => <>));
+      Assert (P.Inventory_Digest (Legacy) =
+                "d4f3fd401b5dd15800ae82ddcd3580f98c04d6944fd055006daf90bcaa2c3146",
+              "version-one inventory digest changed after exact-mode support");
+   end Check_Legacy_Digest;
+
+   procedure Check_Exact_Executable_Bits is
+      Original_Baseline : constant P.Inventory := Baseline;
+      Original_Proposed : constant P.Inventory := Proposed;
+      Entry_Value : P.File_Entry := File_Data ("src/calc.adb");
+      First_Digest, First_Request : Unbounded_String;
+      type Modes is array (Positive range <>) of Natural;
+   begin
+      Baseline.Version := 2;
+      Proposed.Version := 2;
+      Entry_Value.Executable := True;
+      Entry_Value.Executable_Bits := 8#111#;
+      Baseline.Files.Clear;
+      Baseline.Files.Append (Entry_Value);
+      Proposed.Files := Baseline.Files;
+      Assess;
+      Assert (Value.Changed_Files = 0, "identical exact executable bits require no changing authority");
+      First_Digest := To_Unbounded_String (P.Inventory_Digest (Proposed));
+      First_Request := Value.Request_Digest;
+      Entry_Value.Executable_Bits := 8#110#;
+      Proposed.Files.Replace_Element (1, Entry_Value);
+      Assess;
+      Assert (Value.Changed_Files = 1 and then Value.Required (Modify_Native_Permissions)
+              and then Value.Required (Review_Unknown_Change),
+              "0751 to 0750 lost native permission protection because both modes are executable");
+      Assert (First_Digest /= P.Inventory_Digest (Proposed) and then First_Request /= Value.Request_Digest,
+              "exact executable bit changes did not bind inventory and approval subjects");
+      First_Digest := To_Unbounded_String (P.Inventory_Digest (Proposed));
+      First_Request := Value.Request_Digest;
+      Entry_Value.Executable_Bits := 8#011#;
+      Proposed.Files.Replace_Element (1, Entry_Value);
+      Assess;
+      Assert (Value.Required (Modify_Native_Permissions) and then First_Digest /= P.Inventory_Digest (Proposed)
+              and then First_Request /= Value.Request_Digest, "another exact mask reused permission evidence");
+      for Mode of Modes'[4, 8#600#, Natural'Last] loop
+         Entry_Value.Executable_Bits := Mode;
+         Proposed.Files.Replace_Element (1, Entry_Value);
+         Assess (Integrity_Error);
+      end loop;
+      Entry_Value.Executable_Bits := 0;
+      Proposed.Files.Replace_Element (1, Entry_Value);
+      Assess (Integrity_Error);
+      Entry_Value.Executable := False;
+      Proposed.Files.Replace_Element (1, Entry_Value);
+      Assess;
+      Assert (Value.Required (Modify_Native_Permissions), "removing all executable bits lost permission protection");
+      Entry_Value.Executable_Bits := 8#010#;
+      Proposed.Files.Replace_Element (1, Entry_Value);
+      Assess (Integrity_Error);
+      Proposed := Original_Proposed;
+      Assess (Incompatible_Contract);
+      Proposed.Version := 1;
+      Baseline.Version := 1;
+      Assess (Integrity_Error);
+      Baseline := Original_Baseline;
+      Proposed := Original_Proposed;
+   end Check_Exact_Executable_Bits;
 begin
    Work :=
      (Work_Id => To_Unbounded_String ("work:protection"), Global_Remediation => To_Unbounded_String ("rem:protection"),
@@ -124,9 +194,11 @@ begin
    Check_Path ("src/calc.adb", Review_Unknown_Change);
    Proposed.Files := Baseline.Files;
    Proposed.Files.Replace_Element (1, (To_Unbounded_String ("src/calc.adb"), Digest ("original"), 100,
-                                       True, P.Regular_File));
+                                       True, P.Regular_File, 0));
    Assess;
    Assert (Value.Required (Modify_Native_Permissions), "executable changes need permission authority");
+   Check_Exact_Executable_Bits;
+   Check_Legacy_Digest;
    Proposed.Files := Baseline.Files;
    Assess;
    Assert (Value.Changed_Files = 0 and then (for all Required of Value.Required => not Required),
@@ -149,7 +221,7 @@ begin
    Local := Global;
    Work.Effective_Policy_Digest := P.Effective_Policy (Global, Local).Digest;
    Changed := Proposed;
-   Proposed.Version := 2; Assess (Incompatible_Contract); Proposed := Changed;
+   Proposed.Version := 3; Assess (Incompatible_Contract); Proposed := Changed;
    Proposed.Files.Clear; Assess (Not_Ready); Proposed := Changed;
    Proposed.Manifest_Digest := Digest ("substitution"); Assess (Stale_Evidence); Proposed := Changed;
    Proposed.Source_Identity := To_Unbounded_String ("substitution"); Assess (Stale_Evidence); Proposed := Changed;
@@ -164,13 +236,14 @@ begin
    Proposed.Files.Replace_Element (1, File_Data ("src/" & ASCII.LF)); Assess (Integrity_Error); Proposed := Changed;
    Proposed.Files.Replace_Element (1, File_Data ("src\calc.adb")); Assess (Integrity_Error); Proposed := Changed;
    Proposed.Files.Replace_Element (1, File_Data ("src:calc.adb")); Assess (Integrity_Error); Proposed := Changed;
-   Proposed.Files.Replace_Element (1, (To_Unbounded_String ("src/link"), Digest ("link"), 5, False, P.Symbolic_Link));
+   Proposed.Files.Replace_Element
+     (1, (To_Unbounded_String ("src/link"), Digest ("link"), 5, False, P.Symbolic_Link, 0));
    Assess (Incompatible_Contract); Proposed := Changed;
    Proposed.Files.Replace_Element
-     (1, (To_Unbounded_String ("src/fifo"), Digest ("fifo"), 0, False, P.Unsupported_File));
+     (1, (To_Unbounded_String ("src/fifo"), Digest ("fifo"), 0, False, P.Unsupported_File, 0));
    Assess (Incompatible_Contract); Proposed := Changed;
    Proposed.Files.Replace_Element (1, (To_Unbounded_String ("src/calc.adb"), To_Unbounded_String ("bad"),
-                                       100, False, P.Regular_File));
+                                       100, False, P.Regular_File, 0));
    Assess (Integrity_Error); Proposed := Changed;
    for Index in 1 .. P.Maximum_Files loop Proposed.Files.Append (File_Data ("bounded")); end loop;
    Assess (Resource_Limit); Proposed := Changed;
@@ -297,6 +370,53 @@ begin
    Assert (Value.Evidence_Digest = Prior.Evidence_Digest, "reopened store preserves exact protected decision");
    Quality_Manager.Storage.List (Store, Quality_Manager.Storage.Event_Record, Rows_After, 10_000, Result);
    Assert (Result.Kind = Success and then Rows_Before.Length = Rows_After.Length, "read-only decision adds no events");
+   declare
+      Original_Baseline : constant P.Inventory := Baseline;
+      Original_Proposed : constant P.Inventory := Proposed;
+      Original_Grants : constant P.Approval_Ids := Grants;
+      Exact_Grant : Quality_Manager.Storage.Schema.Approval := Approval;
+      Entry_Value : P.File_Entry := File_Data ("src/calc.adb");
+      Exact_Decision : P.Decision;
+   begin
+      Baseline.Version := 2;
+      Proposed.Version := 2;
+      Entry_Value.Executable := True;
+      Entry_Value.Executable_Bits := 8#111#;
+      Baseline.Files.Clear;
+      Baseline.Files.Append (Entry_Value);
+      Entry_Value.Executable_Bits := 8#110#;
+      Proposed.Files.Clear;
+      Proposed.Files.Append (Entry_Value);
+      Grants := [others => Null_Unbounded_String];
+      Decide (Authorization_Required);
+      for Action in Action_Kind loop
+         if Value.Required (Action) then
+            Exact_Grant.Approval_Id := To_Unbounded_String ("exact-bits-" & Action'Image);
+            Exact_Grant.Content_Digest := Value.Request_Digest;
+            Exact_Grant.Authorized_Action := To_Unbounded_String (P.Action_Name (Action));
+            Quality_Manager.Storage.Records.Save (Store, Exact_Grant, Result);
+            Assert (Result.Kind = Success, "exact mask grant persisted");
+            Grants (Action) := Exact_Grant.Approval_Id;
+         end if;
+      end loop;
+      Decide;
+      Exact_Decision := Value;
+      Entry_Value.Executable_Bits := 8#011#;
+      Proposed.Files.Replace_Element (1, Entry_Value);
+      Decide (Authorization_Required);
+      Entry_Value.Executable_Bits := 8#110#;
+      Proposed.Files.Replace_Element (1, Entry_Value);
+      Quality_Manager.Storage.Close (Store, Result);
+      Assert (Result.Kind = Success, "exact mask store closed");
+      Quality_Manager.Storage.Open (Store, Path, True, Result);
+      Assert (Result.Kind = Success, "exact mask store reopened");
+      Decide;
+      Assert (Value.Evidence_Digest = Exact_Decision.Evidence_Digest,
+              "reopen changed exact executable-mask authority");
+      Baseline := Original_Baseline;
+      Proposed := Original_Proposed;
+      Grants := Original_Grants;
+   end;
    Quality_Manager.Storage.Put
      (Store, (Kind => Quality_Manager.Storage.Event_Record,
               Entity_Key => To_Unbounded_String ("approval-rejection:" & To_String (Approval.Approval_Id)),

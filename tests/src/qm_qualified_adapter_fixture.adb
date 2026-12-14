@@ -85,12 +85,12 @@ package body QM_Qualified_Adapter_Fixture is
          Manifest_Digest => Digest ("simulated baseline"), others => <>);
       Context.Baseline.Files.Append
         (R.File_Entry'(Path => To_Unbounded_String ("src/fixture.adb"), SHA256 => Digest ("original"), Size => 1,
-                       Executable => False, Kind => R.Regular_File));
+                       Executable => False, Kind => R.Regular_File, Executable_Bits => 0));
       Context.Proposed := Context.Baseline;
       Context.Proposed.Source_Identity := Value.Candidate_Source;
       Context.Proposed.Manifest_Digest := Value.Manifest_Digest;
       Context.Proposed.Files.Replace_Element
-        (1, (To_Unbounded_String ("src/fixture.adb"), Digest ("changed"), 2, False, R.Regular_File));
+        (1, (To_Unbounded_String ("src/fixture.adb"), Digest ("changed"), 2, False, R.Regular_File, 0));
       R.Assess (Work, Value, Context.Baseline, Context.Proposed,
                 Context.Global_Policy, Context.Project_Policy, Decision, Result);
       if Result.Kind /= Success then return; end if;

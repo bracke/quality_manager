@@ -21,6 +21,10 @@ package body Quality_Manager.Integration_Contexts is
                  & ",""sha256"":" & Q (To_String (Entry_Data.SHA256))
                  & ",""size"":" & Q (Ada.Strings.Fixed.Trim (Entry_Data.Size'Image, Ada.Strings.Both))
                  & ",""executable"":" & (if Entry_Data.Executable then "true" else "false")
+                 & (if Value.Version = 2 or else Entry_Data.Executable_Bits /= 0 then
+                       ",""executable_bits"":"
+                       & Ada.Strings.Fixed.Trim (Entry_Data.Executable_Bits'Image, Ada.Strings.Both)
+                    else "")
                  & ",""kind"":" & Q (Entry_Data.Kind'Image) & "}");
          First := False;
       end loop;

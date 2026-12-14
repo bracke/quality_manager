@@ -25,7 +25,7 @@ begin
    Context.Baseline.Manifest_Digest := To_Unbounded_String ([1 .. 64 => 'a']);
    Context.Baseline.Files.Append
      (R.File_Entry'(Path => To_Unbounded_String ("src/hello.adb"), SHA256 => To_Unbounded_String ([1 .. 64 => 'b']),
-                    Size => 0, Executable => False, Kind => R.Regular_File));
+                    Size => 0, Executable => False, Kind => R.Regular_File, Executable_Bits => 0));
    Context.Proposed := Context.Baseline;
    declare
       Encoded : constant String := Contexts.Encode (Context);
@@ -47,6 +47,37 @@ begin
       Decode (Replace (Encoded, """permissions"":{", """permissions"":{""UNKNOWN"":""DENIED"","));
       Decode (Replace (Encoded, """grants"":{", """grants"":{""UNKNOWN"":""grant"","));
    end;
+   declare
+      Exact : Contexts.Context := Context;
+      Entry_Value : R.File_Entry := Exact.Baseline.Files.First_Element;
+   begin
+      Exact.Baseline.Version := 2;
+      Exact.Proposed.Version := 2;
+      Entry_Value.Executable := True;
+      Entry_Value.Executable_Bits := 8#111#;
+      Exact.Baseline.Files.Replace_Element (1, Entry_Value);
+      Entry_Value.Executable_Bits := 8#110#;
+      Exact.Proposed.Files.Replace_Element (1, Entry_Value);
+      declare
+         Encoded : constant String := Contexts.Encode (Exact);
+      begin
+         Decode (Encoded, Success);
+         Assert (Contexts.Encode (Decoded) = Encoded
+                 and then Decoded.Baseline.Files.First_Element.Executable_Bits = 8#111#
+                 and then Decoded.Proposed.Files.First_Element.Executable_Bits = 8#110#,
+                 "retained context lost exact executable bits across restart");
+         Decode (Replace (Encoded, """executable_bits"":73", """executable_bits"":-1"));
+         Decode (Replace (Encoded, """executable_bits"":73", """executable_bits"":4"));
+         Decode (Replace (Encoded, """executable_bits"":73", """executable_bits"":0"));
+         Decode (Replace (Encoded, """executable_bits"":73", """executable_bits"":""73"""));
+         Decode (Replace (Encoded, """version"":2", """version"":3"));
+         Decode (Replace (Encoded, """version"":2", """version"":1"));
+         Decode (Replace (Encoded, """executable_bits"":73", """executable_bits"":73,""unknown"":0"));
+      end;
+      Exact.Baseline.Version := 1;
+      Exact.Proposed.Version := 1;
+      Decode (Contexts.Encode (Exact));
+   end;
    Changed := Context;
    Changed.Work_Id := To_Unbounded_String ([1 .. 1_025 => 'x']);
    Decode (Contexts.Encode (Changed));
@@ -59,7 +90,8 @@ begin
       Changed.Baseline.Files.Append
         (R.File_Entry'(Path => To_Unbounded_String
            ("src/unit" & Ada.Strings.Fixed.Trim (Index'Image, Ada.Strings.Both) & ".adb"),
-         SHA256 => To_Unbounded_String ([1 .. 64 => 'b']), Size => 1, Executable => False, Kind => R.Regular_File));
+         SHA256 => To_Unbounded_String ([1 .. 64 => 'b']), Size => 1, Executable => False,
+         Kind => R.Regular_File, Executable_Bits => 0));
    end loop;
    Decode (Contexts.Encode (Changed), Success);
    Assert (Natural (Decoded.Baseline.Files.Length) = R.Maximum_Files,

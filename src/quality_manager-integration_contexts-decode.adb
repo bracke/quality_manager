@@ -9,6 +9,7 @@ procedure Decode
    package D renames Jsonlib.Documents;
    use Quality_Manager.Results;
    use type D.Value_Kind;
+   use type Interfaces.Unsigned_64;
    Document : D.Document;
    Error : Jsonlib.Errors.Error_Info;
    Decoded : Context;
@@ -44,9 +45,10 @@ procedure Decode
       Output : R.Inventory;
    begin
       Shape (Node, 4);
-      if Document.As_Integer (Field (Node, "version", D.Integer_Value)) /= 1
+      if Document.As_Integer (Field (Node, "version", D.Integer_Value)) not in 1 .. 2
         or else Document.Length (Files) not in 1 .. R.Maximum_Files
       then raise Constraint_Error with "unsupported or incomplete retained inventory"; end if;
+      Output.Version := Natural (Document.As_Integer (Field (Node, "version", D.Integer_Value)));
       Output.Source_Identity := Text (Node, "source");
       Output.Manifest_Digest := Text (Node, "manifest");
       for Index in 1 .. Document.Length (Files) loop
@@ -55,15 +57,28 @@ procedure Decode
             Raw : constant String := To_String (Text (Entry_Node, "size"));
             Size : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64'Value (Raw);
             Kind : constant String := To_String (Text (Entry_Node, "kind"));
+            Executable : constant Boolean := Document.As_Boolean (Field (Entry_Node, "executable", D.Boolean_Value));
+            Bits : Natural := 0;
          begin
-            Shape (Entry_Node, 5);
+            Shape (Entry_Node, (if Output.Version = 2 then 6 else 5));
+            if Output.Version = 2 then
+               declare
+                  Raw_Bits : constant Long_Long_Integer :=
+                    Document.As_Integer (Field (Entry_Node, "executable_bits", D.Integer_Value));
+               begin
+                  if Raw_Bits not in 0 .. 8#111# then raise Constraint_Error; end if;
+                  Bits := Natural (Raw_Bits);
+                  if (Interfaces.Unsigned_64 (Bits) and not 8#111#) /= 0 or else Executable /= (Bits /= 0) then
+                     raise Constraint_Error with "inconsistent retained executable bits";
+                  end if;
+               end;
+            end if;
             if Ada.Strings.Fixed.Trim (Size'Image, Ada.Strings.Both) /= Raw
               or else Kind /= R.Regular_File'Image
             then raise Constraint_Error with "noncanonical retained file"; end if;
             Output.Files.Append
               (R.File_Entry'(Path => Text (Entry_Node, "path"), SHA256 => Text (Entry_Node, "sha256"), Size => Size,
-                Executable => Document.As_Boolean (Field (Entry_Node, "executable", D.Boolean_Value)),
-                Kind => R.Regular_File));
+                Executable => Executable, Kind => R.Regular_File, Executable_Bits => Bits));
          end;
       end loop;
       return Output;

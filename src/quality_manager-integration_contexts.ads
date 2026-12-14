@@ -29,7 +29,7 @@ package Quality_Manager.Integration_Contexts is
    function Encode (Value : Context) return String;
    --  Encode complete evidence for immutable coordinator retention; this grants no native authority.
    --  @param Value Trusted adapter context.
-   --  @return Canonical single-line version-one JSON.
+   --  @return Canonical single-line context-v1 JSON with explicit version-one or version-two inventories.
    procedure Decode
      (Payload : String; Value : out Context; Result : out Quality_Manager.Results.Operation_Result);
    --  Decode retained evidence with exact members, duplicate rejection and explicit complete-inventory bounds.

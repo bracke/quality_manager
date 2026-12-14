@@ -25,13 +25,15 @@ package Quality_Manager.Protection is
       Size : Interfaces.Unsigned_64 := 0;
       Executable : Boolean := False;
       Kind : File_Kind := Regular_File;
+      Executable_Bits : Natural := 0;
    end record;
    --  One entry in a complete, strictly sorted owner inventory.
    --  @field Path Canonical relative path with no traversal or empty components.
    --  @field SHA256 Exact lowercase SHA-256 of the file bytes.
    --  @field Size Exact byte length.
-   --  @field Executable Exact executable permission evidence.
+   --  @field Executable Whether any executable bit is set; version two also retains every individual bit.
    --  @field Kind Only regular files are supported in version one.
+   --  @field Executable_Bits Exact octal 111 mask for version two; zero for legacy version one.
    package File_Vectors is new Ada.Containers.Vectors (Positive, File_Entry);
    --  Complete owner file inventory; omitted files must never be treated as unchanged.
    type Inventory is record
@@ -40,7 +42,7 @@ package Quality_Manager.Protection is
       Files : File_Vectors.Vector;
    end record;
    --  Trusted adapter output, never a model-supplied claim of completeness.
-   --  @field Version Supported normalization contract, exactly one.
+   --  @field Version Legacy Boolean evidence is version one; exact executable masks require version two.
    --  @field Source_Identity Original AQ source for baseline, candidate AQ source for candidate.
    --  @field Manifest_Digest Independently verified owner manifest SHA-256.
    --  @field Files Entire independently captured regular-file closure, sorted by canonical path.
