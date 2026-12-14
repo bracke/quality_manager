@@ -46,5 +46,25 @@ operation journal and AQ/Improve references are explicitly simulated in a dispos
 missing verification/operation, changed active/sealed bytes and changed environment are checked against complete
 primary native-record snapshots. These tests are component evidence, not a real-model remediation or A16 closure.
 
-Full owner qualification is pending. No production project/remediation counts, scheduled operating days,
+## Owner qualification
+
+The forced strict root build and strict test build pass. Complete normal and fresh atomic instrumented suites
+each pass all 36 groups with no failed assertions or unexpected errors. Actual native SDK interoperability and
+the five programme-adapter acceptance groups pass. The original initializer's subprogram-pointer profile remains
+usable, and a recovery evidence executable cannot silently become a candidate verification producer.
+
+The independent Ada audit includes all 180 production sources, 50 required production objects and 70 current
+compiler records. It covers 13,735 of 15,163 emitted executable lines (90.58%). Independent per-file and emitted-line
+sums reproduce those totals. Compiler notes and executable binding records were frozen before execution. The
+68 matching counter records come only from the successful complete atomic suite and owner acceptance parents;
+earlier failed setup and interoperability attempts contribute no counters.
+
+All three applicable journal termination checks are discharged. Public documentation retains exactly the existing
+122 warnings, with no additions. The source audit retains its exact existing findings: maximum complexity 50,
+15 complexity findings, two oversized files, zero long lines and 30 broad handlers. No waiver or threshold changes.
+The independent release checker passes with the fresh complete coverage envelope; the historical tracked coverage
+file is restored byte for byte afterward.
+
+This qualifies the Native adapter component. The six other independent owner gates, real-model safety scenarios
+and complete A16 qualification remain open. No production project/remediation counts, scheduled operating days,
 integration, recovery or production activation are established by this adapter.

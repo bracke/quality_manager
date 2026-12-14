@@ -48,7 +48,7 @@ Subsequent receipt edits affect documentation only; all functional inputs are ch
 manifest and complete coverage is audited again against final metadata. Evidence is retained in the owner's
 ignored `obj/phase12-safety-integration-a16-20261213/` directory. No new schema or authority bypass is introduced.
 
-## Open numerical finding
+## Numerical finding on the frozen producer
 
 `P12-A16-NUM-001` remains open against the qualified Model Runner producer
 `7426951bb415483a68e9d097dd1ae78a69832ec1`; it also reproduces on frozen A13 binaries. The existing integer
@@ -64,3 +64,20 @@ coverage population was changed. The reduced CPU-only diagnostic is not complete
 The required replay, substitution, expiry, regression and self-maintenance scenarios, actual real-model
 cross-owner qualification, and the later production project/remediation counts and scheduled-day window remain
 separate gates. Temporary diagnostics do not discharge them.
+
+The later [Model Runner oracle repair](../../../model_runner/docs/int8-cache-conformance.md), applied as
+`c76babcbdf01f7d253fa1f63ad56afe6ebb76860`, resolves the reported reference mismatch on current source. The same
+8,110-sequence int8 partition, with 158,272 comparisons and 256 device sequences, now has zero failures. Production
+arithmetic, tolerances and matrix membership are unchanged; the frozen producer's failed observation stays historical.
+
+## Independent native candidate checks
+
+The [native candidate-check adapter](native-candidate-checks.md) consumes the separately qualified native owner SDK
+without treating export or awaiting-integration state as a verification pass. It validates exact workspace checks,
+complete receipt hashes and native execution ownership before constructing a private Native observation. Both
+36-group suites pass; complete production coverage is 13,735/15,163 across all 180 sources. Existing documentation
+and source-audit findings are unchanged, applicable proof and the independent release checker pass.
+
+Actual SDK component tests retain their scripted coding agent and simulated headless journal/AQ/Improve references.
+They do not supply the other six gate producers or qualify a real-model remediation. All seven real independent
+gates and the remaining A16 scenarios are still required before qualified integration.
