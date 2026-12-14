@@ -1,0 +1,27 @@
+with "candidate_owner_sdk";
+
+project Owner_Candidate_Checks_Tests is
+   type Boolean_Text is ("false", "true");
+   Coverage : Boolean_Text := external ("QUALITY_MANAGER_COVERAGE", "false");
+   Coverage_Switches := ();
+   case Coverage is
+      when "false" => null;
+      when "true" => Coverage_Switches := ("-fprofile-arcs", "-ftest-coverage", "-fprofile-update=atomic");
+   end case;
+   for Languages use ("Ada");
+   for Source_Dirs use ("../tests/native");
+   for Object_Dir use "obj/owner_candidate_checks_tests";
+   for Exec_Dir use "bin";
+   for Main use ("qm_owner_candidate_checks_tests.adb");
+   for Create_Missing_Dirs use "True";
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-gnatVa", "-gnatyM120") & Coverage_Switches;
+   end Compiler;
+   package Linker is
+      case Coverage is
+         when "false" => null;
+         when "true" => for Default_Switches ("Ada") use ("--coverage");
+      end case;
+   end Linker;
+end Owner_Candidate_Checks_Tests;

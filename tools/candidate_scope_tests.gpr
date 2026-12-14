@@ -1,5 +1,4 @@
-with "improve";
-with "../quality_manager.gpr";
+with "candidate_owner_sdk";
 
 --  Disposable owner contract tests; these cases supply no real-model or production qualification.
 project Candidate_Scope_Tests is
@@ -11,7 +10,7 @@ project Candidate_Scope_Tests is
       when "true" => Coverage_Switches := ("-fprofile-arcs", "-ftest-coverage", "-fprofile-update=atomic");
    end case;
    for Languages use ("Ada");
-   for Source_Dirs use ("../src/native", "../tests/native");
+   for Source_Dirs use ("../tests/native");
    for Object_Dir use "obj/candidate_scope_tests";
    for Exec_Dir use "bin";
    for Main use ("qm_candidate_scope_tests.adb");

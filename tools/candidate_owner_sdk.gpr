@@ -1,0 +1,24 @@
+with "improve";
+with "../quality_manager.gpr";
+
+--  Both owner test executables consume one compilation of the optional typed production adapters.
+project Candidate_Owner_SDK is
+   type Boolean_Text is ("false", "true");
+   Coverage : Boolean_Text := external ("QUALITY_MANAGER_COVERAGE", "false");
+   Coverage_Switches := ();
+   case Coverage is
+      when "false" => null;
+      when "true" => Coverage_Switches := ("-fprofile-arcs", "-ftest-coverage", "-fprofile-update=atomic");
+   end case;
+   for Languages use ("Ada");
+   for Source_Dirs use ("../src/native");
+   for Source_Files use
+     ("qm_candidate_scope.ads", "qm_candidate_scope.adb",
+      "qm_owner_candidate_checks.ads", "qm_owner_candidate_checks.adb");
+   for Object_Dir use "obj/candidate_owner_sdk";
+   for Create_Missing_Dirs use "True";
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-gnatVa", "-gnatyM120") & Coverage_Switches;
+   end Compiler;
+end Candidate_Owner_SDK;
