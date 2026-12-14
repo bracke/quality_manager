@@ -81,3 +81,12 @@ and source-audit findings are unchanged, applicable proof and the independent re
 Actual SDK component tests retain their scripted coding agent and simulated headless journal/AQ/Improve references.
 They do not supply the other six gate producers or qualify a real-model remediation. All seven real independent
 gates and the remaining A16 scenarios are still required before qualified integration.
+
+## Ended blocked native execution
+
+A real isolated self-maintenance run on the qualified owners ended after exhausting its bounded model context.
+Native retained a blocked task and failed invocation; the coordinator retained one counted attempt but incorrectly
+left the work executing. The added negative regression reproduces that mismatch before the repair. Persisted
+execution now records blocked work while retaining the original negative result and attempt identity. A repeated
+execute request cannot silently start another attempt. The model context, execution limits, permissions and
+qualification predicates are unchanged; this failed run supplies no qualified-remediation or production credit.

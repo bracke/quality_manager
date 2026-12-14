@@ -298,6 +298,9 @@ procedure Execute_Persisted
       elsif Snapshot.State = Quality_Manager.Integrations.Runner.Cancelled_State then
          Apply_Failure
            (Quality_Manager.Model.Cancelled, "cancelled", "native execution was cancelled");
+      elsif Snapshot.State = Quality_Manager.Integrations.Runner.Blocked_State then
+         Apply_Failure
+           (Quality_Manager.Model.Blocked, "native-blocked", "native execution ended blocked");
       elsif Snapshot.State = Quality_Manager.Integrations.Runner.Failed_State then
          Apply_Failure
            ((if Attempt_Number < Maximum_Attempts

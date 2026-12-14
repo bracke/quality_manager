@@ -275,11 +275,35 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
             "persisted execution records the coordinator state for " & Name);
          Assert (Loaded_Work.State = Expected_State,
             "persisted execution records the coordinator state for " & Name);
+         if Path_Value = "/blocked-execution" then
+            declare
+               Number, Replayed_Number : Positive;
+               Operation, Replayed_Operation : Quality_Manager.Identities.Operation_Id;
+            begin
+               Quality_Manager.Dispatch.Latest_Execution_Attempt
+                 (Store, To_String (Published.Dispatch_Id), Number, Operation, Result);
+               Assert (Result.Kind = Quality_Manager.Results.Success and then Number = 1,
+                       "blocked native execution retains its first counted attempt");
+               Quality_Manager.Dispatch.Execute_Persisted
+                 (Store, Runner, "work:" & Name, "owner", 20, Future, 60, Snapshot, Result);
+               Assert (Result.Kind = Quality_Manager.Results.Not_Ready,
+                       "blocked native execution cannot automatically start another attempt");
+               Quality_Manager.Dispatch.Latest_Execution_Attempt
+                 (Store, To_String (Published.Dispatch_Id), Replayed_Number, Replayed_Operation, Result);
+               Assert
+                 (Result.Kind = Quality_Manager.Results.Success and then Replayed_Number = Number
+                  and then Replayed_Operation = Operation,
+                  "blocked replay changed the retained attempt count or identity");
+            end;
+         end if;
       end Exercise_Execution_Outcome;
    begin
       Exercise_Execution_Outcome
         ("cancelled-outcome", "/cancelled", Quality_Manager.Results.Interrupted,
          Quality_Manager.Model.Cancelled);
+      Exercise_Execution_Outcome
+        ("blocked-execution-outcome", "/blocked-execution", Quality_Manager.Results.Negative_Result,
+         Quality_Manager.Model.Blocked);
       Exercise_Execution_Outcome
         ("failed-outcome", "/failed", Quality_Manager.Results.Negative_Result,
          Quality_Manager.Model.Failed);

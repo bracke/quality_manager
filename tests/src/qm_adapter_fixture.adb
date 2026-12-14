@@ -699,6 +699,8 @@ procedure QM_Adapter_Fixture is
                     and then not Is_Inspect
                   then Retry_Attempt (Operation, Is_Execute) else 0);
                Retry_Failed : constant Boolean := Retry_Number in 1 .. 2;
+               Blocked_Execution : constant Boolean :=
+                 Both (Project_Path = "/blocked-execution", not Is_Inspect);
                Forced_Integrated : constant Boolean := Both (Project_Path = "/integrated", Is_Execute);
                Forced_Invalid : constant Boolean := Both (Project_Path = "/invalid-state", Is_Execute);
                Forced_Blocked : constant Boolean := Both (Project_Path = "/blocked", Is_Inspect);
@@ -744,7 +746,7 @@ procedure QM_Adapter_Fixture is
                  (if Both (Is_Inspect, not Forced_Blocked) then "true" else "false");
 
                function Workspace_Id_Value return String is
-                 (if Is_Integrate or else Persisted_Integrated then "" else "workspace-1");
+                 (if Is_Integrate or else Persisted_Integrated or else Blocked_Execution then "" else "workspace-1");
 
                function Source_Value return String is
                begin
@@ -767,6 +769,8 @@ procedure QM_Adapter_Fixture is
                begin
                   if Forced_Cancelled then
                      return "cancelled";
+                  elsif Blocked_Execution then
+                     return "blocked";
                   elsif Forced_Failed or else Retry_Failed then
                      return "failed";
                   elsif Forced_Integrated or else Forced_Invalid then
@@ -806,6 +810,8 @@ procedure QM_Adapter_Fixture is
                      return "ready";
                   elsif Forced_Cancelled then
                      return "cancelled";
+                  elsif Blocked_Execution then
+                     return "blocked";
                   elsif Forced_Failed or else Retry_Failed then
                      return "failed";
                   elsif Running then
@@ -823,6 +829,8 @@ procedure QM_Adapter_Fixture is
                begin
                   if Is_Inspect then
                      return "ready";
+                  elsif Blocked_Execution then
+                     return "blocked";
                   elsif Running then
                      return "running";
                   elsif Failed or else Retry_Failed then
@@ -836,7 +844,9 @@ procedure QM_Adapter_Fixture is
 
                function Workspace_State return String is
                begin
-                  if Forced_Integrated then
+                  if Blocked_Execution then
+                     return "";
+                  elsif Forced_Integrated then
                      return "integrated";
                   elsif Forced_Invalid then
                      return "active";
