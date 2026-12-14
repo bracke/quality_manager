@@ -99,6 +99,16 @@ package Quality_Manager.Integrations.Runner is
    --  @param Working_Directory Working Directory.
    --  @param Evidence_Executable Explicit qualified read-only SDK evidence adapter; empty disables evidence capture.
 
+   procedure Initialize
+     (Item : out Adapter; Executable : String; Working_Directory : String := "";
+      Evidence_Executable : String := ""; Candidate_Evidence_Executable : String);
+   --  Configure the additional owner adapter while preserving the original initializer profile.
+   --  @param Item Adapter whose complete configuration is initialized.
+   --  @param Executable Native headless work executable.
+   --  @param Working_Directory Explicit child working directory.
+   --  @param Evidence_Executable Recovery-only SDK evidence executable; empty disables recovery inspection.
+   --  @param Candidate_Evidence_Executable Trusted candidate-check SDK adapter; empty disables candidate inspection.
+
    procedure Capabilities
      (Item   : Adapter;
       Result : out Quality_Manager.Integrations.JSON_CLI.Response);
@@ -292,6 +302,7 @@ private
    type Adapter is record
       Executable        : Ada.Strings.Unbounded.Unbounded_String;
       Evidence_Executable : Ada.Strings.Unbounded.Unbounded_String;
+      Candidate_Evidence_Executable : Ada.Strings.Unbounded.Unbounded_String;
       Working_Directory : Ada.Strings.Unbounded.Unbounded_String;
       Environment       : Quality_Manager.Integrations.Processes.String_Vectors.Vector;
    end record;

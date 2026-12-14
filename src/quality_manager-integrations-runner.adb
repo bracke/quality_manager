@@ -23,10 +23,21 @@ package body Quality_Manager.Integrations.Runner is
       Executable        : String;
       Working_Directory : String := "";
       Evidence_Executable : String := "") is
+   begin
+      Initialize (Item, Executable, Working_Directory, Evidence_Executable, Candidate_Evidence_Executable => "");
+   end Initialize;
+
+   procedure Initialize
+     (Item              : out Adapter;
+      Executable        : String;
+      Working_Directory : String := "";
+      Evidence_Executable : String := "";
+      Candidate_Evidence_Executable : String) is
       Path : Hostkit.UString;
    begin
       Item.Executable := To_Unbounded_String (Executable);
       Item.Evidence_Executable := To_Unbounded_String (Evidence_Executable);
+      Item.Candidate_Evidence_Executable := To_Unbounded_String (Candidate_Evidence_Executable);
       Item.Working_Directory := To_Unbounded_String (Working_Directory);
       if Hostkit.Process.Environment_Value ("PATH", Path) then
          Item.Environment.Append (To_Unbounded_String ("PATH=" & To_String (Path)));

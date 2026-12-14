@@ -28,6 +28,7 @@ with Quality_Manager.Integrations.Quality;
 with Quality_Manager.Integrations.Quality.Operations;
 with Jsonlib.Serializers;
 with Quality_Manager.Integrations.Runner;
+with Quality_Manager.Integrations.Runner.Candidate_Checks;
 with Quality_Manager.Integrations.Summary;
 with Quality_Manager.Journal;
 with Quality_Manager.Maintenance;
@@ -169,6 +170,7 @@ package body Quality_Manager_Test_Suite is
    procedure Test_Authorization_Policies (Item : in out Fixture) is separate;
    procedure Test_Protected_Resources (Item : in out Fixture) is separate;
    procedure Test_Candidate_Qualification (Item : in out Fixture) is separate;
+   procedure Test_Native_Candidate_Checks (Item : in out Fixture) is separate;
    procedure Test_Integration_Contracts (Item : in out Fixture) is separate;
    procedure Test_Recovery_Contracts (Item : in out Fixture) is separate;
    procedure Test_Integration_Authority (Item : in out Fixture) is separate;
@@ -211,6 +213,8 @@ package body Quality_Manager_Test_Suite is
       Result.Add_Test (Caller.Create ("protected resource decisions", Test_Protected_Resources'Access));
       Result.Add_Test
         (Caller.Create ("complete candidate qualification", Test_Candidate_Qualification'Access));
+      Result.Add_Test
+        (Caller.Create ("independent native candidate checks", Test_Native_Candidate_Checks'Access));
       Result.Add_Test
         (Caller.Create ("qualified integration contracts", Test_Integration_Contracts'Access));
       Result.Add_Test
