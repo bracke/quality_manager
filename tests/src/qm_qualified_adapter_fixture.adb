@@ -105,8 +105,8 @@ package body QM_Qualified_Adapter_Fixture is
             if Result.Kind /= Success then return; end if;
          end if;
       end loop;
-      R.Decide (Store, To_String (Work.Work_Id), Context.Baseline, Context.Proposed,
-                Context.Global_Policy, Context.Project_Policy, Context.Grants, Now, Decision, Result);
+      R.Decide_Observed (Store, To_String (Work.Work_Id), Value, Context.Baseline, Context.Proposed,
+                         Context.Global_Policy, Context.Project_Policy, Context.Grants, Now, Decision, Result);
       if Result.Kind /= Success then return; end if;
       Packet.Candidate := Value;
       Packet.Policy_Digest := To_Unbounded_String (Q.Policy_Binding

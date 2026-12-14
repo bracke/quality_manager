@@ -145,6 +145,7 @@ procedure Test_Protected_Resources (Item : in out Fixture) is
       Baseline := Original_Baseline;
       Proposed := Original_Proposed;
    end Check_Exact_Executable_Bits;
+   procedure Check_Observed_Preliminary is separate;
 begin
    Work :=
      (Work_Id => To_Unbounded_String ("work:protection"), Global_Remediation => To_Unbounded_String ("rem:protection"),
@@ -304,6 +305,7 @@ begin
    Grants (Modify_Test_Integrity) := Approval.Approval_Id;
    Decide;
    Prior := Value;
+   Check_Observed_Preliminary;
    declare
       Original : constant P.Inventory := Proposed;
       Extra_Grant : Quality_Manager.Storage.Schema.Approval := Approval;

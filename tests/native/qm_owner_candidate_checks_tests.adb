@@ -5,6 +5,10 @@ with Ada_Quality.Policy;
 with Hostkit.FS;
 with Improve.Config;
 with QM_Owner_Candidate_Checks;
+with QM_Protection_Candidate_Checks;
+with Quality_Manager.Integrations.Runner;
+with Quality_Manager.Policies;
+with Quality_Manager.Protection;
 with Quality_Manager.Candidates;
 with Quality_Manager.Integrations.Runner.Source_Inventories;
 with Quality_Manager.Qualification;
@@ -22,6 +26,32 @@ procedure QM_Owner_Candidate_Checks_Tests is
    Result : Quality_Manager.Results.Operation_Result;
    Settings : constant Improve.Config.Settings := Improve.Config.Defaults;
    procedure Check_Owners is separate;
+   procedure Check_Absent_Protection is
+      package Protected_Checks renames QM_Protection_Candidate_Checks;
+      Value : Protected_Checks.Report;
+      Runner : Quality_Manager.Integrations.Runner.Adapter;
+      Rejected : Boolean := False;
+      use type Quality_Manager.Qualification.Producer_Kind;
+   begin
+      pragma Assert (not Protected_Checks.Is_Present (Value) and then Protected_Checks.Payload (Value) = ""
+                     and then Protected_Checks.Witness_Of (Value).Producer = Quality_Manager.Qualification.No_Producer);
+      begin
+         declare
+            Decision : constant Quality_Manager.Protection.Decision := Protected_Checks.Decision_Of (Value);
+            pragma Unreferenced (Decision);
+         begin
+            null;
+         end;
+      exception
+         when Constraint_Error => Rejected := True;
+      end;
+      pragma Assert (Rejected, "absent protection report exposed a decision");
+      Protected_Checks.Inspect
+        (Coordinator, Report, Runner, "/not-an-inventory-sdk", Quality_Manager.Policies.Initial_Maximum,
+         Quality_Manager.Policies.Initial_Maximum, [others => <>], Value, Result);
+      pragma Assert (Result.Kind /= Quality_Manager.Results.Success and then not Protected_Checks.Is_Present (Value));
+      pragma Assert (not Ada.Directories.Exists (Coordinator), "absent owner evidence created a database");
+   end Check_Absent_Protection;
    procedure Check_Absent is
       use type Quality_Manager.Qualification.Gate_State;
       Rejected : Boolean := False;
@@ -56,6 +86,7 @@ procedure QM_Owner_Candidate_Checks_Tests is
    end Check_Absent;
 begin
    Check_Absent;
+   Check_Absent_Protection;
    O.Inspect
      (Coordinator, "work:missing", State, Quality, "/not-an-authorized-native-runner",
       "/not-an-authorized-inventory-sdk", Ada_Quality.Policy.Default, Settings, Report, Result);

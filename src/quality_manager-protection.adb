@@ -332,9 +332,11 @@ package body Quality_Manager.Protection is
           Text_Value (To_String (Stored.Entity_Key)), Text_Value (To_String (Stored.Payload))]));
    end Check_Grant;
 
-   procedure Decide
+   procedure Decide_Bound
      (Store : in out Quality_Manager.Storage.Store;
       Work_Id : String;
+      Observed : Quality_Manager.Candidates.Evidence;
+      Use_Observed : Boolean;
       Baseline, Proposed : Inventory;
       Global, Project : Policy_Set;
       Grants : Approval_Ids;
@@ -351,6 +353,22 @@ package body Quality_Manager.Protection is
       Value := (others => <>);
       Quality_Manager.Storage.Read_Candidate (Store, Work_Id, Candidate, Result);
       if Result.Kind /= Success then return; end if;
+      if Use_Observed then
+         declare
+            Preserved : Quality_Manager.Candidates.Evidence := Observed;
+            use type Quality_Manager.Candidates.Evidence;
+         begin
+            Preserved.Preliminary_Report := Candidate.Preliminary_Report;
+            Preserved.Target_Satisfied := Candidate.Target_Satisfied;
+            if Preserved /= Candidate or else not Quality_Manager.Candidates.Preserves (Candidate, Observed) then
+               Result := Make_Result
+                 (Stale_Evidence, "observed protection subject replaces retained provenance",
+                  "qm.protection.observed-subject");
+               return;
+            end if;
+            Candidate := Observed;
+         end;
+      end if;
       Quality_Manager.Storage.Read (Store, Work_Id, Stored, Result);
       if Result.Kind /= Success then return; end if;
       if To_String (Candidate.Work_Digest) /= Quality_Manager.Candidates.Work_Digest (To_String (Stored.Payload)) then
@@ -383,5 +401,34 @@ package body Quality_Manager.Protection is
         ([Text_Value (To_String (Value.Evidence_Digest)), Number_Value (Value.Valid_Until)]));
       Value.Approved := True;
       Result := Make_Result (Success);
+   end Decide_Bound;
+
+   procedure Decide
+     (Store : in out Quality_Manager.Storage.Store;
+      Work_Id : String;
+      Baseline, Proposed : Inventory;
+      Global, Project : Policy_Set;
+      Grants : Approval_Ids;
+      Now : Interfaces.Unsigned_64;
+      Value : out Decision;
+      Result : out Operation_Result) is
+   begin
+      Decide_Bound (Store, Work_Id, (others => <>), False, Baseline, Proposed, Global, Project,
+                    Grants, Now, Value, Result);
    end Decide;
+
+   procedure Decide_Observed
+     (Store : in out Quality_Manager.Storage.Store;
+      Work_Id : String;
+      Observed : Quality_Manager.Candidates.Evidence;
+      Baseline, Proposed : Inventory;
+      Global, Project : Policy_Set;
+      Grants : Approval_Ids;
+      Now : Interfaces.Unsigned_64;
+      Value : out Decision;
+      Result : out Operation_Result) is
+   begin
+      Decide_Bound (Store, Work_Id, Observed, True, Baseline, Proposed, Global, Project,
+                    Grants, Now, Value, Result);
+   end Decide_Observed;
 end Quality_Manager.Protection;

@@ -222,6 +222,8 @@ procedure Check_Owners is
            ((Binding.Quality_Source, Binding.Working_Source, Binding.Native_Source,
              Binding.Native_Project, Binding.Native_Policy))),
          Effective_Policy_Digest => Plan.Baseline.Policy_Id, State => Executing, others => <>);
+      Work.Protection_Policy_Digest := Quality_Manager.Protection.Effective_Policy
+        (Quality_Manager.Policies.Initial_Maximum, Quality_Manager.Policies.Initial_Maximum).Digest;
       Dispatch :=
         (Dispatch_Id => To_Unbounded_String ("dispatch:owner"), Work_Id => Work.Work_Id,
          Logical_Remediation => Work.Global_Remediation, Improve_Task => (Plan.Plan_Id, Plan.Revision, Task_Id),
@@ -317,6 +319,7 @@ procedure Check_Owners is
       pragma Assert (Refused, "original executable-mask drift was certified as fresh");
       Ada.Text_IO.Put_Line ("original executable-mask drift PASS");
    end Check_Original_Mode;
+   procedure Check_Protection is separate;
 begin
    Prepare_Baseline;
    Prepare_Plan;
@@ -339,6 +342,7 @@ begin
                         and then O.Witness_Of (Report, Gate).Producer = Q.No_Producer);
       end if;
    end loop;
+   Check_Protection;
    Check_Substitutions;
    Check_Original_Mode;
    Ada.Text_IO.Put_Line ("actual owner candidate observations PASS; explicitly scripted agent, no production credit");

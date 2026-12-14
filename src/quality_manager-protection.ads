@@ -124,6 +124,30 @@ package Quality_Manager.Protection is
    --  @param Now Trusted coordinator evaluation time.
    --  @param Value Inspectable evidence, Approved false on every failure.
    --  @param Result Normalized decision result; no source or store mutations occur.
+   procedure Decide_Observed
+     (Store : in out Quality_Manager.Storage.Store;
+      Work_Id : String;
+      Observed : Quality_Manager.Candidates.Evidence;
+      Baseline, Proposed : Inventory;
+      Global, Project : Quality_Manager.Policies.Policy_Set;
+      Grants : Approval_Ids;
+      Now : Interfaces.Unsigned_64;
+      Value : out Decision;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Validate protection for an independently observed preliminary report before complete qualification persists it.
+   --  The caller must obtain Observed through the trusted owner adapter. Only absent preliminary fields may be
+   --  attached; every measured identity and existing conclusion must exactly preserve the retained candidate.
+   --  @param Store Existing coordinator evidence and operator approvals, read without mutation.
+   --  @param Work_Id Exact retained owning work identity.
+   --  @param Observed Owner-authenticated candidate with optional newly observed preliminary identity and outcome.
+   --  @param Baseline Complete independent original source inventory.
+   --  @param Proposed Complete validated candidate inventory.
+   --  @param Global Global operator policy.
+   --  @param Project Project restriction.
+   --  @param Grants Exact durable operator approval identities for the observed subject.
+   --  @param Now Trusted evaluation time; the producer clock prevents backdated authority.
+   --  @param Value Read-only decision bound to the exact observed subject, never a qualification or native permit.
+   --  @param Result Substitution, replacement, stale provenance or missing approvals fails closed.
    procedure Validate_Grant
      (Stored : Quality_Manager.Storage.Stored_Entity;
       Work : Quality_Manager.Storage.Schema.Work_Item;
