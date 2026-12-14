@@ -6,6 +6,7 @@ with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO;
 with GNAT.SHA256;
 with Hostkit.FS;
+with Hostkit.Metadata;
 with Interfaces;
 with Version.Init;
 with Model_Runner.Errors;
@@ -25,7 +26,9 @@ with Model_Runner.Framework.Workspaces;
 with Model_Runner.Text;
 with Quality_Manager.Candidates;
 with Quality_Manager.Integrations.Runner.Candidate_Checks;
+with Quality_Manager.Integrations.Runner.Source_Inventories;
 with Quality_Manager.Qualification;
+with Quality_Manager.Protection;
 with Quality_Manager.Results;
 
 --  Actual native SDK and independent command checks with a scripted coding agent and simulated headless journal.
@@ -46,10 +49,12 @@ procedure QM_Native_Candidate_Checks_Tests is
    package C renames Quality_Manager.Candidates;
    package N renames Quality_Manager.Integrations.Runner;
    package V renames N.Candidate_Checks;
+   package SI renames N.Source_Inventories;
    package Q renames Quality_Manager.Qualification;
    use type Quality_Manager.Results.Result_Kind;
    use type Q.Producer_Kind;
    use type Q.Gate_State;
+   use type Interfaces.Unsigned_64;
    Store : aliased S.Store;
    Change : S.Transaction;
    Status : E.Error_Info;
@@ -110,6 +115,7 @@ procedure QM_Native_Candidate_Checks_Tests is
       pragma Assert (Ada.Directories.Exists (Prompt_Path));
       Ada.Directories.Create_Path (Project & "/src");
       Put (Project & "/src/hello.adb", "procedure Hello is begin null; end;");
+      pragma Assert (Hostkit.Metadata.Set_Permissions (Project & "/tool.sh", 8#750#));
       Answer := To_Unbounded_String ("status: done" & LF & "summary: explicitly scripted SDK component fixture");
       Status := E.Success;
    end Run;
@@ -144,8 +150,53 @@ procedure QM_Native_Candidate_Checks_Tests is
       end if;
       pragma Assert (Snapshot = Previous, "SDK inspection changed primary native component records");
    end Check;
+
+   procedure Check_Source (Passes : Boolean; Project_Path : String := Project) is
+      Value : SI.Report;
+      Previous : constant String := Snapshot;
+      Expected : Cn.Source_Inventory;
+      File_Data : Cn.Source_File;
+      Original_Mode, Proposed_Mode : Boolean := False;
+   begin
+      SI.Inspect
+        (Runner, Ada.Command_Line.Argument (2), Project_Path, "simulated-component-original-AQ-source",
+         Subject, Value, Result);
+      pragma Assert ((Result.Kind = Quality_Manager.Results.Success) = Passes,
+                     "actual native source capture: " & Quality_Manager.Results.Message (Result));
+      if Passes then
+         Expected := Cn.Inventory_Of (Candidate);
+         pragma Assert (SI.Native_Source_Digest (Value, False) = Cn.Source_Digest (Expected));
+         pragma Assert (SI.Candidate_Root (Value) = To_String (Sealed));
+         declare
+            Files : constant Quality_Manager.Protection.Inventory := SI.Proposed (Value);
+         begin
+            pragma Assert (Natural (Files.Files.Length) = Cn.File_Count (Expected));
+            for Index in 1 .. Cn.File_Count (Expected) loop
+               Cn.File_At (Expected, Index, File_Data, Status);
+               Must ("read direct owner source entry");
+               pragma Assert (Files.Files (Index).Path = File_Data.Path);
+               pragma Assert (Files.Files (Index).SHA256 = File_Data.SHA256);
+               pragma Assert (Files.Files (Index).Size = Interfaces.Unsigned_64 (File_Data.Bytes));
+               pragma Assert (Files.Files (Index).Executable_Bits = File_Data.Executable);
+               if File_Data.Path = "tool.sh" then
+                  Proposed_Mode := File_Data.Executable = 8#110#;
+               end if;
+            end loop;
+         end;
+         for File_Value of SI.Original (Value).Files loop
+            if File_Value.Path = "tool.sh" then Original_Mode := File_Value.Executable_Bits = 8#111#; end if;
+         end loop;
+         pragma Assert (Original_Mode and then Proposed_Mode, "actual source capture lost the 0751 -> 0750 change");
+         Cn.Inspect_Source (Project, Expected, Status);
+         Must ("capture direct original owner source");
+         pragma Assert (SI.Native_Source_Digest (Value, True) = Cn.Source_Digest (Expected));
+      else
+         pragma Assert (not SI.Is_Present (Value) and then SI.Payload (Value) = "");
+      end if;
+      pragma Assert (Snapshot = Previous, "source SDK changed primary native component records");
+   end Check_Source;
 begin
-   pragma Assert (Ada.Command_Line.Argument_Count = 1 and then Root'Length > 0);
+   pragma Assert (Ada.Command_Line.Argument_Count in 1 .. 2 and then Root'Length > 0);
    Ada.Text_IO.Put_Line ("component fixture: " & Root);
    Ada.Directories.Create_Path (Project);
    Version.Init.Init (Project);
@@ -175,6 +226,8 @@ begin
       Must ("initialize component project");
       Ada.Directories.Create_Path (Project & "/src");
       Put (Project & "/src/registered.adb", "procedure Registered is begin null; end Registered;");
+      Put (Project & "/tool.sh", "#!/bin/sh" & LF & "exit 0" & LF);
+      pragma Assert (Hostkit.Metadata.Set_Permissions (Project & "/tool.sh", 8#751#));
       Rp.Keep (Store, Change, Rp.Scan (Project), Status);
       S.Commit (Store, Change, Status);
       Must ("retain registered component source");
@@ -248,12 +301,20 @@ begin
    First := To_Unbounded_String (V.Payload (Report));
    Check (To_String (Done.Evidence_Id), True);
    pragma Assert (V.Payload (Report) = To_String (First), "actual native receipt replay changed");
+   if Ada.Command_Line.Argument_Count = 2 then
+      Check_Source (True);
+      Check_Source (True);
+      Check_Source (False, Project & "/absent");
+      pragma Assert (not Ada.Directories.Exists (Project & "/absent"));
+   end if;
    Check ("VER-999999", False);
    Put (To_String (Active) & "/src/hello.adb", "procedure Hello is begin raise Program_Error; end;");
    Check (To_String (Done.Evidence_Id), False);
+   if Ada.Command_Line.Argument_Count = 2 then Check_Source (False); end if;
    Put (To_String (Active) & "/src/hello.adb", "procedure Hello is begin null; end;");
    Put (To_String (Sealed) & "/src/hello.adb", "procedure Hello is begin raise Program_Error; end;");
    Check (To_String (Done.Evidence_Id), False);
+   if Ada.Command_Line.Argument_Count = 2 then Check_Source (False); end if;
    Put (To_String (Sealed) & "/src/hello.adb", "procedure Hello is begin null; end;");
    Subject.Native.Operation_Id := To_Unbounded_String ("absent-operation");
    Check (To_String (Done.Evidence_Id), False);

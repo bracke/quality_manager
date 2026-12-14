@@ -82,6 +82,11 @@ package Quality_Manager.Protection is
    --  Bind the complete inventory without inferring owner validation from its digest.
    --  @param Value Entire owner inventory including source and manifest identities.
    --  @return Domain-separated length-framed SHA-256; hashing alone does not validate completeness.
+   function Validate (Value : Inventory) return Quality_Manager.Results.Operation_Result;
+   --  Validate the existing bounded inventory contract for trusted owner adapters and scope inspection.
+   --  This checks structure and supported evidence, while completeness remains the independent producer's duty.
+   --  @param Value Complete inventory obtained independently by a trusted owner adapter.
+   --  @return Existing normalized compatibility/integrity result; no source or permission authority is granted.
    procedure Assess
      (Work : Quality_Manager.Storage.Schema.Work_Item;
       Candidate : Quality_Manager.Candidates.Evidence;
