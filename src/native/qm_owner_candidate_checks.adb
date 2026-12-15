@@ -1,6 +1,7 @@
 with Ada.Calendar;
 with Ada.Calendar.Conversions;
 with Ada.Exceptions;
+with Ada.Directories;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada_Quality.Assessment_Operations;
@@ -122,7 +123,7 @@ package body QM_Owner_Candidate_Checks is
          Need (Improve.Model.Plan_Content_Fingerprint (Plan) = Work.Improve_Content_SHA256,
                "originating plan content differs from immutable work");
          Need (Plan.Project.Id = Work.Project.Quality_Project_Id
-               and then Plan.Project.Database_Id = Work.Project.Quality_Database_Id
+               and then To_String (Plan.Project.Database_Id) = Ada.Directories.Full_Name (Quality_Path)
                and then Plan.Project.Path = Work.Project.Canonical_Path,
                "originating plan belongs to another database-qualified project");
          Need (Plan.Baseline.Run_Id = Work.Baseline_Assessment_Run
@@ -193,6 +194,15 @@ package body QM_Owner_Candidate_Checks is
          Session : Ada_Quality.Reporting.Session;
       begin
          Ada_Quality.Reporting.Open (Session, Quality_Path, Improve.Operations.Quality_Load_Limits (Settings));
+         declare
+            Identity_Matches : constant Boolean := Ada_Quality.Reporting.Database_Identity (Session)
+              = To_String (Work.Project.Quality_Database_Id);
+         begin
+            if not Identity_Matches then
+               Ada_Quality.Reporting.Close (Session);
+               Need (False, "candidate quality store has a different durable database identity");
+            end if;
+         end;
          Comparison := RC.Compare
            (Session, Positive (Work.Baseline_Assessment_Run), Positive (Candidate.Assessment_Run),
             To_String (Candidate.Candidate_Id), Manifest, Request);

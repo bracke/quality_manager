@@ -50,3 +50,11 @@ only PATH, matching dispatch. They exercise actual AQ assessments/comparison, Im
 candidate acceptance, native capture, replay/database preservation, missing evidence, policy substitution, source
 edits and executable-mask drift. The coding agent is explicitly scripted and the configured authority explicitly
 denies integration. These component tests supply no real-model A16 or production qualification credit.
+
+
+Improve identifies the quality database in a plan by its canonical absolute path. Coordinator work identifies
+that database by Ada Quality's durable UUID. Owner inspection checks the plan against the supplied database
+path and independently resolves the opened read-only reporting session's UUID against the retained work.
+These are distinct checks: a substituted path or a different durable identity refuses all owner witnesses.
+The real owner fixture retains the actual producer UUID, covers both substitutions, and verifies unchanged
+database bytes and modification times across successful and refused observations.

@@ -48,6 +48,7 @@ procedure Check_Owners is
    Quality_Store : Ada_Quality.Storage.Store;
    Store : S.Store;
    Project_Id, Baseline : Positive;
+   Quality_Identity : Unbounded_String;
    Plan : Improve.Model.Plan_Revision;
    Task_Id : Unbounded_String;
    Publication : Improve.Operations.Publication.Result;
@@ -111,6 +112,7 @@ procedure Check_Owners is
       Ignore := To_Unbounded_String (Native (Arguments));
       Ada_Quality.Storage.Open (Quality_Store, Quality);
       Project_Id := Ada_Quality.Storage.Registry.Add_Project (Quality_Store, Project);
+      Quality_Identity := To_Unbounded_String (ASO.Database_Identity (Quality_Store));
       Baseline := Ada_Quality.Storage.Assessments.Start
         (Quality_Store, Project_Id, Ada_Quality.Checks.Source_Fingerprint (Project),
          Ada_Quality.Policy.Fingerprint (Policy));
@@ -195,9 +197,10 @@ procedure Check_Owners is
       Ada.Text_IO.Put_Line ("actual isolated candidate assessed");
    end Execute_Candidate;
 
-   procedure Retain_Candidate is
+   procedure Retain_Candidate
+     (Database_Id : Unbounded_String := Quality_Identity; Suffix : String := "") is
       Key : constant Quality_Manager.Identities.Project_Key :=
-        (Plan.Project.Database_Id, Project_Id, To_Unbounded_String (Project));
+        (Database_Id, Project_Id, To_Unbounded_String (Project));
       Resource : constant String := "project-execution:" & Quality_Manager.Identities.Canonical_Digest
         ([Quality_Manager.Identities.Text_Value (To_String (Key.Quality_Database_Id)),
           Quality_Manager.Identities.Number_Value (Interfaces.Unsigned_64 (Project_Id)),
@@ -211,9 +214,11 @@ procedure Check_Owners is
          Generation := Generation + 1;
       end Advance;
    begin
+      Generation := 1;
+      Fence := 0;
       Work :=
-        (Work_Id => To_Unbounded_String ("work:owner-component"),
-         Global_Remediation => To_Unbounded_String ("rem:owner"),
+        (Work_Id => To_Unbounded_String ("work:owner-component" & Suffix),
+         Global_Remediation => To_Unbounded_String ("rem:owner" & Suffix),
          Project => Key, Origin => Maintenance, Finding_Identities => To_Unbounded_String ("fixture-finding"),
          Baseline_Assessment_Run => Baseline, Improve_Plan_Id => Plan.Plan_Id, Improve_Revision => Plan.Revision,
          Improve_Task_Id => Task_Id, Improve_Content_SHA256 => To_Unbounded_String
@@ -225,7 +230,7 @@ procedure Check_Owners is
       Work.Protection_Policy_Digest := Quality_Manager.Protection.Effective_Policy
         (Quality_Manager.Policies.Initial_Maximum, Quality_Manager.Policies.Initial_Maximum).Digest;
       Dispatch :=
-        (Dispatch_Id => To_Unbounded_String ("dispatch:owner"), Work_Id => Work.Work_Id,
+        (Dispatch_Id => To_Unbounded_String ("dispatch:owner" & Suffix), Work_Id => Work.Work_Id,
          Logical_Remediation => Work.Global_Remediation, Improve_Task => (Plan.Plan_Id, Plan.Revision, Task_Id),
          Native_Task_Id => Candidate.Native.Task_Id, Authorization_Id => To_Unbounded_String ("fixture-approval"),
          State => Published, Active => True);
@@ -305,6 +310,24 @@ procedure Check_Owners is
       pragma Assert (not Ada.Directories.Exists (Root & "/missing-improve.db"));
    end Check_Substitutions;
 
+   procedure Check_Database_Substitution is
+      Original_Work : constant S.Schema.Work_Item := Work;
+      Original_Candidate : constant C.Evidence := Candidate;
+      Original_Generation : constant Interfaces.Unsigned_64 := Generation;
+      Other_Path : constant String := Root & "/other-quality.db";
+   begin
+      Project_Tools.Files.Write_Raw_File (Other_Path, Project_Tools.Files.Read_Raw_File (Quality));
+      Observe ("same UUID at a substituted database path", False, Quality_Path => Other_Path);
+      Retain_Candidate (To_Unbounded_String ("00000000-0000-4000-8000-000000000001"), ":foreign-database");
+      Observe ("substituted durable database UUID", False);
+      pragma Assert (Ada.Strings.Fixed.Index (Quality_Manager.Results.Message (Result),
+                     "durable database identity") > 0, "wrong UUID did not reach the durable identity guard");
+      Work := Original_Work;
+      Candidate := Original_Candidate;
+      Generation := Original_Generation;
+      Observe ("original path and durable UUID restored", True);
+   end Check_Database_Substitution;
+
    procedure Check_Original_Mode is
       Known : Boolean;
       Original : constant Natural := Hostkit.Metadata.File_Permission_Bits (Project & "/src/hello.adb", Known);
@@ -325,6 +348,8 @@ begin
    Prepare_Plan;
    Execute_Candidate;
    Retain_Candidate;
+   pragma Assert (Quality_Identity /= Plan.Project.Database_Id,
+                  "durable AQ UUID must differ from Improve database path");
    O.Inspect (Coordinator, To_String (Work.Work_Id), State, Quality, Ada.Command_Line.Argument (2),
               Ada.Command_Line.Argument (3), Policy, Settings, Report, Result);
    Must ("actual four owner observations");
@@ -344,6 +369,7 @@ begin
    end loop;
    Check_Protection;
    Check_Substitutions;
+   Check_Database_Substitution;
    Check_Original_Mode;
    Ada.Text_IO.Put_Line ("actual owner candidate observations PASS; explicitly scripted agent, no production credit");
 end Check_Owners;
