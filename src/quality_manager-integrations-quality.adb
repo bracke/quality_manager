@@ -135,6 +135,11 @@ package body Quality_Manager.Integrations.Quality is
          (if Kind = "" then "" else "kind"), Kind);
    end Invoke;
 
+   procedure Discover_Eligible
+     (Item : Adapter; Root, Expected_Database_Identity : String;
+      Projects : out Project_Vectors.Vector;
+      Result : out Quality_Manager.Results.Operation_Result) is separate;
+
    procedure List_Projects (Item : Adapter; Result : out JSON_CLI.Response) is
       Args : Processes.String_Vectors.Vector;
    begin

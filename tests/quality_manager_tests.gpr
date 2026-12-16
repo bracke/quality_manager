@@ -21,9 +21,9 @@ project Quality_Manager_Tests is
    for Object_Dir use "obj";
    for Exec_Dir use "bin";
    for Main use
-     ("quality_manager_tests.adb", "qm_adapter_fixture.adb", "phase12_native_tests.adb",
+     ("quality_manager_tests.adb", "qm_adapter_fixture.adb", "qm_discovery_fixture.adb", "phase12_native_tests.adb",
       "qm_qualified_native_fixture.adb", "qm_recovery_native_fixture.adb", "qm_candidate_checks_fixture.adb",
-      "qm_source_inventories_fixture.adb");
+      "qm_source_inventories_fixture.adb", "qm_discovery_owner_tests.adb");
    for Create_Missing_Dirs use "True";
 
    package Compiler is

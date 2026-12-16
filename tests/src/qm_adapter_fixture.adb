@@ -132,7 +132,12 @@ procedure QM_Adapter_Fixture is
 
          procedure Put_Project_List is
          begin
-            if Ada.Strings.Fixed.Index (To_String (Database_Path), "inventory-invalid") > 0 then
+            if Ada.Strings.Fixed.Index (To_String (Database_Path), "inventory-late-invalid") > 0 then
+               Ada.Text_IO.Put
+                 ("{""schema_version"":1,""kind"":""project-list"",""projects"":[" &
+                  "{""id"":77,""path"":""/b05-valid"",""enabled"":false,""removed"":false}," &
+                  "{""id"":78,""enabled"":true,""removed"":false}]}");
+            elsif Ada.Strings.Fixed.Index (To_String (Database_Path), "inventory-invalid") > 0 then
                Ada.Text_IO.Put ("{");
             elsif Ada.Strings.Fixed.Index (To_String (Database_Path), "inventory-schema") > 0 then
                Ada.Text_IO.Put ("{""schema_version"":2,""kind"":""project-list"",""projects"":[]}");
