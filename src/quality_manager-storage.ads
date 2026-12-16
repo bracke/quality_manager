@@ -80,13 +80,14 @@ package Quality_Manager.Storage is
       Path     : String;
       Writable : Boolean;
       Result   : out Quality_Manager.Results.Operation_Result;
-      Upgrade_Schema : Boolean := False);
+      Upgrade_Schema : Boolean := False; Require_Existing : Boolean := False);
    --  Perform Open.
    --  @param Item Item.
    --  @param Path Path.
    --  @param Writable Writable.
    --  @param Result Result.
    --  @param Upgrade_Schema Explicitly permit the atomic supported legacy metadata upgrade when writable.
+   --  @param Require_Existing Refuse missing carriers without creating files or parent directories.
 
    procedure Close
      (Item   : in out Store;

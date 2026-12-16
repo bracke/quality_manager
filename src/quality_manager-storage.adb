@@ -255,14 +255,15 @@ package body Quality_Manager.Storage is
 
    procedure Open_Store
      (Item : in out Store; Path : String; Writable : Boolean;
-      Result : out Operation_Result; Upgrade_Schema : Boolean := False) is separate;
+      Result : out Operation_Result; Upgrade_Schema : Boolean := False;
+      Require_Existing : Boolean := False) is separate;
 
    procedure Open
      (Item     : in out Store;
       Path     : String;
       Writable : Boolean;
       Result   : out Operation_Result;
-      Upgrade_Schema : Boolean := False) is separate;
+      Upgrade_Schema : Boolean := False; Require_Existing : Boolean := False) is separate;
 
    procedure With_Independent_Writer
      (Item : in out Store; Work : not null access procedure; Result : out Operation_Result) is separate;

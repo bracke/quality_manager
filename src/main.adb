@@ -1,4 +1,7 @@
 with Ada.Command_Line;
+with Ada.Calendar;
+with Ada.Calendar.Conversions;
+with Interfaces;
 with Ada.Exceptions;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO;
@@ -10,6 +13,7 @@ with Quality_Manager.CLI;
 with Quality_Manager.Config;
 with Quality_Manager.Deployment;
 with Quality_Manager.Deployment.Evidence;
+with Quality_Manager.Deployment.Installation;
 with Quality_Manager.Identities;
 with Quality_Manager.Integrations.JSON_CLI;
 with Quality_Manager.Integrations.Quality;
@@ -55,6 +59,29 @@ procedure Main is
       else Report_Failure;
       end if;
    end Run_Integration_Authority;
+
+   procedure Run_Deployment is
+      package I renames Quality_Manager.Deployment.Installation;
+      Value : I.Plan;
+   begin
+      if Options.Command = Quality_Manager.CLI.Deployment_Plan_Command then
+         I.Prepare (To_String (Options.Config_Path), To_String (Options.Deployment_Evidence),
+                    To_String (Options.Deployment_Request), To_String (Options.Deployment_Policy), Value, Result);
+         if Result.Kind = Quality_Manager.Results.Success then Ada.Text_IO.Put_Line (I.Encode (Value)); end if;
+      else
+         I.Load (To_String (Options.Deployment_Plan), To_String (Options.Deployment_Policy), Value, Result);
+         if Result.Kind = Quality_Manager.Results.Success then
+            I.Apply (Value, To_String (Options.Deployment_Authority),
+                     Interfaces.Unsigned_64 (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)), Result);
+         end if;
+         if Result.Kind = Quality_Manager.Results.Success then
+            Ada.Text_IO.Put_Line
+              ("{""schema_version"":1,""kind"":""deployment-installation-result"",""plan_sha256"":"""
+               & I.Fingerprint (Value) & """,""applied"":true,""activation"":false}");
+         end if;
+      end if;
+      if Result.Kind /= Quality_Manager.Results.Success then Report_Failure; end if;
+   end Run_Deployment;
 
    function View_For
      (Command : Quality_Manager.CLI.Command_Kind) return Quality_Manager.Reporting.Operational_View is
@@ -355,6 +382,8 @@ begin
          Run_Integration_Authority;
       when Quality_Manager.CLI.Doctor_Command =>
          Run_Doctor;
+      when Quality_Manager.CLI.Deployment_Plan_Command | Quality_Manager.CLI.Deployment_Apply_Command =>
+         Run_Deployment;
       when Quality_Manager.CLI.Maintenance_Command =>
          Run_Maintenance;
       when Quality_Manager.CLI.Daemon_Command =>

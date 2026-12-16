@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Deployment installation policy v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "deployment_identity",
+    "root",
+    "coordinator_identity",
+    "evidence_sha256",
+    "operator_public_key",
+    "operator_public_key_sha256",
+    "maximum_grant_seconds",
+    "activation"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "deployment-installation-policy"
+    },
+    "deployment_identity": {
+      "type": "string",
+      "minLength": 1
+    },
+    "root": {
+      "type": "string",
+      "pattern": "^/"
+    },
+    "coordinator_identity": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36
+    },
+    "evidence_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "operator_public_key": {
+      "type": "string",
+      "pattern": "^/"
+    },
+    "operator_public_key_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "maximum_grant_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    },
+    "activation": {
+      "const": false
+    }
+  }
+}

@@ -13,6 +13,8 @@ package body Quality_Manager.CLI is
      [(To_Unbounded_String ("help"), Help_Command),
       (To_Unbounded_String ("version"), Version_Command),
       (To_Unbounded_String ("doctor"), Doctor_Command),
+      (To_Unbounded_String ("deployment-plan"), Deployment_Plan_Command),
+      (To_Unbounded_String ("deployment-apply"), Deployment_Apply_Command),
       (To_Unbounded_String ("maintenance"), Maintenance_Command),
       (To_Unbounded_String ("daemon"), Daemon_Command),
       (To_Unbounded_String ("status"), Status_Command),
@@ -58,6 +60,10 @@ package body Quality_Manager.CLI is
       & ASCII.LF & ASCII.LF
       & "Commands:" & ASCII.LF
       & "  doctor [--deployment-evidence PATH] validate the read-only deployment" & ASCII.LF
+      & "  deployment-plan --config PATH --deployment-evidence PATH" & ASCII.LF
+      & "            --deployment-request PATH --deployment-policy PATH --format json" & ASCII.LF
+      & "  deployment-apply --deployment-plan PATH --deployment-policy PATH" & ASCII.LF
+      & "            --deployment-authority PATH --format json" & ASCII.LF
       & "  maintenance [--project ID|PATH] [--dry-run]" & ASCII.LF
       & "            run one durable maintenance coordination cycle" & ASCII.LF
       & "  daemon [--once] [--project ID|PATH] [--dry-run]" & ASCII.LF
@@ -191,6 +197,25 @@ package body Quality_Manager.CLI is
          end if;
       end Set_Authority_Path;
 
+      procedure Set_Deployment_Path (Argument, Value : String) is
+         Existing : constant Unbounded_String :=
+           (if Argument = "--deployment-request" then Item.Deployment_Request
+            elsif Argument = "--deployment-policy" then Item.Deployment_Policy
+            elsif Argument = "--deployment-plan" then Item.Deployment_Plan else Item.Deployment_Authority);
+      begin
+         if Length (Existing) > 0 then
+            Fail (Argument & " may be supplied only once", "qm.cli.duplicate-option");
+         elsif Value'Length not in 1 .. 4_096 or else Value (Value'First) /= '/'
+           or else (for some Byte of Value => Byte < ' ' or else Byte = ASCII.DEL)
+         then
+            Fail (Argument & " requires an absolute path", "qm.cli.invalid-path");
+         elsif Argument = "--deployment-request" then Item.Deployment_Request := To_Unbounded_String (Value);
+         elsif Argument = "--deployment-policy" then Item.Deployment_Policy := To_Unbounded_String (Value);
+         elsif Argument = "--deployment-plan" then Item.Deployment_Plan := To_Unbounded_String (Value);
+         else Item.Deployment_Authority := To_Unbounded_String (Value);
+         end if;
+      end Set_Deployment_Path;
+
       procedure Process_Value_Option
         (Argument : String;
          Position : in out Positive) is
@@ -213,12 +238,18 @@ package body Quality_Manager.CLI is
             end if;
          elsif Argument'Length > 9 and then Argument (Argument'First .. Argument'First + 8) = "--format=" then
             Set_Format (Argument (Argument'First + 9 .. Argument'Last));
-         elsif Argument in "--database" | "--request" | "--deployment-evidence" then
+         elsif Argument in "--database" | "--request" | "--deployment-evidence"
+           | "--deployment-request" | "--deployment-policy" | "--deployment-plan" | "--deployment-authority"
+         then
             if Position = Arguments.Last_Index then
                Fail (Argument & " requires an absolute path", "qm.cli.missing-value");
             else
                Position := Position + 1;
-               Set_Authority_Path (Argument, Arguments (Position));
+               if Argument in "--deployment-request" | "--deployment-policy" | "--deployment-plan"
+                 | "--deployment-authority"
+               then Set_Deployment_Path (Argument, Arguments (Position));
+               else Set_Authority_Path (Argument, Arguments (Position));
+               end if;
             end if;
          elsif Argument = "--project" then
             if Position = Arguments.Last_Index then
@@ -255,7 +286,9 @@ package body Quality_Manager.CLI is
             Process_Value_Option (Argument, Position);
          elsif Argument = "--format" or else Starts_With (Argument, "--format=") then
             Process_Value_Option (Argument, Position);
-         elsif Argument in "--project" | "--database" | "--request" | "--deployment-evidence" then
+         elsif Argument in "--project" | "--database" | "--request" | "--deployment-evidence"
+           | "--deployment-request" | "--deployment-policy" | "--deployment-plan" | "--deployment-authority"
+         then
             Process_Value_Option (Argument, Position);
          else
             Process_Flag_Option (Argument);
@@ -292,13 +325,50 @@ package body Quality_Manager.CLI is
          end if;
       end Validate_Authority_Options;
 
+      procedure Validate_Planning is
+      begin
+         if not Item.Config_Explicit or else Length (Item.Deployment_Evidence) = 0
+           or else Length (Item.Deployment_Request) = 0 or else Length (Item.Deployment_Policy) = 0
+           or else Length (Item.Deployment_Plan) > 0 or else Length (Item.Deployment_Authority) > 0
+           or else Item.Format /= JSON_Output or else Element (Item.Config_Path, 1) /= '/'
+         then
+            Fail ("planning requires explicit configuration, evidence, request, policy and JSON",
+                  "qm.cli.deployment-options");
+         end if;
+      end Validate_Planning;
+
+      procedure Validate_Application is
+      begin
+         if Length (Item.Deployment_Plan) = 0 or else Length (Item.Deployment_Policy) = 0
+           or else Length (Item.Deployment_Authority) = 0 or else Length (Item.Deployment_Request) > 0
+           or else Length (Item.Deployment_Evidence) > 0 or else Item.Config_Explicit
+           or else Item.Format /= JSON_Output
+         then
+            Fail ("application requires only exported plan, independent policy, signed authority and JSON",
+                  "qm.cli.deployment-options");
+         end if;
+      end Validate_Application;
+
+      procedure Validate_Deployment_Options is
+      begin
+         if Item.Command = Deployment_Plan_Command then Validate_Planning;
+         elsif Item.Command = Deployment_Apply_Command then Validate_Application;
+         elsif Length (Item.Deployment_Request) > 0 or else Length (Item.Deployment_Policy) > 0
+           or else Length (Item.Deployment_Plan) > 0 or else Length (Item.Deployment_Authority) > 0
+         then
+            Fail ("installation options require deployment-plan or deployment-apply", "qm.cli.option-scope");
+         end if;
+         if Length (Item.Deployment_Evidence) > 0 and then Item.Command not in Doctor_Command | Deployment_Plan_Command
+         then
+            Fail ("deployment evidence requires doctor or deployment-plan", "qm.cli.option-scope");
+         end if;
+      end Validate_Deployment_Options;
+
       procedure Validate_Options is
          Required : Natural;
       begin
-         if Length (Item.Deployment_Evidence) > 0 and then Item.Command /= Doctor_Command then
-            Fail ("--deployment-evidence requires doctor", "qm.cli.option-scope");
-            return;
-         end if;
+         Validate_Deployment_Options;
+         if Result.Kind /= Success then return; end if;
          Validate_Authority_Options;
          if Result.Kind /= Success then return; end if;
          if Item.Once and then Item.Command /= Daemon_Command then
@@ -343,6 +413,10 @@ package body Quality_Manager.CLI is
          Database_Path   => Null_Unbounded_String,
          Request_Path    => Null_Unbounded_String,
          Deployment_Evidence => Null_Unbounded_String,
+         Deployment_Request => Null_Unbounded_String,
+         Deployment_Policy => Null_Unbounded_String,
+         Deployment_Plan => Null_Unbounded_String,
+         Deployment_Authority => Null_Unbounded_String,
          Dry_Run         => False,
          Once            => False);
       Result := Make_Result (Success);

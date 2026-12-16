@@ -13,6 +13,8 @@ package Quality_Manager.CLI is
      (Help_Command,
       Version_Command,
       Doctor_Command,
+      Deployment_Plan_Command,
+      Deployment_Apply_Command,
       Maintenance_Command,
       Daemon_Command,
       Status_Command,
@@ -43,6 +45,8 @@ package Quality_Manager.CLI is
    --  @enum Help_Command Help Command.
    --  @enum Version_Command Version Command.
    --  @enum Doctor_Command Doctor Command.
+   --  @enum Deployment_Plan_Command Inspect and export deterministic installation intent.
+   --  @enum Deployment_Apply_Command Apply the exact exported independently authorized installation.
    --  @enum Maintenance_Command Maintenance Command.
    --  @enum Daemon_Command Daemon Command.
    --  @enum Status_Command Status Command.
@@ -85,6 +89,10 @@ package Quality_Manager.CLI is
       Secondary_Value  : Ada.Strings.Unbounded.Unbounded_String;
       Database_Path    : Ada.Strings.Unbounded.Unbounded_String;
       Deployment_Evidence : Ada.Strings.Unbounded.Unbounded_String;
+      Deployment_Request : Ada.Strings.Unbounded.Unbounded_String;
+      Deployment_Policy : Ada.Strings.Unbounded.Unbounded_String;
+      Deployment_Plan : Ada.Strings.Unbounded.Unbounded_String;
+      Deployment_Authority : Ada.Strings.Unbounded.Unbounded_String;
       Request_Path     : Ada.Strings.Unbounded.Unbounded_String;
       Dry_Run          : Boolean := False;
       Once             : Boolean := False;
@@ -98,7 +106,11 @@ package Quality_Manager.CLI is
    --  @field Primary_Value Primary Value.
    --  @field Secondary_Value Secondary Value.
    --  @field Database_Path Explicit independent authority database; no default configuration is consulted.
-   --  @field Deployment_Evidence Explicit operator-selected deployment inspection evidence; doctor only.
+   --  @field Deployment_Evidence Explicit independently reviewed inspection evidence.
+   --  @field Deployment_Request Closed installation request for planning only.
+   --  @field Deployment_Policy Independent operator policy and trust anchor.
+   --  @field Deployment_Plan Exact exported immutable installation plan.
+   --  @field Deployment_Authority Explicit signed install-only authority; never production activation.
    --  @field Request_Path Explicit bounded native request document, never a witness or approval packet.
    --  @field Dry_Run Dry Run.
    --  @field Once Once.

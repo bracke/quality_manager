@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Deployment installation request v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "mode",
+    "user",
+    "group",
+    "coordinator_source",
+    "coordinator_sha256",
+    "identity_helper_source",
+    "identity_helper_sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "deployment-installation-request"
+    },
+    "mode": {
+      "enum": [
+        "daemon",
+        "timer"
+      ]
+    },
+    "user": {
+      "type": "string",
+      "minLength": 1
+    },
+    "group": {
+      "type": "string",
+      "minLength": 1
+    },
+    "coordinator_source": {
+      "type": "string",
+      "pattern": "^/"
+    },
+    "coordinator_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "identity_helper_source": {
+      "type": "string",
+      "pattern": "^/"
+    },
+    "identity_helper_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

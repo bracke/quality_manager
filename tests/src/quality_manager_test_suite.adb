@@ -21,6 +21,9 @@ with Quality_Manager.Campaigns;
 with Quality_Manager.Config;
 with Quality_Manager.Deployment;
 with Quality_Manager.Deployment.Evidence;
+with Quality_Manager.Deployment.Installation;
+with Hostkit.Metadata;
+with Hostkit.Process;
 with Quality_Manager.Dispatch;
 with Quality_Manager.Identities;
 with Quality_Manager.Integrations.Processes;
@@ -141,6 +144,10 @@ package body Quality_Manager_Test_Suite is
    procedure Test_Doctor_Output (Item : in out Fixture) is separate;
    procedure Test_Production_Doctor_Refusal (Item : in out Fixture) is separate;
    procedure Test_Deployment_Inspection (Item : in out Fixture) is separate;
+   procedure Test_Deployment_Commands (Item : in out Fixture) is separate;
+   procedure Test_Existing_Storage (Item : in out Fixture) is separate;
+   procedure Test_Deployment_Installation (Item : in out Fixture) is separate;
+   procedure Test_Deployment_Durability (Item : in out Fixture) is separate;
 
    procedure Test_Identities (Item : in out Fixture) is separate;
 
@@ -204,6 +211,10 @@ package body Quality_Manager_Test_Suite is
       Result.Add_Test (Caller.Create ("doctor output", Test_Doctor_Output'Access));
       Result.Add_Test (Caller.Create ("production doctor refusal", Test_Production_Doctor_Refusal'Access));
       Result.Add_Test (Caller.Create ("deployment inspection", Test_Deployment_Inspection'Access));
+      Result.Add_Test (Caller.Create ("deployment commands", Test_Deployment_Commands'Access));
+      Result.Add_Test (Caller.Create ("existing storage", Test_Existing_Storage'Access));
+      Result.Add_Test (Caller.Create ("deployment installation", Test_Deployment_Installation'Access));
+      Result.Add_Test (Caller.Create ("deployment durability", Test_Deployment_Durability'Access));
       Result.Add_Test (Caller.Create ("qualified identities", Test_Identities'Access));
       Result.Add_Test (Caller.Create ("deterministic identities", Test_Deterministic_Identities'Access));
       Result.Add_Test (Caller.Create ("transitions and journal", Test_Transitions_And_Journal'Access));

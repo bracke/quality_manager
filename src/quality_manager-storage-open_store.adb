@@ -4,7 +4,7 @@ procedure Open_Store
    Path     : String;
    Writable : Boolean;
    Result   : out Operation_Result;
-   Upgrade_Schema : Boolean := False) is
+   Upgrade_Schema : Boolean := False; Require_Existing : Boolean := False) is
    Exists  : constant Boolean := Ada.Directories.Exists (Path);
    Created : Boolean := False;
    Status  : Database.Status.Result;
@@ -286,6 +286,11 @@ procedure Open_Store
 begin
    Result := Make_Result (Success);
    Close_Existing;
+   if Result.Kind /= Success then return; end if;
+   if Require_Existing and then not Exists then
+      Result := Make_Result (Not_Found, "existing coordinator database required", "qm.storage.not-found");
+      return;
+   end if;
    Ensure_Parent;
    Open_Database;
    Load_Schema;
