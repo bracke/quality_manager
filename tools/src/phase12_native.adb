@@ -36,6 +36,7 @@ with Version.Staging;
 with Phase12_Baseline;
 with Phase12_Safety;
 with Phase12_Config;
+with Phase12_Deployment;
 
 --  Registers programme definitions and runs producer-owned checks through public native APIs.
 procedure Phase12_Native is
@@ -66,6 +67,10 @@ procedure Phase12_Native is
    Config_Kind : constant String := "phase12_config_audit";
    Config_Document : constant String := "docs/phase12/production-config-audit.md";
    Config_Proof : constant String := "docs/phase12/production-config-proof.json";
+   Deployment_Id : constant String := "TASK-12B-02";
+   Deployment_Kind : constant String := "phase12_deployment_audit";
+   Deployment_Document : constant String := "docs/phase12/deployment-inspection-audit.md";
+   Deployment_Proof : constant String := "docs/phase12/deployment-inspection-proof.json";
    Safety_Id : constant String := "TASK-12A-16";
    Safety_Kind : constant String := "phase12_safety_audit";
    Safety_Document : constant String := "docs/phase12/safety-audit.md";
@@ -698,6 +703,113 @@ procedure Phase12_Native is
       Check (Found = 1, "configuration completion requires one exact current-generation model invocation");
    end Check_Captured_Config_Work;
 
+   function Deployment_Profile_Definition (Owner_Only : Boolean := False) return String is
+     ("receipts[timeout=600, keep=whole]: tools/bin/phase12_native "
+      & (if Owner_Only then "check-deployment-owner" else "check-deployment-audit") & " " & Deployment_Proof & " "
+      & GNAT.SHA256.Digest (Read_Text (Deployment_Proof)));
+
+   procedure Check_Deployment_Authority (Settings : F.Records.Item) is
+      Prefix : constant String := "map.permission.kind." & Deployment_Kind & ".";
+   begin
+      Check (F.Records.Get (Settings, "profile." & Deployment_Kind) = Deployment_Profile_Definition
+             and then F.Records.Get (Settings, "profile.phase12_deployment_owner_frozen")
+               = Deployment_Profile_Definition (Owner_Only => True)
+             and then F.Records.Get (Settings, "scalar.task.profile." & Deployment_Kind) = Deployment_Kind
+             and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Deployment_Kind))
+               = Canonical_Set (Programme_Gates), "deployment audit requires its frozen owner and seven gates");
+      Check (F.Records.Get (Settings, Prefix & "write_source") = "roots=" & Deployment_Document
+             and then F.Records.Get (Settings, Prefix & "read_source")
+               = "roots=" & Deployment_Document & "|" & Deployment_Proof
+             and then F.Records.Get (Settings, Prefix & "write_specs") = "off"
+             and then F.Records.Get (Settings, Prefix & "run_tests") = "profiles=" & Deployment_Kind,
+             "deployment audit file or independent verification authority changed");
+      for Capability of F.Name_Lists.Vector'
+        (["read_specs", "run_build", "run_static_analysis", "execute_external_process", "create_children",
+          "request_integration", "use_network"])
+      loop
+         Check (F.Records.Get (Settings, Prefix & Capability) = "off", "deployment audit capability changed");
+      end loop;
+      Check (F.Records.Get (Settings, "scalar.task.isolation." & Deployment_Kind) = "project"
+             and then F.Records.Get (Settings, "scalar.task.max_seconds." & Deployment_Kind) = "1200"
+             and then Canonical_Set (F.Records.Get (Settings, "map.model." & Deployment_Kind))
+               = Canonical_Set ("context=16384,reserve=8192,overhead=4096,tools=true"),
+             "deployment audit isolation, execution cap or model policy changed");
+   end Check_Deployment_Authority;
+
+   procedure Deployment_Input (Fields : in out F.Tasks.Field_Map) is
+   begin
+      Fields.Include ("kind", Deployment_Kind);
+      Fields.Include ("title", Deployment_Id & ": Audit qualified production deployment");
+      Fields.Include ("repository", "[""quality_manager""]");
+      Fields.Include ("entry_files", "[{""repository"":""quality_manager"",""path"":""" & Deployment_Proof
+                      & """},{""repository"":""quality_manager"",""path"":""" & Deployment_Document & """}]");
+      Fields.Include ("verification", "[""independent exact owner qualification and captured deployment audit""]");
+      Fields.Include ("evidence", "Record the qualified owner revision, measured complete coverage, evidence manifest "
+                      & "and preceding native B01 audit. Configuration validation provides "
+                      & "no operational authority.");
+   end Deployment_Input;
+
+   function Is_Deployment_Audit (Id : String) return Boolean is
+      Existing, Settings : F.Records.Item;
+   begin
+      if Id /= Deployment_Id or else not Task_Ids.Contains (Id) then return False; end if;
+      F.Tasks.Definition (Native, Task_Ids (Id), Existing, Status);
+      Must ("read deployment audit registration binding");
+      if Task_Field (Existing, "kind") /= Deployment_Kind then return False; end if;
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read deployment audit registration authority");
+      Check_Deployment_Authority (Settings);
+      return True;
+   end Is_Deployment_Audit;
+
+   procedure Check_Captured_Deployment_Work is
+      Selected : Unbounded_String;
+      Definition, Runtime, Settings, Invocation : F.Records.Item;
+      Found : Natural := 0;
+   begin
+      for Id of F.Tasks.List (Native) loop
+         F.Tasks.Definition (Native, Id, Definition, Status);
+         Must ("read captured deployment task identity");
+         if Task_Field (Definition, "phase12_id") = Deployment_Id
+           and then F.Tasks.State_Of (Native, Id) not in "rejected" | "cancelled"
+         then
+            Check (Length (Selected) = 0, "deployment task identity is ambiguous");
+            Check (Task_Field (Definition, "kind") = Deployment_Kind, "deployment audit has not been admitted");
+            Selected := To_Unbounded_String (Id);
+         end if;
+      end loop;
+      Check (Length (Selected) > 0, "deployment programme task is absent");
+      Check (F.Tasks.State_Of (Native, To_String (Selected)) in "verification" | "complete",
+             "deployment completion requires successful captured native work");
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read captured deployment authority");
+      Check_Deployment_Authority (Settings);
+      F.Stores.Read (Native, F.Tasks_Area, To_String (Selected) & ".state", Runtime, Status);
+      Must ("read captured deployment generation");
+      Check (F.Records.Get (Runtime, "generation") /= "0"
+             and then F.Records.Get (Runtime, "changed_files") = Deployment_Document
+             and then Ada.Directories.Exists (Deployment_Document), "deployment audit was not captured by native work");
+      for Name of F.Stores.Names (Native, F.Invocations_Area) loop
+         F.Stores.Read (Native, F.Invocations_Area, Name, Invocation, Status);
+         Must ("read captured model invocation binding");
+         if F.Records.Get (Invocation, "schema_id") = "model.invocation"
+           and then F.Records.Get (Invocation, "task") = To_String (Selected)
+           and then F.Records.Get (Invocation, "generation") = F.Records.Get (Runtime, "generation")
+         then
+            Check (F.Records.Get (Invocation, "state") = "completed"
+                   and then F.Records.Get (Invocation, "result") = F.Records.Get (Runtime, "last_result")
+                   and then F.Records.Get (Invocation, "agent") = F.Records.Get (Runtime, "active_agent")
+                   and then F.Records.Get (Invocation, "result_contract") = "work_claim"
+                   and then F.Records.Get (Invocation, "resolved.max_steps") = "24"
+                   and then F.Records.Get (Invocation, "resolved.max_seconds") = "1200"
+                   and then F.Records.Get (Invocation, "resolved.verification_profile") = Deployment_Kind,
+                   "deployment completion requires the successful bounded model invocation");
+            Found := Found + 1;
+         end if;
+      end loop;
+      Check (Found = 1, "deployment completion requires one exact current-generation model invocation");
+   end Check_Captured_Deployment_Work;
+
    procedure Register is
       Change : F.Stores.Transaction;
       New_Id : Unbounded_String;
@@ -830,6 +942,7 @@ procedure Phase12_Native is
             end if;
             if Is_Safety_Audit (Id) then Safety_Input (Fields); end if;
             if Is_Config_Audit (Id) then Config_Input (Fields); end if;
+            if Is_Deployment_Audit (Id) then Deployment_Input (Fields); end if;
             if Task_Ids.Contains (Id) then
                declare
                   Value : F.Records.Item;
@@ -1791,6 +1904,240 @@ procedure Phase12_Native is
       F.Stores.Close (Native);
    end Prepare_Config_Audit;
 
+   procedure Prepare_Deployment_Audit is
+      Root : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (3));
+      Proof : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (5));
+      Model : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (6));
+      Definition : constant String := Deployment_Profile_Definition;
+      Owner_Definition : constant String := Deployment_Profile_Definition (Owner_Only => True);
+      Checked : Phase12_Deployment.Binding;
+      Current : F.Records.Item;
+      Values, Changes : F.Configurations.Value_Maps.Map;
+      Planned : F.Configurations.Change_Plan;
+      Revision : Natural;
+      Change : F.Stores.Transaction;
+      Fields : F.Tasks.Field_Map;
+      Selected : Unbounded_String;
+
+      procedure Prerequisites is
+         Task_Definition : F.Records.Item;
+         Seen : Sets.Set;
+      begin
+         Selected := Null_Unbounded_String;
+         for Id of F.Tasks.List (Native) loop
+            F.Tasks.Definition (Native, Id, Task_Definition, Status);
+            Must ("read deployment prerequisite identity");
+            if Task_Field (Task_Definition, "phase12_id") = Deployment_Id
+              and then F.Tasks.State_Of (Native, Id) not in "rejected" | "cancelled"
+            then
+               Check (Length (Selected) = 0, "deployment task identity is ambiguous");
+               Selected := To_Unbounded_String (Id);
+               Check (F.Records.Get (Task_Definition, "kind") in "phase12_program" | Deployment_Kind,
+                      "deployment admission cannot replace an unrelated task kind");
+               Check (F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")).Length = 1,
+                      "deployment audit must retain the completed native B01 prerequisite");
+               for Dependency of F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")) loop
+                  Check (F.Tasks.State_Of (Native, Dependency) = "complete",
+                         "deployment audit waits for an incomplete native B01 audit");
+                  declare
+                     Definition : F.Records.Item;
+                  begin
+                     F.Tasks.Definition (Native, Dependency, Definition, Status);
+                     Must ("read exact deployment prerequisite component");
+                     Check (Task_Field (Definition, "phase12_id") = Config_Id
+                            and then not Seen.Contains (Task_Field (Definition, "phase12_id")),
+                            "deployment prerequisite is not the unique native B01 audit");
+                     Check (Dependency = "TASK-020"
+                            and then F.Records.Get (Definition, "kind") = Config_Kind
+                            and then F.Tasks.Gate_Names (Native, Config_Kind).Length = 7,
+                            "deployment prerequisite requires the exact seven-gate native B01 audit");
+                     declare
+                        Runtime, Invocation : F.Records.Item;
+                     begin
+                        F.Stores.Read (Native, F.Tasks_Area, Dependency & ".state", Runtime, Status);
+                        Must ("read exact completed B01 generation");
+                        F.Stores.Read (Native, F.Invocations_Area, "INV-000023", Invocation, Status);
+                        Must ("read actual prerequisite model invocation");
+                        Check (F.Records.Get (Runtime, "generation") = "1"
+                               and then F.Records.Get (Runtime, "changed_files") = Config_Document
+                               and then F.Records.Get (Invocation, "schema_id") = "model.invocation"
+                               and then F.Records.Get (Invocation, "task") = Dependency
+                               and then F.Records.Get (Invocation, "generation") = "1"
+                               and then F.Records.Get (Invocation, "state") = "completed"
+                               and then F.Records.Get (Invocation, "result") = F.Records.Get (Runtime, "last_result"),
+                               "deployment prerequisite differs from retained actual native B01 work");
+                     end;
+                     Seen.Insert (Task_Field (Definition, "phase12_id"));
+                  end;
+               end loop;
+            end if;
+         end loop;
+         Check (Length (Selected) > 0, "deployment programme task is not registered");
+         Check (F.Tasks.State_Of (Native, To_String (Selected)) in "candidate" | "accepted",
+                "deployment admission requires an idle unexecuted task");
+         F.Stores.Read (Native, F.Tasks_Area, To_String (Selected) & ".state", Task_Definition, Status);
+         Must ("read unexecuted deployment generation");
+         Check (F.Records.Get (Task_Definition, "generation") = "0",
+                "deployment admission cannot reset an execution generation");
+      end Prerequisites;
+
+      procedure Existing_Authority is
+      begin
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read existing deployment admission authority");
+         Check_Config_Authority (Current);
+         Check (F.Records.Get (Current, "map.permission.kind.phase12_program.write_source") = "off"
+                and then F.Records.Get (Current, "scalar.work.model") = Model,
+                "deployment admission requires unchanged generic write denial and the qualified model");
+         Check (Deployment_Profile_Definition = Definition,
+                "deployment admission differs from the prequalified producer binding");
+         for Cursor in Values.Iterate loop
+            declare
+               Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+               Value : constant String := F.Configurations.Value_Maps.Element (Cursor);
+            begin
+               Check (not F.Records.Has (Current, Name)
+                      or else Canonical_Set (F.Records.Get (Current, Name)) = Canonical_Set (Value),
+                      "deployment audit deployment conflict: " & Name);
+            end;
+         end loop;
+      end Existing_Authority;
+
+      procedure Apply is
+      begin
+         if Changes.Is_Empty then return; end if;
+         F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+         Must ("plan bounded deployment deployment");
+         F.Configurations.Reconfigure (Native, Planned, Revision, Status);
+         Must ("record bounded deployment deployment");
+         Changes.Clear;
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read prepared deployment deployment");
+      end Apply;
+   begin
+      Check (Root = Ada.Directories.Current_Directory, "deployment preparation must run in its programme root");
+      Check (Proof = Root & "/" & Deployment_Proof, "deployment proof must use its protected programme path");
+      Check (Ada.Directories.Exists (Model), "qualified deployment audit model is absent");
+      Validate (Ada.Command_Line.Argument (2));
+      F.Stores.Open_To_Read (Native, Root, Status);
+      Must ("open read-only deployment admission preflight");
+      Prerequisites;
+      F.Configurations.Read (Native, Current, Status);
+      Must ("read deployment admission kind contract");
+      Values.Include ("task_kind." & Deployment_Kind, F.Records.Get (Current, "task_kind.phase12_program"));
+      Values.Include ("profile." & Deployment_Kind, Definition);
+      Values.Include ("profile.phase12_deployment_owner_frozen", Owner_Definition);
+      Values.Include ("scalar.task.profile." & Deployment_Kind, Deployment_Kind);
+      Values.Include ("scalar.task.max_seconds." & Deployment_Kind, "1200");
+      Values.Include ("map.model." & Deployment_Kind, "context=16384,reserve=8192,overhead=4096,tools=true");
+      Values.Include ("set.task.gates." & Deployment_Kind, Programme_Gates);
+      Values.Include ("scalar.task.isolation." & Deployment_Kind, "project");
+      Values.Include ("map.permission.kind." & Deployment_Kind & ".write_source", "roots=" & Deployment_Document);
+      Values.Include ("map.permission.kind." & Deployment_Kind & ".read_source",
+                      "roots=" & Deployment_Document & "|" & Deployment_Proof);
+      Values.Include ("map.permission.kind." & Deployment_Kind & ".run_tests", "profiles=" & Deployment_Kind);
+      for Capability of F.Name_Lists.Vector'
+        (["read_specs", "write_specs", "run_build", "run_static_analysis", "execute_external_process",
+          "create_children",
+          "request_integration", "use_network"])
+      loop
+         Values.Include ("map.permission.kind." & Deployment_Kind & "." & Capability, "off");
+      end loop;
+      Existing_Authority;
+      F.Stores.Close (Native);
+      Checked := Phase12_Deployment.Verify (Proof);
+      Check (Length (Checked.Revision) = 40, "qualified deployment owner revision is absent");
+      declare
+         Recovery : F.Stores.Recovery_Report;
+         Evidence : Unbounded_String;
+         Passed : Boolean;
+      begin
+         F.Stores.Open (Native, Root, Recovery, Status);
+         Must ("open independently checked deployment owner context");
+         Prerequisites;
+         Existing_Authority;
+         if not F.Records.Has (Current, "profile.phase12_deployment_owner_frozen") then
+            Changes.Include ("profile.phase12_deployment_owner_frozen", Owner_Definition);
+            if not F.Lines_Of (F.Records.Get (Current, "list.verification.full"))
+              .Contains ("phase12_deployment_owner_frozen")
+            then
+               Changes.Include ("list.verification.full",
+                                F.Records.Get (Current, "list.verification.full")
+                                & ASCII.LF & "phase12_deployment_owner_frozen");
+            end if;
+            Apply;
+         end if;
+         Change := F.Stores.No_Changes;
+         F.Verification.Run_Profile (Native, Change, "phase12_deployment_owner_frozen", "", Evidence, Passed, Status);
+         Must ("independently verify qualified deployment owner receipt");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("retain independent deployment owner verification");
+         Check (Passed, "qualified deployment owner verification failed: " & To_String (Evidence));
+         F.Stores.Close (Native);
+      end;
+      Open_Project (Root, Ada.Command_Line.Argument (4));
+      Register;
+      Prerequisites;
+      Existing_Authority;
+      if not F.Records.Has (Current, "task_kind." & Deployment_Kind) then
+         Changes.Include ("task_kind." & Deployment_Kind, Values ("task_kind." & Deployment_Kind));
+         Apply;
+      end if;
+      if not F.Records.Has (Current, "profile." & Deployment_Kind) then
+         Changes.Include ("profile." & Deployment_Kind, Definition);
+      end if;
+      if not F.Lines_Of (F.Records.Get (Current, "list.verification.full")).Contains (Deployment_Kind) then
+         Changes.Include ("list.verification.full",
+                          F.Records.Get (Current, "list.verification.full") & ASCII.LF & Deployment_Kind);
+      end if;
+      Apply;
+      for Cursor in Values.Iterate loop
+         declare
+            Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+         begin
+            if not F.Records.Has (Current, Name) then
+               Changes.Include (Name, F.Configurations.Value_Maps.Element (Cursor));
+            end if;
+         end;
+      end loop;
+      Apply;
+      Check_Deployment_Authority (Current);
+      Deployment_Input (Fields);
+      Fields.Include
+        ("notes", "Audit the qualified deployment inspector in " & Deployment_Document & ". Read " & Deployment_Proof
+         & " directly. This is a document audit of committed owner code, not implementation work or deployment. "
+         & "Include TASK-12B-02, TASK-12B-01, INV-000023, qualified owner revision "
+         & To_String (Checked.Revision) & ", evidence manifest " & To_String (Checked.Manifest)
+         & ", source fingerprint " & To_String (Checked.Source_Fingerprint) & " and literal coverage 15184/16671. "
+         & "Explain strict explicit deployment evidence, qualified executable SHA-256 identities, persistent UUID "
+         & "identities, supported versioned read-only probes, ordinary files and permissions, symbolic and hard "
+         & "aliases, refusal of missing or changed inputs, and complete observations without state mutation. "
+         & "Include 197 production sources including the optional Improve identity adapter. Distinguish simulated "
+         & "test responses from real owner helper and production doctor acceptance. No observation grants authority "
+         & "after its inputs change. Include these exact labels: production_credit=false "
+         & "and activation_authorized=false. "
+         & "Owner tests and fixtures provide no production project, remediation or scheduled-day credit. Write only "
+         & "the audit document and finish. Do not edit proof, source, tests, configuration or native state. Do not "
+         & "deploy, send notifications, execute manual verification, change model settings or request integration. "
+         & "The native harness independently verifies owner evidence, captures the single real document change "
+         & "and retains all seven completion gates.");
+      Change := F.Stores.No_Changes;
+      F.Tasks.Revise (Native, Change, To_String (Selected), Fields, Status);
+      Must ("bind deployment audit to independently qualified evidence");
+      if F.Tasks.State_Of (Native, To_String (Selected)) = "candidate" then
+         F.Tasks.Move (Native, Change, To_String (Selected), "accepted",
+                       "qualified bounded deployment receipt audit",
+                       Status => Status, Actor => F.Transitions.User);
+         Must ("accept independently qualified deployment audit");
+      end if;
+      F.Stores.Commit (Native, Change, Status);
+      Must ("commit deployment audit definition and acceptance together");
+      Check (F.Tasks.Ready (Native, To_String (Selected)).Ready, "bounded deployment audit is not natively ready");
+      Check_Consistency;
+      Ada.Text_IO.Put_Line ("deployment audit ready: " & To_String (Selected) & "; seven native gates retained");
+      F.Stores.Close (Native);
+   end Prepare_Deployment_Audit;
+
    procedure Prepare_Baseline_Audit is
       Root : constant String := Ada.Command_Line.Argument (3);
       Repair : constant Boolean := Ada.Command_Line.Argument (1) = "repair-component";
@@ -2254,26 +2601,33 @@ procedure Phase12_Native is
       F.Stores.Close (Native);
    end Prepare_Producer;
 
-   procedure Verify (Id : String; Safety : Boolean := False; Config_Audit : Boolean := False) is
+   function Is_Proof_Audit (Safety, Config_Audit, Deployment_Audit : Boolean) return Boolean is
+     (Safety or else Config_Audit or else Deployment_Audit);
+
+   procedure Verify
+     (Id : String; Safety : Boolean := False; Config_Audit : Boolean := False;
+      Deployment_Audit : Boolean := False) is
       Change : F.Stores.Transaction;
       Evidence : Unbounded_String;
       Passed : Boolean;
       Native_Id : constant String := Task_Ids (Id);
       Component : constant Boolean := Is_Component_Id (Id);
-      Audit_Work : constant Boolean := Id = "TASK-1200-03" or else Component or else Safety or else Config_Audit;
+      Proof_Audit : constant Boolean := Is_Proof_Audit (Safety, Config_Audit, Deployment_Audit);
+      Audit_Work : constant Boolean := Id = "TASK-1200-03" or else Component or else Proof_Audit;
       Kind : constant String :=
-        (if Config_Audit then Config_Kind
+        (if Deployment_Audit then Deployment_Kind elsif Config_Audit then Config_Kind
          elsif Safety then Safety_Kind elsif Component then Component_Kind (Id) else Baseline_Kind);
       Audit : constant String :=
-        (if Config_Audit then Config_Document
+        (if Deployment_Audit then Deployment_Document elsif Config_Audit then Config_Document
          elsif Safety then Safety_Document elsif Component then Component_Document (Id)
          else "docs/phase12/baseline-audit.md");
       Profile : constant String :=
-        (if Component or else Safety or else Config_Audit then Kind
+        (if Component or else Proof_Audit then Kind
          elsif Audit_Work then "phase12_baseline_frozen" else "catalog");
    begin
       Check (Id in "TASK-1200-01" | "TASK-1200-02" | "TASK-1200-03" or else Component
-             or else (Safety and then Id = Safety_Id) or else (Config_Audit and then Id = Config_Id),
+             or else (Safety and then Id = Safety_Id) or else (Config_Audit and then Id = Config_Id)
+             or else (Deployment_Audit and then Id = Deployment_Id),
              "registration verification cannot certify other implementation tasks");
       if Audit_Work then
          declare
@@ -2292,6 +2646,7 @@ procedure Phase12_Native is
             end if;
             if Safety then Check_Safety_Authority (Settings); end if;
             if Config_Audit then Check_Captured_Config_Work; end if;
+            if Deployment_Audit then Check_Captured_Deployment_Work; end if;
             Check (F.Records.Get (Definition, "kind") = Kind
                    and then F.Records.Get (Settings, "scalar.task.profile." & Kind) = Profile
                    and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Kind))
@@ -2389,6 +2744,37 @@ procedure Phase12_Native is
          else
             Phase12_Config.Verify_Audit (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
             Ada.Text_IO.Put_Line ("qualified configuration audit independently checked; no production credit");
+         end if;
+      elsif Ada.Command_Line.Argument_Count = 6
+        and then Ada.Command_Line.Argument (1) = "prepare-deployment"
+      then
+         Prepare_Deployment_Audit;
+      elsif Ada.Command_Line.Argument_Count = 4
+        and then Ada.Command_Line.Argument (1) = "verify-deployment"
+      then
+         Validate (Ada.Command_Line.Argument (2));
+         F.Stores.Open_To_Read (Native, Ada.Command_Line.Argument (3), Status);
+         Must ("open read-only captured deployment preflight");
+         Check_Captured_Deployment_Work;
+         F.Stores.Close (Native);
+         Open_Project (Ada.Command_Line.Argument (3), Ada.Command_Line.Argument (4));
+         Register;
+         Check_Consistency;
+         Verify (Deployment_Id, Deployment_Audit => True);
+         F.Stores.Close (Native);
+      elsif Ada.Command_Line.Argument_Count = 3
+        and then Ada.Command_Line.Argument (1) in "check-deployment-owner" | "check-deployment-audit"
+      then
+         if Ada.Command_Line.Argument (1) = "check-deployment-owner" then
+            declare
+               Checked : constant Phase12_Deployment.Binding :=
+                 Phase12_Deployment.Verify (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+            begin
+               Ada.Text_IO.Put_Line ("qualified deployment owner checked: " & To_String (Checked.Revision));
+            end;
+         else
+            Phase12_Deployment.Verify_Audit (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+            Ada.Text_IO.Put_Line ("qualified deployment audit independently checked; no production credit");
          end if;
       elsif Ada.Command_Line.Argument_Count = 6
         and then Ada.Command_Line.Argument (1) = "prepare-safety"
