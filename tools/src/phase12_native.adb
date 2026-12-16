@@ -35,6 +35,7 @@ with Version.Ignore;
 with Version.Staging;
 with Phase12_Baseline;
 with Phase12_Safety;
+with Phase12_Config;
 
 --  Registers programme definitions and runs producer-owned checks through public native APIs.
 procedure Phase12_Native is
@@ -61,6 +62,10 @@ procedure Phase12_Native is
      "traceability_sufficient" & ASCII.LF & "documentation_current";
    Producer_Profile : constant String := "phase12_baseline";
    Baseline_Kind : constant String := "phase12_baseline_audit";
+   Config_Id : constant String := "TASK-12B-01";
+   Config_Kind : constant String := "phase12_config_audit";
+   Config_Document : constant String := "docs/phase12/production-config-audit.md";
+   Config_Proof : constant String := "docs/phase12/production-config-proof.json";
    Safety_Id : constant String := "TASK-12A-16";
    Safety_Kind : constant String := "phase12_safety_audit";
    Safety_Document : constant String := "docs/phase12/safety-audit.md";
@@ -586,6 +591,113 @@ procedure Phase12_Native is
       return True;
    end Is_Safety_Audit;
 
+   function Config_Profile_Definition (Owner_Only : Boolean := False) return String is
+     ("receipts[timeout=600, keep=whole]: tools/bin/phase12_native "
+      & (if Owner_Only then "check-config-owner" else "check-config-audit") & " " & Config_Proof & " "
+      & GNAT.SHA256.Digest (Read_Text (Config_Proof)));
+
+   procedure Check_Config_Authority (Settings : F.Records.Item) is
+      Prefix : constant String := "map.permission.kind." & Config_Kind & ".";
+   begin
+      Check (F.Records.Get (Settings, "profile." & Config_Kind) = Config_Profile_Definition
+             and then F.Records.Get (Settings, "profile.phase12_config_owner_frozen")
+               = Config_Profile_Definition (Owner_Only => True)
+             and then F.Records.Get (Settings, "scalar.task.profile." & Config_Kind) = Config_Kind
+             and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Config_Kind))
+               = Canonical_Set (Programme_Gates), "configuration audit requires its frozen owner and seven gates");
+      Check (F.Records.Get (Settings, Prefix & "write_source") = "roots=" & Config_Document
+             and then F.Records.Get (Settings, Prefix & "read_source")
+               = "roots=" & Config_Document & "|" & Config_Proof
+             and then F.Records.Get (Settings, Prefix & "write_specs") = "off"
+             and then F.Records.Get (Settings, Prefix & "run_tests") = "profiles=" & Config_Kind,
+             "configuration audit file or independent verification authority changed");
+      for Capability of F.Name_Lists.Vector'
+        (["read_specs", "run_build", "run_static_analysis", "execute_external_process", "create_children",
+          "request_integration", "use_network"])
+      loop
+         Check (F.Records.Get (Settings, Prefix & Capability) = "off", "configuration audit capability changed");
+      end loop;
+      Check (F.Records.Get (Settings, "scalar.task.isolation." & Config_Kind) = "project"
+             and then F.Records.Get (Settings, "scalar.task.max_seconds." & Config_Kind) = "1200"
+             and then Canonical_Set (F.Records.Get (Settings, "map.model." & Config_Kind))
+               = Canonical_Set ("context=16384,reserve=8192,overhead=4096,tools=true"),
+             "configuration audit isolation, execution cap or model policy changed");
+   end Check_Config_Authority;
+
+   procedure Config_Input (Fields : in out F.Tasks.Field_Map) is
+   begin
+      Fields.Include ("kind", Config_Kind);
+      Fields.Include ("title", Config_Id & ": Audit qualified production configuration");
+      Fields.Include ("repository", "[""quality_manager""]");
+      Fields.Include ("entry_files", "[{""repository"":""quality_manager"",""path"":""" & Config_Proof
+                      & """},{""repository"":""quality_manager"",""path"":""" & Config_Document & """}]");
+      Fields.Include ("verification", "[""independent exact owner qualification and captured configuration audit""]");
+      Fields.Include ("evidence", "Record the qualified owner revision, measured complete coverage, evidence manifest "
+                      & "and preceding native safety audit. Configuration validation provides "
+                      & "no operational authority.");
+   end Config_Input;
+
+   function Is_Config_Audit (Id : String) return Boolean is
+      Existing, Settings : F.Records.Item;
+   begin
+      if Id /= Config_Id or else not Task_Ids.Contains (Id) then return False; end if;
+      F.Tasks.Definition (Native, Task_Ids (Id), Existing, Status);
+      Must ("read configuration audit registration binding");
+      if Task_Field (Existing, "kind") /= Config_Kind then return False; end if;
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read configuration audit registration authority");
+      Check_Config_Authority (Settings);
+      return True;
+   end Is_Config_Audit;
+
+   procedure Check_Captured_Config_Work is
+      Selected : Unbounded_String;
+      Definition, Runtime, Settings, Invocation : F.Records.Item;
+      Found : Natural := 0;
+   begin
+      for Id of F.Tasks.List (Native) loop
+         F.Tasks.Definition (Native, Id, Definition, Status);
+         Must ("read captured configuration task identity");
+         if Task_Field (Definition, "phase12_id") = Config_Id
+           and then F.Tasks.State_Of (Native, Id) not in "rejected" | "cancelled"
+         then
+            Check (Length (Selected) = 0, "configuration task identity is ambiguous");
+            Check (Task_Field (Definition, "kind") = Config_Kind, "configuration audit has not been admitted");
+            Selected := To_Unbounded_String (Id);
+         end if;
+      end loop;
+      Check (Length (Selected) > 0, "configuration programme task is absent");
+      Check (F.Tasks.State_Of (Native, To_String (Selected)) in "verification" | "complete",
+             "configuration completion requires successful captured native work");
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read captured configuration authority");
+      Check_Config_Authority (Settings);
+      F.Stores.Read (Native, F.Tasks_Area, To_String (Selected) & ".state", Runtime, Status);
+      Must ("read captured configuration generation");
+      Check (F.Records.Get (Runtime, "generation") /= "0"
+             and then F.Records.Get (Runtime, "changed_files") = Config_Document
+             and then Ada.Directories.Exists (Config_Document), "configuration audit was not captured by native work");
+      for Name of F.Stores.Names (Native, F.Invocations_Area) loop
+         F.Stores.Read (Native, F.Invocations_Area, Name, Invocation, Status);
+         Must ("read captured model invocation binding");
+         if F.Records.Get (Invocation, "schema_id") = "model.invocation"
+           and then F.Records.Get (Invocation, "task") = To_String (Selected)
+           and then F.Records.Get (Invocation, "generation") = F.Records.Get (Runtime, "generation")
+         then
+            Check (F.Records.Get (Invocation, "state") = "completed"
+                   and then F.Records.Get (Invocation, "result") = F.Records.Get (Runtime, "last_result")
+                   and then F.Records.Get (Invocation, "agent") = F.Records.Get (Runtime, "active_agent")
+                   and then F.Records.Get (Invocation, "result_contract") = "work_claim"
+                   and then F.Records.Get (Invocation, "resolved.max_steps") = "24"
+                   and then F.Records.Get (Invocation, "resolved.max_seconds") = "1200"
+                   and then F.Records.Get (Invocation, "resolved.verification_profile") = Config_Kind,
+                   "configuration completion requires the successful bounded model invocation");
+            Found := Found + 1;
+         end if;
+      end loop;
+      Check (Found = 1, "configuration completion requires one exact current-generation model invocation");
+   end Check_Captured_Config_Work;
+
    procedure Register is
       Change : F.Stores.Transaction;
       New_Id : Unbounded_String;
@@ -717,6 +829,7 @@ procedure Phase12_Native is
                Audit_Input (Fields, Id);
             end if;
             if Is_Safety_Audit (Id) then Safety_Input (Fields); end if;
+            if Is_Config_Audit (Id) then Config_Input (Fields); end if;
             if Task_Ids.Contains (Id) then
                declare
                   Value : F.Records.Item;
@@ -1447,6 +1560,237 @@ procedure Phase12_Native is
       F.Stores.Close (Native);
    end Prepare_Safety_Audit;
 
+   procedure Prepare_Config_Audit is
+      Root : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (3));
+      Proof : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (5));
+      Model : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (6));
+      Definition : constant String := Config_Profile_Definition;
+      Owner_Definition : constant String := Config_Profile_Definition (Owner_Only => True);
+      Checked : Phase12_Config.Binding;
+      Current : F.Records.Item;
+      Values, Changes : F.Configurations.Value_Maps.Map;
+      Planned : F.Configurations.Change_Plan;
+      Revision : Natural;
+      Change : F.Stores.Transaction;
+      Fields : F.Tasks.Field_Map;
+      Selected : Unbounded_String;
+
+      procedure Prerequisites is
+         Task_Definition : F.Records.Item;
+         Seen : Sets.Set;
+      begin
+         Selected := Null_Unbounded_String;
+         for Id of F.Tasks.List (Native) loop
+            F.Tasks.Definition (Native, Id, Task_Definition, Status);
+            Must ("read configuration prerequisite identity");
+            if Task_Field (Task_Definition, "phase12_id") = Config_Id
+              and then F.Tasks.State_Of (Native, Id) not in "rejected" | "cancelled"
+            then
+               Check (Length (Selected) = 0, "configuration task identity is ambiguous");
+               Selected := To_Unbounded_String (Id);
+               Check (F.Records.Get (Task_Definition, "kind") in "phase12_program" | Config_Kind,
+                      "configuration admission cannot replace an unrelated task kind");
+               Check (F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")).Length = 1,
+                      "configuration audit must retain the completed native safety prerequisite");
+               for Dependency of F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")) loop
+                  Check (F.Tasks.State_Of (Native, Dependency) = "complete",
+                         "configuration audit waits for an incomplete native safety audit");
+                  declare
+                     Definition : F.Records.Item;
+                  begin
+                     F.Tasks.Definition (Native, Dependency, Definition, Status);
+                     Must ("read exact configuration prerequisite component");
+                     Check (Task_Field (Definition, "phase12_id") = Safety_Id
+                            and then not Seen.Contains (Task_Field (Definition, "phase12_id")),
+                            "configuration prerequisite is not the unique native safety audit");
+                     Check (Dependency = "TASK-019"
+                            and then F.Records.Get (Definition, "kind") = Safety_Kind
+                            and then F.Tasks.Gate_Names (Native, Safety_Kind).Length = 7,
+                            "configuration prerequisite requires the exact seven-gate native safety audit");
+                     declare
+                        Runtime, Invocation : F.Records.Item;
+                     begin
+                        F.Stores.Read (Native, F.Tasks_Area, Dependency & ".state", Runtime, Status);
+                        Must ("read exact completed safety generation");
+                        F.Stores.Read (Native, F.Invocations_Area, "INV-000022", Invocation, Status);
+                        Must ("read actual prerequisite model invocation");
+                        Check (F.Records.Get (Runtime, "generation") = "1"
+                               and then F.Records.Get (Runtime, "changed_files") = Safety_Document
+                               and then F.Records.Get (Invocation, "schema_id") = "model.invocation"
+                               and then F.Records.Get (Invocation, "task") = Dependency
+                               and then F.Records.Get (Invocation, "generation") = "1"
+                               and then F.Records.Get (Invocation, "state") = "completed"
+                               and then F.Records.Get (Invocation, "result") = F.Records.Get (Runtime, "last_result"),
+                               "configuration prerequisite differs from retained actual native safety work");
+                     end;
+                     Seen.Insert (Task_Field (Definition, "phase12_id"));
+                  end;
+               end loop;
+            end if;
+         end loop;
+         Check (Length (Selected) > 0, "configuration programme task is not registered");
+         Check (F.Tasks.State_Of (Native, To_String (Selected)) in "candidate" | "accepted",
+                "configuration admission requires an idle unexecuted task");
+         F.Stores.Read (Native, F.Tasks_Area, To_String (Selected) & ".state", Task_Definition, Status);
+         Must ("read unexecuted configuration generation");
+         Check (F.Records.Get (Task_Definition, "generation") = "0",
+                "configuration admission cannot reset an execution generation");
+      end Prerequisites;
+
+      procedure Existing_Authority is
+      begin
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read existing configuration admission authority");
+         Check_Safety_Authority (Current);
+         Check (F.Records.Get (Current, "map.permission.kind.phase12_program.write_source") = "off"
+                and then F.Records.Get (Current, "scalar.work.model") = Model,
+                "configuration admission requires unchanged generic write denial and the qualified model");
+         Check (Config_Profile_Definition = Definition,
+                "configuration admission differs from the prequalified producer binding");
+         for Cursor in Values.Iterate loop
+            declare
+               Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+               Value : constant String := F.Configurations.Value_Maps.Element (Cursor);
+            begin
+               Check (not F.Records.Has (Current, Name)
+                      or else Canonical_Set (F.Records.Get (Current, Name)) = Canonical_Set (Value),
+                      "configuration audit configuration conflict: " & Name);
+            end;
+         end loop;
+      end Existing_Authority;
+
+      procedure Apply is
+      begin
+         if Changes.Is_Empty then return; end if;
+         F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+         Must ("plan bounded configuration configuration");
+         F.Configurations.Reconfigure (Native, Planned, Revision, Status);
+         Must ("record bounded configuration configuration");
+         Changes.Clear;
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read prepared configuration configuration");
+      end Apply;
+   begin
+      Check (Root = Ada.Directories.Current_Directory, "configuration preparation must run in its programme root");
+      Check (Proof = Root & "/" & Config_Proof, "configuration proof must use its protected programme path");
+      Check (Ada.Directories.Exists (Model), "qualified configuration audit model is absent");
+      Validate (Ada.Command_Line.Argument (2));
+      F.Stores.Open_To_Read (Native, Root, Status);
+      Must ("open read-only configuration admission preflight");
+      Prerequisites;
+      F.Configurations.Read (Native, Current, Status);
+      Must ("read configuration admission kind contract");
+      Values.Include ("task_kind." & Config_Kind, F.Records.Get (Current, "task_kind.phase12_program"));
+      Values.Include ("profile." & Config_Kind, Definition);
+      Values.Include ("profile.phase12_config_owner_frozen", Owner_Definition);
+      Values.Include ("scalar.task.profile." & Config_Kind, Config_Kind);
+      Values.Include ("scalar.task.max_seconds." & Config_Kind, "1200");
+      Values.Include ("map.model." & Config_Kind, "context=16384,reserve=8192,overhead=4096,tools=true");
+      Values.Include ("set.task.gates." & Config_Kind, Programme_Gates);
+      Values.Include ("scalar.task.isolation." & Config_Kind, "project");
+      Values.Include ("map.permission.kind." & Config_Kind & ".write_source", "roots=" & Config_Document);
+      Values.Include ("map.permission.kind." & Config_Kind & ".read_source",
+                      "roots=" & Config_Document & "|" & Config_Proof);
+      Values.Include ("map.permission.kind." & Config_Kind & ".run_tests", "profiles=" & Config_Kind);
+      for Capability of F.Name_Lists.Vector'
+        (["read_specs", "write_specs", "run_build", "run_static_analysis", "execute_external_process",
+          "create_children",
+          "request_integration", "use_network"])
+      loop
+         Values.Include ("map.permission.kind." & Config_Kind & "." & Capability, "off");
+      end loop;
+      Existing_Authority;
+      F.Stores.Close (Native);
+      Checked := Phase12_Config.Verify (Proof);
+      Check (Length (Checked.Revision) = 40, "qualified configuration owner revision is absent");
+      declare
+         Recovery : F.Stores.Recovery_Report;
+         Evidence : Unbounded_String;
+         Passed : Boolean;
+      begin
+         F.Stores.Open (Native, Root, Recovery, Status);
+         Must ("open independently checked configuration owner context");
+         Prerequisites;
+         Existing_Authority;
+         if not F.Records.Has (Current, "profile.phase12_config_owner_frozen") then
+            Changes.Include ("profile.phase12_config_owner_frozen", Owner_Definition);
+            if not F.Lines_Of (F.Records.Get (Current, "list.verification.full"))
+              .Contains ("phase12_config_owner_frozen")
+            then
+               Changes.Include ("list.verification.full",
+                                F.Records.Get (Current, "list.verification.full")
+                                & ASCII.LF & "phase12_config_owner_frozen");
+            end if;
+            Apply;
+         end if;
+         Change := F.Stores.No_Changes;
+         F.Verification.Run_Profile (Native, Change, "phase12_config_owner_frozen", "", Evidence, Passed, Status);
+         Must ("independently verify qualified configuration owner receipt");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("retain independent configuration owner verification");
+         Check (Passed, "qualified configuration owner verification failed: " & To_String (Evidence));
+         F.Stores.Close (Native);
+      end;
+      Open_Project (Root, Ada.Command_Line.Argument (4));
+      Register;
+      Prerequisites;
+      Existing_Authority;
+      if not F.Records.Has (Current, "task_kind." & Config_Kind) then
+         Changes.Include ("task_kind." & Config_Kind, Values ("task_kind." & Config_Kind));
+         Apply;
+      end if;
+      if not F.Records.Has (Current, "profile." & Config_Kind) then
+         Changes.Include ("profile." & Config_Kind, Definition);
+      end if;
+      if not F.Lines_Of (F.Records.Get (Current, "list.verification.full")).Contains (Config_Kind) then
+         Changes.Include ("list.verification.full",
+                          F.Records.Get (Current, "list.verification.full") & ASCII.LF & Config_Kind);
+      end if;
+      Apply;
+      for Cursor in Values.Iterate loop
+         declare
+            Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+         begin
+            if not F.Records.Has (Current, Name) then
+               Changes.Include (Name, F.Configurations.Value_Maps.Element (Cursor));
+            end if;
+         end;
+      end loop;
+      Apply;
+      Check_Config_Authority (Current);
+      Config_Input (Fields);
+      Fields.Include
+        ("notes", "Audit the qualified production configuration in " & Config_Document & ". Read " & Config_Proof
+         & " directly. This is a document audit of committed owner code, not implementation work or deployment. "
+         & "Include TASK-12B-01, TASK-12A-16, INV-000022, qualified owner revision "
+         & To_String (Checked.Revision) & ", evidence manifest " & To_String (Checked.Manifest)
+         & ", source fingerprint " & To_String (Checked.Source_Fingerprint) & " and literal coverage 14828/16287. "
+         & "Explain strict versioned configuration, exact deployment identities, default Observe onboarding, "
+         & "the Disabled, Observe, Supervised and Autonomous modes, conservative resource admission, backup "
+         & "and isolated restoration settings, transport references and independent health settings. "
+         & "No mode or reference grants operational authority. Include these exact labels: production_credit=false "
+         & "and activation_authorized=false. Owner tests and fixtures provide no production project, remediation "
+         & "or scheduled-day credit. Write only the audit document and finish. Do not edit proof, source, tests, "
+         & "configuration or native state. Do not deploy, send notifications, execute manual verification, "
+         & "change model settings or request integration. The native harness independently verifies the owner "
+         & "receipt, captures the single real document change and retains all seven completion gates.");
+      Change := F.Stores.No_Changes;
+      F.Tasks.Revise (Native, Change, To_String (Selected), Fields, Status);
+      Must ("bind configuration audit to independently qualified evidence");
+      if F.Tasks.State_Of (Native, To_String (Selected)) = "candidate" then
+         F.Tasks.Move (Native, Change, To_String (Selected), "accepted",
+                       "qualified bounded configuration receipt audit",
+                       Status => Status, Actor => F.Transitions.User);
+         Must ("accept independently qualified configuration audit");
+      end if;
+      F.Stores.Commit (Native, Change, Status);
+      Must ("commit configuration audit definition and acceptance together");
+      Check (F.Tasks.Ready (Native, To_String (Selected)).Ready, "bounded configuration audit is not natively ready");
+      Check_Consistency;
+      Ada.Text_IO.Put_Line ("configuration audit ready: " & To_String (Selected) & "; seven native gates retained");
+      F.Stores.Close (Native);
+   end Prepare_Config_Audit;
+
    procedure Prepare_Baseline_Audit is
       Root : constant String := Ada.Command_Line.Argument (3);
       Repair : constant Boolean := Ada.Command_Line.Argument (1) = "repair-component";
@@ -1910,24 +2254,26 @@ procedure Phase12_Native is
       F.Stores.Close (Native);
    end Prepare_Producer;
 
-   procedure Verify (Id : String; Safety : Boolean := False) is
+   procedure Verify (Id : String; Safety : Boolean := False; Config_Audit : Boolean := False) is
       Change : F.Stores.Transaction;
       Evidence : Unbounded_String;
       Passed : Boolean;
       Native_Id : constant String := Task_Ids (Id);
       Component : constant Boolean := Is_Component_Id (Id);
-      Audit_Work : constant Boolean := Id = "TASK-1200-03" or else Component or else Safety;
+      Audit_Work : constant Boolean := Id = "TASK-1200-03" or else Component or else Safety or else Config_Audit;
       Kind : constant String :=
-        (if Safety then Safety_Kind elsif Component then Component_Kind (Id) else Baseline_Kind);
+        (if Config_Audit then Config_Kind
+         elsif Safety then Safety_Kind elsif Component then Component_Kind (Id) else Baseline_Kind);
       Audit : constant String :=
-        (if Safety then Safety_Document elsif Component then Component_Document (Id)
+        (if Config_Audit then Config_Document
+         elsif Safety then Safety_Document elsif Component then Component_Document (Id)
          else "docs/phase12/baseline-audit.md");
       Profile : constant String :=
-        (if Component or else Safety then Kind
+        (if Component or else Safety or else Config_Audit then Kind
          elsif Audit_Work then "phase12_baseline_frozen" else "catalog");
    begin
       Check (Id in "TASK-1200-01" | "TASK-1200-02" | "TASK-1200-03" or else Component
-             or else (Safety and then Id = Safety_Id),
+             or else (Safety and then Id = Safety_Id) or else (Config_Audit and then Id = Config_Id),
              "registration verification cannot certify other implementation tasks");
       if Audit_Work then
          declare
@@ -1945,6 +2291,7 @@ procedure Phase12_Native is
                Check_Component_Authority (Settings, Id);
             end if;
             if Safety then Check_Safety_Authority (Settings); end if;
+            if Config_Audit then Check_Captured_Config_Work; end if;
             Check (F.Records.Get (Definition, "kind") = Kind
                    and then F.Records.Get (Settings, "scalar.task.profile." & Kind) = Profile
                    and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Kind))
@@ -2012,6 +2359,37 @@ procedure Phase12_Native is
         and then Ada.Command_Line.Argument (1) = "prepare-component"
       then
          Prepare_Baseline_Audit;
+      elsif Ada.Command_Line.Argument_Count = 6
+        and then Ada.Command_Line.Argument (1) = "prepare-config"
+      then
+         Prepare_Config_Audit;
+      elsif Ada.Command_Line.Argument_Count = 4
+        and then Ada.Command_Line.Argument (1) = "verify-config"
+      then
+         Validate (Ada.Command_Line.Argument (2));
+         F.Stores.Open_To_Read (Native, Ada.Command_Line.Argument (3), Status);
+         Must ("open read-only captured configuration preflight");
+         Check_Captured_Config_Work;
+         F.Stores.Close (Native);
+         Open_Project (Ada.Command_Line.Argument (3), Ada.Command_Line.Argument (4));
+         Register;
+         Check_Consistency;
+         Verify (Config_Id, Config_Audit => True);
+         F.Stores.Close (Native);
+      elsif Ada.Command_Line.Argument_Count = 3
+        and then Ada.Command_Line.Argument (1) in "check-config-owner" | "check-config-audit"
+      then
+         if Ada.Command_Line.Argument (1) = "check-config-owner" then
+            declare
+               Checked : constant Phase12_Config.Binding :=
+                 Phase12_Config.Verify (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+            begin
+               Ada.Text_IO.Put_Line ("qualified configuration owner checked: " & To_String (Checked.Revision));
+            end;
+         else
+            Phase12_Config.Verify_Audit (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+            Ada.Text_IO.Put_Line ("qualified configuration audit independently checked; no production credit");
+         end if;
       elsif Ada.Command_Line.Argument_Count = 6
         and then Ada.Command_Line.Argument (1) = "prepare-safety"
       then
