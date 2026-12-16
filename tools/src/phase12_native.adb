@@ -49,6 +49,7 @@ procedure Phase12_Native is
    Native : F.Stores.Store;
    Task_Ids, Requirement_Ids : Maps.Map;
    Status : E.Error_Info;
+   Receipt_Command_Handled : Boolean;
    Catalogue_Check : constant String := "catalog: tools/bin/phase12_native check docs/phase12/task-catalog.json";
    Acceptance_Profile : constant String := Catalogue_Check &
      "; registration[timeout=1800, keep=summary]: tests/bin/phase12_native_tests";
@@ -427,6 +428,68 @@ procedure Phase12_Native is
       end;
    end Open_Project;
 
+   --  These tasks already have independently qualified owner implementations. Their native completion
+   --  still requires captured audit work and the full programme gates; registration alone certifies nothing.
+   function Is_Component_Id (Id : String) return Boolean is
+     (Id'Length = 11 and then Id (Id'First .. Id'First + 8) = "TASK-12A-"
+      and then (for all C of Id (Id'First + 9 .. Id'Last) => C in '0' .. '9')
+      and then Id (Id'First + 9 .. Id'Last) >= "01" and then Id (Id'First + 9 .. Id'Last) <= "15");
+
+   function Component_Kind (Id : String) return String is
+   begin
+      Check (Is_Component_Id (Id), "component receipt scope is TASK-12A-01 through TASK-12A-15");
+      return "phase12_component_audit_" & Id (Id'Last - 1 .. Id'Last);
+   end Component_Kind;
+
+   function Component_Document (Id : String) return String is
+   begin
+      Check (Is_Component_Id (Id), "unsupported component audit document");
+      return "docs/phase12/component-audit-" & Id & ".md";
+   end Component_Document;
+
+   function Component_Profile_Definition (Settings : F.Records.Item; Id : String) return String is
+      Shared : constant String := F.Records.Get (Settings, "profile.phase12_components_frozen");
+      Prefix : constant String :=
+        "receipts[timeout=600, keep=whole]: tools/bin/phase12_native check-component-evidence '";
+      Suffix : constant String := "' docs/phase12/component-proof.json";
+      Command : constant String := "check-component-evidence";
+      At_Command : constant Natural := Ada.Strings.Fixed.Index (Shared, Command);
+   begin
+      Check (Shared'Length > Prefix'Length + Suffix'Length
+             and then Shared (Shared'First .. Shared'First + Prefix'Length - 1) = Prefix
+             and then Shared (Shared'Last - Suffix'Length + 1 .. Shared'Last) = Suffix,
+             "component producer verification profile has a different contract");
+      return Shared (Shared'First .. At_Command - 1) & "check-component-audit"
+        & Shared (At_Command + Command'Length .. Shared'Last) & " " & Id;
+   end Component_Profile_Definition;
+
+   procedure Check_Component_Authority (Settings : F.Records.Item; Id : String) is
+      Kind : constant String := Component_Kind (Id);
+      Prefix : constant String := "map.permission.kind." & Kind & ".";
+   begin
+      Check (F.Records.Get (Settings, "profile." & Kind) = Component_Profile_Definition (Settings, Id),
+             "component audit verifier has a different immutable producer binding");
+      Check (Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Kind))
+               = Canonical_Set (Programme_Gates)
+             and then F.Records.Get (Settings, "scalar.task.profile." & Kind) = Kind,
+             "component audit must retain all seven gates and its independent profile");
+      Check (F.Records.Get (Settings, Prefix & "write_source") = "roots=" & Component_Document (Id)
+             and then F.Records.Get (Settings, Prefix & "read_source")
+               = "roots=" & Component_Document (Id) & "|docs/phase12/component-proof.json"
+             and then F.Records.Get (Settings, Prefix & "write_specs") = "off"
+             and then F.Records.Get (Settings, Prefix & "run_tests") = "profiles=" & Kind,
+             "component audit file and verification authority changed");
+      for Capability of F.Name_Lists.Vector'
+        (["run_build", "run_static_analysis", "execute_external_process", "create_children",
+          "request_integration", "use_network"])
+      loop
+         Check (F.Records.Get (Settings, Prefix & Capability) = "off",
+                "component audit capability changed: " & Capability);
+      end loop;
+      Check (F.Records.Get (Settings, "scalar.task.isolation." & Kind) = "project",
+             "component audit isolation changed");
+   end Check_Component_Authority;
+
    procedure Register is
       Change : F.Stores.Transaction;
       New_Id : Unbounded_String;
@@ -524,6 +587,21 @@ procedure Phase12_Native is
                      Check (Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Baseline_Kind))
                             = Canonical_Set (Programme_Gates), "baseline audit must retain all seven gates");
                      Fields.Include ("kind", Baseline_Kind);
+                  end if;
+               end;
+            end if;
+            if Is_Component_Id (Id) and then Task_Ids.Contains (Id) then
+               declare
+                  Existing, Settings : F.Records.Item;
+                  Kind : constant String := Component_Kind (Id);
+               begin
+                  F.Tasks.Definition (Native, Task_Ids (Id), Existing, Status);
+                  Must ("read component audit definition");
+                  if F.Records.Get (Existing, "kind") = Kind then
+                     F.Configurations.Read (Native, Settings, Status);
+                     Must ("read component audit gates");
+                     Check_Component_Authority (Settings, Id);
+                     Fields.Include ("kind", Kind);
                   end if;
                end;
             end if;
@@ -910,23 +988,43 @@ procedure Phase12_Native is
         ("baseline source bindings and native runner reference resolve; remaining producer gates pending");
    end Check_Baseline_Bindings;
 
-   procedure Check_Baseline_Evidence (Parent, Proof_Path : String) is
+   procedure Check_Baseline_Evidence
+     (Parent, Proof_Path : String; Component : Boolean := False) is
       Root : constant String := Ada.Directories.Current_Directory;
+      Proof : constant String :=
+        (if Component then "docs/phase12/component-proof.json" else "docs/phase12/baseline-proof.json");
+      Inventory : constant String :=
+        (if Component then "docs/phase12/component-evidence.sha256" else "docs/phase12/baseline-evidence.sha256");
       Outcome : F.Execution.Outcome;
       Arguments : F.Name_Lists.Vector;
    begin
       --  This fixed, committed receipt inventory is outside an audit writer's authority.
       --  It binds the proof itself, the independently executed owner gates, complete coverage
       --  inventories and the real-model qualification. Caller-supplied verdicts are not read.
-      Check (Ada.Directories.Full_Name (Proof_Path) = Root & "/docs/phase12/baseline-proof.json",
+      Check (Ada.Directories.Full_Name (Proof_Path) = Root & "/" & Proof,
              "baseline evidence requires the committed proof location");
       Check_Baseline_Bindings (Parent, Proof_Path);
-      Check (Ada.Directories.Exists (Root & "/docs/phase12/baseline-evidence.sha256"),
+      Check (Ada.Directories.Exists (Root & "/" & Inventory),
              "baseline qualification receipt inventory is missing");
+      if Component then
+         declare
+            Count : Natural := 0;
+         begin
+            for Line of F.Lines_Of (Read_Text (Inventory)) loop
+               if Line'Length = 66 + Proof'Length
+                 and then Line (Line'First + 64 .. Line'First + 65) = "  "
+                 and then Line (Line'First + 66 .. Line'Last) = Proof
+               then
+                  Count := Count + 1;
+               end if;
+            end loop;
+            Check (Count = 1, "component inventory must bind its exact proof once");
+         end;
+      end if;
       Ada.Directories.Create_Path (Root & "/obj/phase12-baseline-verification");
       Arguments.Append ("--strict");
       Arguments.Append ("--check");
-      Arguments.Append ("docs/phase12/baseline-evidence.sha256");
+      Arguments.Append (Inventory);
       F.Execution.Run_Harness
         (Project => "", Program => "sha256sum", Arguments => Arguments, Directory => Root,
          Output => Root & "/obj/phase12-baseline-verification/receipts.log", Timeout => 180,
@@ -938,12 +1036,30 @@ procedure Phase12_Native is
       Ada.Text_IO.Put_Line ("frozen baseline producer qualification receipts verified");
    end Check_Baseline_Evidence;
 
-   procedure Verify_Baseline (Project, Parent : String) is
+   procedure Check_Component_Audit (Parent, Proof_Path, Id : String) is
+      Inputs : constant Phase12_Baseline.Bindings := Phase12_Baseline.Parse (Read_Text (Proof_Path));
+      Audit : constant String := Read_Text (Component_Document (Id));
+   begin
+      Check_Baseline_Evidence (Parent, Proof_Path, Component => True);
+      Check (Ada.Strings.Fixed.Index (Audit, Id) > 0, "component audit does not name its programme task");
+      for Producer in Phase12_Baseline.Producer_Id loop
+         Check (Ada.Strings.Fixed.Index (Audit, To_String (Inputs.Revisions (Producer))) > 0,
+                "component audit omits the full revision of " & Phase12_Baseline.Name (Producer));
+      end loop;
+      Check (Ada.Strings.Fixed.Index (Audit, "production") > 0,
+             "component audit omits its production qualification limitations");
+      Ada.Text_IO.Put_Line ("component audit and immutable producer receipts verified: " & Id);
+   end Check_Component_Audit;
+
+   procedure Verify_Baseline
+     (Project, Parent : String; Component : Boolean := False) is
       Root : constant String := Ada.Directories.Full_Name (Project);
       Producers : constant String := Ada.Directories.Full_Name (Parent);
-      Profile : constant String := "phase12_baseline_frozen";
+      Profile : constant String :=
+        (if Component then "phase12_components_frozen" else "phase12_baseline_frozen");
       Definition : constant String := "receipts[timeout=600, keep=whole]: tools/bin/phase12_native "
-        & "check-baseline-evidence '" & Producers & "' docs/phase12/baseline-proof.json";
+        & (if Component then "check-component-evidence '" else "check-baseline-evidence '") & Producers
+        & (if Component then "' docs/phase12/component-proof.json" else "' docs/phase12/baseline-proof.json");
       Recovery : F.Stores.Recovery_Report;
       Current : F.Records.Item;
       Changes : F.Configurations.Value_Maps.Map;
@@ -992,6 +1108,15 @@ procedure Phase12_Native is
 
    procedure Prepare_Baseline_Audit is
       Root : constant String := Ada.Command_Line.Argument (3);
+      Component : constant Boolean := Ada.Command_Line.Argument (1) = "prepare-component";
+      Programme_Id : constant String := (if Component then Ada.Command_Line.Argument (7) else "TASK-1200-03");
+      Kind : constant String := (if Component then Component_Kind (Programme_Id) else Baseline_Kind);
+      Audit : constant String :=
+        (if Component then Component_Document (Programme_Id) else "docs/phase12/baseline-audit.md");
+      Read_Proof : constant String :=
+        (if Component then "docs/phase12/component-proof.json" else "docs/phase12/baseline.md");
+      Profile : constant String :=
+        (if Component then Kind else "phase12_baseline_frozen");
       Current : F.Records.Item;
       Changes : F.Configurations.Value_Maps.Map;
       Planned : F.Configurations.Change_Plan;
@@ -1013,19 +1138,44 @@ procedure Phase12_Native is
    begin
       Validate (Ada.Command_Line.Argument (2));
       --  Qualification must pass before any implementation-task authority is granted.
-      Verify_Baseline (Root, Ada.Command_Line.Argument (5));
+      Verify_Baseline (Root, Ada.Command_Line.Argument (5), Component);
       Open_Project (Root, Ada.Command_Line.Argument (4));
       Register;
       Check (F.Tasks.State_Of (Native, Task_Ids ("TASK-1200-01")) = "complete",
              "repository baseline must complete before its audit");
-      Id := To_Unbounded_String (Task_Ids ("TASK-1200-03"));
+      Id := To_Unbounded_String (Task_Ids (Programme_Id));
+      if Component then
+         declare
+            Definition : F.Records.Item;
+         begin
+            F.Tasks.Definition (Native, To_String (Id), Definition, Status);
+            Must ("read component audit prerequisites");
+            for Dependency of F.Lines_Of (F.Records.Get (Definition, "depends_on")) loop
+               Check (F.Tasks.Counts_As (Native, F.Tasks.State_Of (Native, Dependency)) = "complete",
+                      "component audit waits for incomplete prerequisite: " & Dependency);
+            end loop;
+         end;
+      end if;
+      if Component and then F.Tasks.State_Of (Native, To_String (Id)) = "candidate" then
+         --  The registered programme kind grants no source writing. Accept only after producer qualification;
+         --  the bounded audit kind is installed below before any model can perform this work.
+         Check (F.Records.Get (F.Configurations.Required (Native),
+                              "map.permission.kind.phase12_program.write_source") = "off",
+                "unprepared programme tasks must not have source-writing authority");
+         Change := F.Stores.No_Changes;
+         F.Tasks.Move (Native, Change, To_String (Id), "accepted", "qualified component receipt audit",
+                       Status => Status, Actor => F.Transitions.User);
+         Must ("accept independently qualified component audit");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("commit component audit acceptance");
+      end if;
       if F.Tasks.State_Of (Native, To_String (Id)) = "cancelled" then
          declare
             Definition : F.Records.Item;
          begin
             F.Tasks.Definition (Native, To_String (Id), Definition, Status);
             Must ("read cancelled baseline audit");
-            Check (F.Records.Get (Definition, "kind") = Baseline_Kind,
+            Check (F.Records.Get (Definition, "kind") = Kind,
                    "only the bounded baseline audit may be reopened for retry");
             Change := F.Stores.No_Changes;
             F.Tasks.Move (Native, Change, To_String (Id), "accepted", "retry cancelled bounded baseline audit",
@@ -1038,12 +1188,16 @@ procedure Phase12_Native is
       end if;
       Check (F.Tasks.State_Of (Native, To_String (Id)) in "accepted" | "blocked",
              "baseline audit must be idle and editable");
+      if Component then
+         Check (F.Tasks.State_Of (Native, To_String (Id)) = "accepted",
+                "component audit requires an accepted task with completed prerequisites");
+      end if;
       F.Configurations.Read (Native, Current, Status);
       Must ("read baseline audit configuration");
-      if not F.Records.Has (Current, "task_kind." & Baseline_Kind) then
+      if not F.Records.Has (Current, "task_kind." & Kind) then
          --  The public change planner resolves permission levels against existing kinds.
          --  Introduce the unused kind first; no task receives it until its restrictions are committed.
-         Changes.Include ("task_kind." & Baseline_Kind, F.Records.Get (Current, "task_kind.phase12_program"));
+         Changes.Include ("task_kind." & Kind, F.Records.Get (Current, "task_kind.phase12_program"));
          F.Configurations.Plan_Change (Native, Changes, Planned, Status);
          Must ("plan baseline audit kind");
          F.Configurations.Reconfigure (Native, Planned, Revision, Status);
@@ -1052,55 +1206,100 @@ procedure Phase12_Native is
          F.Configurations.Read (Native, Current, Status);
          Must ("read baseline audit kind configuration");
       end if;
-      Fixed ("task_kind." & Baseline_Kind, F.Records.Get (Current, "task_kind.phase12_program"));
-      Fixed ("scalar.task.profile." & Baseline_Kind, "phase12_baseline_frozen");
+      if Component then
+         declare
+            Producers : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (5));
+            Definition : constant String := "receipts[timeout=600, keep=whole]: tools/bin/phase12_native "
+              & "check-component-audit '" & Producers & "' docs/phase12/component-proof.json " & Programme_Id;
+         begin
+            Check (Definition = Component_Profile_Definition (Current, Programme_Id),
+                   "component profile differs from its prequalified producer binding");
+            Fixed ("profile." & Profile, Definition);
+            if not F.Lines_Of (F.Records.Get (Current, "list.verification.full")).Contains (Profile) then
+               Changes.Include ("list.verification.full",
+                                F.Records.Get (Current, "list.verification.full") & ASCII.LF & Profile);
+            end if;
+            if not Changes.Is_Empty then
+               --  Permission planning resolves profiles already in the store.
+               --  Introduce this unused verifier before assigning test or write authority.
+               F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+               Must ("plan unused component verification profile");
+               F.Configurations.Reconfigure (Native, Planned, Revision, Status);
+               Must ("record unused component verification profile");
+               Changes.Clear;
+               F.Configurations.Read (Native, Current, Status);
+               Must ("read prepared component verification profile");
+            end if;
+         end;
+      end if;
+      Fixed ("task_kind." & Kind, F.Records.Get (Current, "task_kind.phase12_program"));
+      Fixed ("scalar.task.profile." & Kind, Profile);
       Check (Ada.Directories.Exists (Ada.Command_Line.Argument (6)), "selected baseline audit model is absent");
       Fixed ("scalar.work.model", Ada.Directories.Full_Name (Ada.Command_Line.Argument (6)));
-      Fixed ("scalar.task.max_seconds." & Baseline_Kind, "1200");
-      if Canonical_Set (F.Records.Get (Current, "map.model." & Baseline_Kind))
+      Fixed ("scalar.task.max_seconds." & Kind, "1200");
+      if Canonical_Set (F.Records.Get (Current, "map.model." & Kind))
         = Canonical_Set ("context=32768,reserve=12288,overhead=4096,tools=true")
       then
          --  The observed host cannot submit the larger GPU allocation. Keep the mandatory context
          --  and reserve conversation space instead of filling the window with optional source excerpts.
-         Changes.Include ("map.model." & Baseline_Kind, "context=16384,reserve=8192,overhead=4096,tools=true");
+         Changes.Include ("map.model." & Kind, "context=16384,reserve=8192,overhead=4096,tools=true");
       else
-         Fixed ("map.model." & Baseline_Kind, "context=16384,reserve=8192,overhead=4096,tools=true");
+         Fixed ("map.model." & Kind, "context=16384,reserve=8192,overhead=4096,tools=true");
       end if;
-      Fixed ("scalar.work.profile", Baseline_Kind);
-      Fixed ("set.task.gates." & Baseline_Kind, Programme_Gates);
-      Fixed ("scalar.task.isolation." & Baseline_Kind, "project");
-      Fixed ("map.permission.kind." & Baseline_Kind & ".write_source",
-             "roots=docs/phase12/baseline-audit.md");
-      if F.Records.Get (Current, "map.permission.kind." & Baseline_Kind & ".read_source") = "roots=docs/phase12/" then
-         Changes.Include ("map.permission.kind." & Baseline_Kind & ".read_source",
-                          "roots=docs/phase12/baseline-audit.md|docs/phase12/baseline.md");
+      if not Component then Fixed ("scalar.work.profile", Baseline_Kind); end if;
+      Fixed ("set.task.gates." & Kind, Programme_Gates);
+      Fixed ("scalar.task.isolation." & Kind, "project");
+      Fixed ("map.permission.kind." & Kind & ".write_source", "roots=" & Audit);
+      if F.Records.Get (Current, "map.permission.kind." & Kind & ".read_source") = "roots=docs/phase12/" then
+         Changes.Include ("map.permission.kind." & Kind & ".read_source",
+                          "roots=" & Audit & "|" & Read_Proof);
       else
-         Fixed ("map.permission.kind." & Baseline_Kind & ".read_source",
-                "roots=docs/phase12/baseline-audit.md|docs/phase12/baseline.md");
+         Fixed ("map.permission.kind." & Kind & ".read_source",
+                "roots=" & Audit & "|" & Read_Proof);
       end if;
-      Fixed ("map.permission.kind." & Baseline_Kind & ".write_specs", "off");
-      Fixed ("map.permission.kind." & Baseline_Kind & ".run_build", "off");
-      Fixed ("map.permission.kind." & Baseline_Kind & ".run_tests", "profiles=phase12_baseline_frozen");
-      Fixed ("map.permission.kind." & Baseline_Kind & ".run_static_analysis", "off");
-      Fixed ("map.permission.kind." & Baseline_Kind & ".execute_external_process", "off");
-      Fixed ("map.permission.kind." & Baseline_Kind & ".create_children", "off");
-      Fixed ("map.permission.kind." & Baseline_Kind & ".request_integration", "off");
-      Fixed ("map.permission.kind." & Baseline_Kind & ".use_network", "off");
+      Fixed ("map.permission.kind." & Kind & ".write_specs", "off");
+      Fixed ("map.permission.kind." & Kind & ".run_build", "off");
+      Fixed ("map.permission.kind." & Kind & ".run_tests", "profiles=" & Profile);
+      Fixed ("map.permission.kind." & Kind & ".run_static_analysis", "off");
+      Fixed ("map.permission.kind." & Kind & ".execute_external_process", "off");
+      Fixed ("map.permission.kind." & Kind & ".create_children", "off");
+      Fixed ("map.permission.kind." & Kind & ".request_integration", "off");
+      Fixed ("map.permission.kind." & Kind & ".use_network", "off");
       if not Changes.Is_Empty then
          F.Configurations.Plan_Change (Native, Changes, Planned, Status);
          Must ("plan bounded baseline audit authority");
          F.Configurations.Reconfigure (Native, Planned, Revision, Status);
          Must ("record bounded baseline audit authority");
       end if;
-      Fields.Include ("kind", Baseline_Kind);
-      Fields.Include ("notes", "Author only docs/phase12/baseline-audit.md. Producer qualification is already "
-                      & "complete; this task publishes its audit document. Read baseline.md within the granted "
-                      & "read roots, copy its five-producer frozen snapshot table, and retain its qualification "
-                      & "limitations. Include MR VER-000011, the default-Qwen4 boundary grader and exact replay, "
-                      & "the retained-counter limitations, and no production activation. Write the audit document "
-                      & "and finish. The harness independently verifies the frozen producer receipts afterwards; "
-                      & "you need no other programme documents, source exploration or manual check execution. "
-                      & "Do not edit the proof, inventory, gates, tests or native state.");
+      if Component then
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read bounded component audit authority");
+         Check_Component_Authority (Current, Programme_Id);
+      end if;
+      Fields.Include ("kind", Kind);
+      if Component then
+         Fields.Include ("notes", "Author only " & Audit & ". The owning implementations have already passed "
+                         & "independent qualification. This task records their audit, not a new coding claim. "
+                         & "Read docs/phase12/component-proof.json directly; identify "
+                         & Programme_Id & " and the five exact producer "
+                         & "full 40-character revisions. Record the limitations and distinguish "
+                         & "component qualification and real production projects, remediations and scheduled days. "
+                         & "Write the audit document and finish. The catalogue's entry files describe the "
+                         & "qualified owners; you need no source exploration, other programme documents or "
+                         & "manual check execution. "
+                         & "The harness checks the immutable proof, receipt inventory and current native producer "
+                         & "reference after your document change. Do not edit proof, inventories, gates, source, "
+                         & "tests, configuration or native state. No production activation is authorized.");
+      else
+         Fields.Include ("notes", "Author only docs/phase12/baseline-audit.md. Producer qualification is already "
+                         & "complete; this task publishes its audit document. Read baseline.md within the granted "
+                         & "read roots, copy its five-producer frozen snapshot table, and retain its qualification "
+                         & "limitations. Include MR VER-000011, the default-Qwen4 boundary grader and exact replay, "
+                         & "the retained-counter limitations, and no production activation. Write the audit document "
+                         & "and finish. The harness independently verifies the frozen producer receipts afterwards; "
+                         & "you need no other programme documents, source exploration or manual check execution. "
+                         & "Do not edit the proof, inventory, gates, tests or native state.");
+      end if;
       Change := F.Stores.No_Changes;
       F.Tasks.Revise (Native, Change, To_String (Id), Fields, Status);
       Must ("bind baseline task to bounded audit kind");
@@ -1113,6 +1312,10 @@ procedure Phase12_Native is
          Must ("accept recovered baseline audit");
          F.Stores.Commit (Native, Change, Status);
          Must ("commit baseline audit acceptance");
+      end if;
+      if Component then
+         Check (F.Tasks.Ready (Native, To_String (Id)).Ready,
+                "bounded component audit is not ready after admission");
       end if;
       Check_Consistency;
       Ada.Text_IO.Put_Line ("baseline audit ready: " & To_String (Id) & "; seven native gates retained");
@@ -1325,11 +1528,18 @@ procedure Phase12_Native is
       Evidence : Unbounded_String;
       Passed : Boolean;
       Native_Id : constant String := Task_Ids (Id);
-      Profile : constant String := (if Id = "TASK-1200-03" then "phase12_baseline_frozen" else "catalog");
+      Component : constant Boolean := Is_Component_Id (Id);
+      Audit_Work : constant Boolean := Id = "TASK-1200-03" or else Component;
+      Kind : constant String := (if Component then Component_Kind (Id) else Baseline_Kind);
+      Audit : constant String :=
+        (if Component then Component_Document (Id) else "docs/phase12/baseline-audit.md");
+      Profile : constant String :=
+        (if Component then Kind
+         elsif Audit_Work then "phase12_baseline_frozen" else "catalog");
    begin
-      Check (Id in "TASK-1200-01" | "TASK-1200-02" | "TASK-1200-03",
+      Check (Id in "TASK-1200-01" | "TASK-1200-02" | "TASK-1200-03" or else Component,
              "registration verification cannot certify other implementation tasks");
-      if Id = "TASK-1200-03" then
+      if Audit_Work then
          declare
             Definition, Runtime, Settings : F.Records.Item;
          begin
@@ -1339,14 +1549,19 @@ procedure Phase12_Native is
             Must ("read captured baseline audit work");
             F.Configurations.Read (Native, Settings, Status);
             Must ("read baseline audit verification binding");
-            Check (F.Records.Get (Definition, "kind") = Baseline_Kind
-                   and then F.Records.Get (Settings, "scalar.task.profile." & Baseline_Kind) = Profile
-                   and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Baseline_Kind))
+            if Component then
+               Check (F.Records.Get (Definition, "kind") = Kind,
+                      "component completion requires a bounded audit task");
+               Check_Component_Authority (Settings, Id);
+            end if;
+            Check (F.Records.Get (Definition, "kind") = Kind
+                   and then F.Records.Get (Settings, "scalar.task.profile." & Kind) = Profile
+                   and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Kind))
                      = Canonical_Set (Programme_Gates), "baseline audit verification must retain its seven gates");
             Check (F.Lines_Of (F.Records.Get (Runtime, "changed_files")).Length = 1
                    and then F.Lines_Of (F.Records.Get (Runtime, "changed_files"))
-                     .Contains ("docs/phase12/baseline-audit.md")
-                   and then Ada.Directories.Exists ("docs/phase12/baseline-audit.md"),
+                     .Contains (Audit)
+                   and then Ada.Directories.Exists (Audit),
                    "baseline completion requires the real audit change captured by the native work harness");
          end;
          if F.Tasks.State_Of (Native, Native_Id) in "failed" | "blocked" then
@@ -1359,7 +1574,7 @@ procedure Phase12_Native is
          end if;
       end if;
       Start_Task (Id);
-      if Id = "TASK-1200-03" and then F.Tasks.State_Of (Native, Native_Id) = "running" then
+      if Audit_Work and then F.Tasks.State_Of (Native, Native_Id) = "running" then
          Change := F.Stores.No_Changes;
          F.Tasks.Move (Native, Change, Native_Id, "verification", "recheck the captured audit artifact",
                        Status => Status);
@@ -1372,7 +1587,7 @@ procedure Phase12_Native is
       Must ("run native verification");
       F.Stores.Commit (Native, Change, Status);
       Must ("commit verification evidence");
-      if not Passed and then Id = "TASK-1200-03"
+      if not Passed and then Audit_Work
         and then F.Tasks.State_Of (Native, Native_Id) = "verification"
       then
          Change := F.Stores.No_Changes;
@@ -1399,17 +1614,43 @@ procedure Phase12_Native is
       end if;
       Ada.Text_IO.Put_Line (Id & " " & Native_Id & " " & To_String (Evidence));
    end Verify;
+   procedure Run_Receipt_Command (Handled : out Boolean) is
+   begin
+      Handled := True;
+      if Ada.Command_Line.Argument_Count = 7
+        and then Ada.Command_Line.Argument (1) = "prepare-component"
+      then
+         Prepare_Baseline_Audit;
+      elsif Ada.Command_Line.Argument_Count = 3
+        and then Ada.Command_Line.Argument (1) = "verify-components"
+      then
+         Verify_Baseline (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3), Component => True);
+      elsif Ada.Command_Line.Argument_Count = 4
+        and then Ada.Command_Line.Argument (1) = "check-component-audit"
+      then
+         Check_Component_Audit
+           (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3), Ada.Command_Line.Argument (4));
+      elsif Ada.Command_Line.Argument_Count = 3
+        and then Ada.Command_Line.Argument (1) = "check-component-evidence"
+      then
+         Check_Baseline_Evidence (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3), Component => True);
+      elsif Ada.Command_Line.Argument_Count = 3
+        and then Ada.Command_Line.Argument (1) = "verify-baseline"
+      then
+         Verify_Baseline (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+      elsif Ada.Command_Line.Argument_Count = 3
+        and then Ada.Command_Line.Argument (1) = "check-baseline-evidence"
+      then
+         Check_Baseline_Evidence (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+      else
+         Handled := False;
+      end if;
+   end Run_Receipt_Command;
 begin
+   Run_Receipt_Command (Receipt_Command_Handled);
+   if Receipt_Command_Handled then return; end if;
    if Ada.Command_Line.Argument_Count = 6 and then Ada.Command_Line.Argument (1) = "prepare-baseline" then
       Prepare_Baseline_Audit;
-      return;
-   end if;
-   if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "verify-baseline" then
-      Verify_Baseline (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
-      return;
-   end if;
-   if Ada.Command_Line.Argument_Count = 3 and then Ada.Command_Line.Argument (1) = "check-baseline-evidence" then
-      Check_Baseline_Evidence (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
       return;
    end if;
    if Ada.Command_Line.Argument_Count = 4 and then Ada.Command_Line.Argument (1) = "check-coverage-format" then
@@ -1468,7 +1709,9 @@ begin
    end if;
    Check (Ada.Command_Line.Argument_Count >= 2,
           "usage: phase12_native check|register|verify CATALOG ... | verify-producer PROJECT COMMIT"
-          & " | resolve-producer PROJECT REFERENCE");
+          & " | resolve-producer PROJECT REFERENCE"
+          & " | prepare-component CATALOG PROJECT TEMPLATE PRODUCERS MODEL TASK-ID"
+          & " | verify-components PROJECT PRODUCERS");
    Check (Ada.Command_Line.Argument (1) in "check" | "register" | "verify" | "repair-registration" | "start-baseline",
           "unsupported command");
    Check ((Ada.Command_Line.Argument (1) = "check" and then Ada.Command_Line.Argument_Count = 2)
