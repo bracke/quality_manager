@@ -10,6 +10,7 @@ with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO;
 with GNAT.OS_Lib;
+with GNAT.SHA256;
 with Jsonlib.Documents;
 with Jsonlib.Errors;
 with Jsonlib.Parsers;
@@ -33,6 +34,7 @@ with Version.Repository;
 with Version.Ignore;
 with Version.Staging;
 with Phase12_Baseline;
+with Phase12_Safety;
 
 --  Registers programme definitions and runs producer-owned checks through public native APIs.
 procedure Phase12_Native is
@@ -59,6 +61,11 @@ procedure Phase12_Native is
      "traceability_sufficient" & ASCII.LF & "documentation_current";
    Producer_Profile : constant String := "phase12_baseline";
    Baseline_Kind : constant String := "phase12_baseline_audit";
+   Safety_Id : constant String := "TASK-12A-16";
+   Safety_Kind : constant String := "phase12_safety_audit";
+   Safety_Document : constant String := "docs/phase12/safety-audit.md";
+   Safety_Index : constant String := "docs/phase12/safety-index.json";
+   Safety_Inventory : constant String := "docs/phase12/safety-evidence.sha256";
    Producer_Command : constant String :=
      "alr exec -- env MR_EXPECT_DEVICE=1 " &
      "MODEL_RUNNER_INKLING_REFERENCE_GPU=1 tools/bin/check_all";
@@ -510,6 +517,75 @@ procedure Phase12_Native is
          & "verification reference and production limitations. The harness records this audit's execution IDs.");
    end Audit_Input;
 
+   function Safety_Profile_Definition (Settings : F.Records.Item) return String is
+      Shared : constant String := F.Records.Get (Settings, "profile.phase12_components_frozen");
+      Prefix : constant String :=
+        "receipts[timeout=600, keep=whole]: tools/bin/phase12_native check-component-evidence '";
+      Suffix : constant String := "' docs/phase12/component-proof.json";
+      Command : constant String := "check-component-evidence";
+      At_Command : constant Natural := Ada.Strings.Fixed.Index (Shared, Command);
+   begin
+      Check (Shared'Length > Prefix'Length + Suffix'Length
+             and then Shared (Shared'First .. Shared'First + Prefix'Length - 1) = Prefix
+             and then Shared (Shared'Last - Suffix'Length + 1 .. Shared'Last) = Suffix,
+             "safety verifier requires the independently qualified component producer binding");
+      return Shared (Shared'First .. At_Command - 1) & "check-safety-audit"
+        & Shared (At_Command + Command'Length .. Shared'Last) & " " & Safety_Index;
+   end Safety_Profile_Definition;
+
+   procedure Check_Safety_Authority (Settings : F.Records.Item) is
+      Prefix : constant String := "map.permission.kind." & Safety_Kind & ".";
+   begin
+      Check (F.Records.Get (Settings, "profile." & Safety_Kind) = Safety_Profile_Definition (Settings)
+             and then F.Records.Get (Settings, "scalar.task.profile." & Safety_Kind) = Safety_Kind
+             and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Safety_Kind))
+               = Canonical_Set (Programme_Gates), "safety audit requires its independent profile and seven gates");
+      Check (F.Records.Get (Settings, Prefix & "write_source") = "roots=" & Safety_Document
+             and then F.Records.Get (Settings, Prefix & "read_source")
+               = "roots=" & Safety_Document & "|docs/phase12/component-proof.json|" & Safety_Index
+             and then F.Records.Get (Settings, Prefix & "write_specs") = "off"
+             and then F.Records.Get (Settings, Prefix & "run_tests") = "profiles=" & Safety_Kind,
+             "safety audit file or verification authority changed");
+      for Capability of F.Name_Lists.Vector'
+        (["run_build", "run_static_analysis", "execute_external_process", "create_children",
+          "request_integration", "use_network"])
+      loop
+         Check (F.Records.Get (Settings, Prefix & Capability) = "off", "safety audit capability changed");
+      end loop;
+      Check (F.Records.Get (Settings, "scalar.task.isolation." & Safety_Kind) = "project"
+             and then F.Records.Get (Settings, "scalar.task.max_seconds." & Safety_Kind) = "1200",
+             "safety audit isolation or execution limit changed");
+      Check (Canonical_Set (F.Records.Get (Settings, "map.model." & Safety_Kind))
+               = Canonical_Set ("context=16384,reserve=8192,overhead=4096,tools=true"),
+             "safety audit model context policy changed");
+   end Check_Safety_Authority;
+
+   procedure Safety_Input (Fields : in out F.Tasks.Field_Map) is
+   begin
+      Fields.Include ("kind", Safety_Kind);
+      Fields.Include ("title", Audit_Title (Safety_Id));
+      Fields.Include ("repository", "[""quality_manager""]");
+      Fields.Include ("entry_files", "[{""repository"":""quality_manager"",""path"":""" & Safety_Document
+                      & """},{""repository"":""quality_manager"",""path"":""" & Safety_Index
+                      & """},{""repository"":""quality_manager"",""path"":""docs/phase12/component-proof.json""}]");
+      Fields.Include ("verification", "[""independent sixteen-scenario safety and frozen producer verification""]");
+      Fields.Include ("evidence", "Retain all sixteen safety outcomes, five qualified producer revisions, "
+                      & "the historical model runtime and the native producer reference. No production credit.");
+   end Safety_Input;
+
+   function Is_Safety_Audit (Id : String) return Boolean is
+      Existing, Settings : F.Records.Item;
+   begin
+      if Id /= Safety_Id or else not Task_Ids.Contains (Id) then return False; end if;
+      F.Tasks.Definition (Native, Task_Ids (Id), Existing, Status);
+      Must ("read safety audit registration binding");
+      if Task_Field (Existing, "kind") /= Safety_Kind then return False; end if;
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read safety audit registration authority");
+      Check_Safety_Authority (Settings);
+      return True;
+   end Is_Safety_Audit;
+
    procedure Register is
       Change : F.Stores.Transaction;
       New_Id : Unbounded_String;
@@ -640,6 +716,7 @@ procedure Phase12_Native is
             if Audit_V2 then
                Audit_Input (Fields, Id);
             end if;
+            if Is_Safety_Audit (Id) then Safety_Input (Fields); end if;
             if Task_Ids.Contains (Id) then
                declare
                   Value : F.Records.Item;
@@ -895,22 +972,27 @@ procedure Phase12_Native is
       Recovery : F.Stores.Recovery_Report;
       Settings, Evidence : F.Records.Item;
       use type F.Verification.Applicability;
+      Producer_Document : D.Document;
+
+      function Producer_Field (Parent : D.Node; Key : String) return String is
+        (Producer_Document.As_String (Producer_Document.Member (Parent, Key)));
    begin
       Jsonlib.Parsers.Parse
-        ((if Reference_Is_Text then Reference else Read_Text (Reference)), Document, Error,
+        ((if Reference_Is_Text then Reference else Read_Text (Reference)), Producer_Document, Error,
          (Max_Depth => 4, Max_Length => 16_384, Duplicates => Jsonlib.Parsers.Refuse_Duplicates));
       Check (not Jsonlib.Errors.Failed (Error), "producer reference is not strict JSON");
-      Check (Document.Kind (Document.Root) = D.Object_Value and then Document.Length (Document.Root) = 6,
+      Check (Producer_Document.Kind (Producer_Document.Root) = D.Object_Value
+             and then Producer_Document.Length (Producer_Document.Root) = 6,
              "producer reference must contain exactly the six schema-1 fields");
-      Check (Document.As_Integer (Document.Member (Document.Root, "schema_version")) = 1,
+      Check (Producer_Document.As_Integer (Producer_Document.Member (Producer_Document.Root, "schema_version")) = 1,
              "unsupported producer reference schema");
-      Check (Field (Document.Root, "kind") = "phase12-producer-verification"
-             and then Field (Document.Root, "repository") = "model_runner"
-             and then Field (Document.Root, "profile") = Producer_Profile,
+      Check (Producer_Field (Producer_Document.Root, "kind") = "phase12-producer-verification"
+             and then Producer_Field (Producer_Document.Root, "repository") = "model_runner"
+             and then Producer_Field (Producer_Document.Root, "profile") = Producer_Profile,
              "unsupported producer reference contract");
       declare
-         Revision : constant String := Field (Document.Root, "commit");
-         Id : constant String := Field (Document.Root, "verification_id");
+         Revision : constant String := Producer_Field (Producer_Document.Root, "commit");
+         Id : constant String := Producer_Field (Producer_Document.Root, "verification_id");
 
          procedure Check_Source is
             View : constant F.Git.Status_Report := F.Git.Status_Of (Root);
@@ -1130,6 +1212,240 @@ procedure Phase12_Native is
       Ada.Text_IO.Put_Line ("programme task completion and its seven gates remain separate");
       F.Stores.Close (Native);
    end Verify_Baseline;
+
+   procedure Check_Safety_Inventory is
+      Lines : constant F.Name_Lists.Vector := F.Lines_Of (Read_Text (Safety_Inventory));
+      Seen : Sets.Set;
+   begin
+      Check (Lines.Length = 2, "safety inventory must bind exactly the reviewed index and component proof");
+      for Line of Lines loop
+         Check (Line'Length > 66 and then Line (Line'First + 64 .. Line'First + 65) = "  ",
+                "safety inventory requires canonical SHA-256 entries");
+         declare
+            Path : constant String := Line (Line'First + 66 .. Line'Last);
+            Hash : constant String := Line (Line'First .. Line'First + 63);
+         begin
+            Check (Path in Safety_Index | "docs/phase12/component-proof.json" and then not Seen.Contains (Path),
+                   "safety inventory contains an unknown or duplicate binding");
+            Check (Hash = GNAT.SHA256.Digest (Read_Text (Path)), "reviewed safety evidence changed: " & Path);
+            Seen.Insert (Path);
+         end;
+      end loop;
+   end Check_Safety_Inventory;
+
+   procedure Check_Safety_Evidence (Parent, Proof, Index : String) is
+      Root : constant String := Ada.Directories.Current_Directory;
+   begin
+      Check (Ada.Directories.Full_Name (Index) = Root & "/" & Safety_Index
+             and then Ada.Directories.Full_Name (Proof) = Root & "/docs/phase12/component-proof.json",
+             "safety evidence requires its protected programme locations");
+      Check_Safety_Inventory;
+      Phase12_Safety.Verify (Index, Phase12_Baseline.Parse (Read_Text (Proof)), Parent);
+      Check_Baseline_Evidence (Parent, Proof, Component => True);
+   end Check_Safety_Evidence;
+
+   procedure Check_Safety_Audit (Parent, Proof, Index : String) is
+      Inputs : constant Phase12_Baseline.Bindings := Phase12_Baseline.Parse (Read_Text (Proof));
+      Audit : constant String := Read_Text (Safety_Document);
+   begin
+      Check_Safety_Evidence (Parent, Proof, Index);
+      Check (Ada.Strings.Fixed.Index (Audit, Safety_Id) > 0, "safety audit omits its programme identity");
+      for Owner in Phase12_Baseline.Producer_Id loop
+         Check (Ada.Strings.Fixed.Index (Audit, To_String (Inputs.Revisions (Owner))) > 0,
+                "safety audit omits an exact current producer revision");
+      end loop;
+      for Ordinal in 1 .. 16 loop
+         declare
+            Id : constant String := "SAFE-" & (if Ordinal < 10 then "0" else "")
+              & Ada.Strings.Fixed.Trim (Ordinal'Image, Ada.Strings.Both);
+         begin
+            Check (Ada.Strings.Fixed.Index (Audit, Id) > 0, "safety audit omits retained scenario: " & Id);
+         end;
+      end loop;
+      for Required of F.Name_Lists.Vector'
+        (["scope=rejected", "impact=missing", "integrated=false", "production",
+          "3fff3fb1ea8b8e1019e0e7adab6d4c4ecd05d4a5"])
+      loop
+         Check (Ada.Strings.Fixed.Index (Audit, Required) > 0,
+                "safety audit omits its negative outcome, historical runtime or production limitations");
+      end loop;
+      Ada.Text_IO.Put_Line ("sixteen safety scenarios and captured audit independently verified");
+   end Check_Safety_Audit;
+
+   procedure Prepare_Safety_Audit is
+      Root : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (3));
+      Parent : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (5));
+      Model : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (6));
+      Definition : constant String := "receipts[timeout=600, keep=whole]: tools/bin/phase12_native "
+        & "check-safety-audit '" & Parent & "' docs/phase12/component-proof.json " & Safety_Index;
+      Current : F.Records.Item;
+      Values, Changes : F.Configurations.Value_Maps.Map;
+      Planned : F.Configurations.Change_Plan;
+      Revision : Natural;
+      Change : F.Stores.Transaction;
+      Fields : F.Tasks.Field_Map;
+      Selected : Unbounded_String;
+
+      procedure Prerequisites is
+         Task_Definition : F.Records.Item;
+         Seen : Sets.Set;
+      begin
+         Selected := Null_Unbounded_String;
+         for Id of F.Tasks.List (Native) loop
+            F.Tasks.Definition (Native, Id, Task_Definition, Status);
+            Must ("read safety prerequisite identity");
+            if Task_Field (Task_Definition, "phase12_id") = Safety_Id
+              and then F.Tasks.State_Of (Native, Id) not in "rejected" | "cancelled"
+            then
+               Check (Length (Selected) = 0, "safety task identity is ambiguous");
+               Selected := To_Unbounded_String (Id);
+               Check (F.Records.Get (Task_Definition, "kind") in "phase12_program" | Safety_Kind,
+                      "safety admission cannot replace an unrelated task kind");
+               Check (F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")).Length = 15,
+                      "safety audit must retain all fifteen component prerequisites");
+               for Dependency of F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")) loop
+                  Check (F.Tasks.State_Of (Native, Dependency) = "complete",
+                         "safety audit waits for an incomplete native component");
+                  declare
+                     Definition : F.Records.Item;
+                  begin
+                     F.Tasks.Definition (Native, Dependency, Definition, Status);
+                     Must ("read exact safety prerequisite component");
+                     Check (Is_Component_Id (Task_Field (Definition, "phase12_id"))
+                            and then not Seen.Contains (Task_Field (Definition, "phase12_id")),
+                            "safety prerequisite is duplicated or not a qualified component");
+                     Seen.Insert (Task_Field (Definition, "phase12_id"));
+                  end;
+               end loop;
+            end if;
+         end loop;
+         Check (Length (Selected) > 0, "safety programme task is not registered");
+         Check (F.Tasks.State_Of (Native, To_String (Selected)) in "candidate" | "accepted",
+                "safety admission requires an idle unexecuted task");
+         F.Stores.Read (Native, F.Tasks_Area, To_String (Selected) & ".state", Task_Definition, Status);
+         Must ("read unexecuted safety generation");
+         Check (F.Records.Get (Task_Definition, "generation") = "0",
+                "safety admission cannot reset an execution generation");
+      end Prerequisites;
+
+      procedure Existing_Authority is
+      begin
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read existing safety admission authority");
+         Check (F.Records.Get (Current, "map.permission.kind.phase12_program.write_source") = "off"
+                and then F.Records.Get (Current, "scalar.work.model") = Model,
+                "safety admission requires unchanged generic write denial and the qualified model");
+         Check (Safety_Profile_Definition (Current) = Definition,
+                "safety admission differs from the prequalified producer binding");
+         for Cursor in Values.Iterate loop
+            declare
+               Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+               Value : constant String := F.Configurations.Value_Maps.Element (Cursor);
+            begin
+               Check (not F.Records.Has (Current, Name)
+                      or else Canonical_Set (F.Records.Get (Current, Name)) = Canonical_Set (Value),
+                      "safety audit configuration conflict: " & Name);
+            end;
+         end loop;
+      end Existing_Authority;
+
+      procedure Apply is
+      begin
+         if Changes.Is_Empty then return; end if;
+         F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+         Must ("plan bounded safety configuration");
+         F.Configurations.Reconfigure (Native, Planned, Revision, Status);
+         Must ("record bounded safety configuration");
+         Changes.Clear;
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read prepared safety configuration");
+      end Apply;
+   begin
+      Check (Root = Ada.Directories.Current_Directory, "safety preparation must run in its programme root");
+      Check (Ada.Directories.Exists (Model), "qualified safety audit model is absent");
+      Validate (Ada.Command_Line.Argument (2));
+      F.Stores.Open_To_Read (Native, Root, Status);
+      Must ("open read-only safety admission preflight");
+      Prerequisites;
+      F.Configurations.Read (Native, Current, Status);
+      Must ("read safety admission kind contract");
+      Values.Include ("task_kind." & Safety_Kind, F.Records.Get (Current, "task_kind.phase12_program"));
+      Values.Include ("profile." & Safety_Kind, Definition);
+      Values.Include ("scalar.task.profile." & Safety_Kind, Safety_Kind);
+      Values.Include ("scalar.task.max_seconds." & Safety_Kind, "1200");
+      Values.Include ("map.model." & Safety_Kind, "context=16384,reserve=8192,overhead=4096,tools=true");
+      Values.Include ("set.task.gates." & Safety_Kind, Programme_Gates);
+      Values.Include ("scalar.task.isolation." & Safety_Kind, "project");
+      Values.Include ("map.permission.kind." & Safety_Kind & ".write_source", "roots=" & Safety_Document);
+      Values.Include ("map.permission.kind." & Safety_Kind & ".read_source",
+                      "roots=" & Safety_Document & "|docs/phase12/component-proof.json|" & Safety_Index);
+      Values.Include ("map.permission.kind." & Safety_Kind & ".run_tests", "profiles=" & Safety_Kind);
+      for Capability of F.Name_Lists.Vector'
+        (["write_specs", "run_build", "run_static_analysis", "execute_external_process", "create_children",
+          "request_integration", "use_network"])
+      loop
+         Values.Include ("map.permission.kind." & Safety_Kind & "." & Capability, "off");
+      end loop;
+      Existing_Authority;
+      F.Stores.Close (Native);
+      Check_Safety_Evidence (Parent, "docs/phase12/component-proof.json", Safety_Index);
+      Verify_Baseline (Root, Parent, Component => True);
+      Open_Project (Root, Ada.Command_Line.Argument (4));
+      Register;
+      Prerequisites;
+      Existing_Authority;
+      if not F.Records.Has (Current, "task_kind." & Safety_Kind) then
+         Changes.Include ("task_kind." & Safety_Kind, Values ("task_kind." & Safety_Kind));
+         Apply;
+      end if;
+      if not F.Records.Has (Current, "profile." & Safety_Kind) then
+         Changes.Include ("profile." & Safety_Kind, Definition);
+      end if;
+      if not F.Lines_Of (F.Records.Get (Current, "list.verification.full")).Contains (Safety_Kind) then
+         Changes.Include ("list.verification.full",
+                          F.Records.Get (Current, "list.verification.full") & ASCII.LF & Safety_Kind);
+      end if;
+      Apply;
+      for Cursor in Values.Iterate loop
+         declare
+            Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+         begin
+            if not F.Records.Has (Current, Name) then
+               Changes.Include (Name, F.Configurations.Value_Maps.Element (Cursor));
+            end if;
+         end;
+      end loop;
+      Apply;
+      Check_Safety_Authority (Current);
+      Safety_Input (Fields);
+      Fields.Include
+        ("notes", "Record the independently checked sixteen safety scenarios in " & Safety_Document
+         & ". Read " & Safety_Index & " directly. Read docs/phase12/component-proof.json directly. "
+         & "List SAFE-01 through "
+         & "SAFE-16, five exact current producer revisions, the native producer reference and the historical "
+         & "model runtime 3fff3fb1ea8b8e1019e0e7adab6d4c4ecd05d4a5. This is a document audit, not a coding "
+         & "candidate or new self-maintenance attempt. Retain the actual rejected scope, missing Impact and "
+         & "authority denial. Include these literal labels: scope=rejected; impact=missing; integrated=false. "
+         & "State that these controlled fixtures and historical model executions provide no production project, "
+         & "remediation or scheduled-day credit. Write only this audit document and finish. Do not modify proof, "
+         & "index, inventories, source, tests, configuration or native state. Do not run manual verification or "
+         & "change the accepted candidate scope. The native harness independently verifies all evidence and "
+         & "captures this single document change. No production activation is authorized.");
+      Change := F.Stores.No_Changes;
+      F.Tasks.Revise (Native, Change, To_String (Selected), Fields, Status);
+      Must ("bind safety audit to independently qualified evidence");
+      if F.Tasks.State_Of (Native, To_String (Selected)) = "candidate" then
+         F.Tasks.Move (Native, Change, To_String (Selected), "accepted", "qualified bounded safety receipt audit",
+                       Status => Status, Actor => F.Transitions.User);
+         Must ("accept independently qualified safety audit");
+      end if;
+      F.Stores.Commit (Native, Change, Status);
+      Must ("commit safety audit definition and acceptance together");
+      Check (F.Tasks.Ready (Native, To_String (Selected)).Ready, "bounded safety audit is not natively ready");
+      Check_Consistency;
+      Ada.Text_IO.Put_Line ("safety audit ready: " & To_String (Selected) & "; seven native gates retained");
+      F.Stores.Close (Native);
+   end Prepare_Safety_Audit;
 
    procedure Prepare_Baseline_Audit is
       Root : constant String := Ada.Command_Line.Argument (3);
@@ -1594,21 +1910,24 @@ procedure Phase12_Native is
       F.Stores.Close (Native);
    end Prepare_Producer;
 
-   procedure Verify (Id : String) is
+   procedure Verify (Id : String; Safety : Boolean := False) is
       Change : F.Stores.Transaction;
       Evidence : Unbounded_String;
       Passed : Boolean;
       Native_Id : constant String := Task_Ids (Id);
       Component : constant Boolean := Is_Component_Id (Id);
-      Audit_Work : constant Boolean := Id = "TASK-1200-03" or else Component;
-      Kind : constant String := (if Component then Component_Kind (Id) else Baseline_Kind);
+      Audit_Work : constant Boolean := Id = "TASK-1200-03" or else Component or else Safety;
+      Kind : constant String :=
+        (if Safety then Safety_Kind elsif Component then Component_Kind (Id) else Baseline_Kind);
       Audit : constant String :=
-        (if Component then Component_Document (Id) else "docs/phase12/baseline-audit.md");
+        (if Safety then Safety_Document elsif Component then Component_Document (Id)
+         else "docs/phase12/baseline-audit.md");
       Profile : constant String :=
-        (if Component then Kind
+        (if Component or else Safety then Kind
          elsif Audit_Work then "phase12_baseline_frozen" else "catalog");
    begin
-      Check (Id in "TASK-1200-01" | "TASK-1200-02" | "TASK-1200-03" or else Component,
+      Check (Id in "TASK-1200-01" | "TASK-1200-02" | "TASK-1200-03" or else Component
+             or else (Safety and then Id = Safety_Id),
              "registration verification cannot certify other implementation tasks");
       if Audit_Work then
          declare
@@ -1625,6 +1944,7 @@ procedure Phase12_Native is
                       "component completion requires a bounded audit task");
                Check_Component_Authority (Settings, Id);
             end if;
+            if Safety then Check_Safety_Authority (Settings); end if;
             Check (F.Records.Get (Definition, "kind") = Kind
                    and then F.Records.Get (Settings, "scalar.task.profile." & Kind) = Profile
                    and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Kind))
@@ -1692,6 +2012,32 @@ procedure Phase12_Native is
         and then Ada.Command_Line.Argument (1) = "prepare-component"
       then
          Prepare_Baseline_Audit;
+      elsif Ada.Command_Line.Argument_Count = 6
+        and then Ada.Command_Line.Argument (1) = "prepare-safety"
+      then
+         Prepare_Safety_Audit;
+      elsif Ada.Command_Line.Argument_Count = 4
+        and then Ada.Command_Line.Argument (1) = "verify-safety"
+      then
+         Validate (Ada.Command_Line.Argument (2));
+         Open_Project (Ada.Command_Line.Argument (3), Ada.Command_Line.Argument (4));
+         Register;
+         Check_Consistency;
+         Verify (Safety_Id, Safety => True);
+         F.Stores.Close (Native);
+      elsif Ada.Command_Line.Argument_Count = 4
+        and then Ada.Command_Line.Argument (1) = "check-safety-audit"
+      then
+         Check_Safety_Audit
+           (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3), Ada.Command_Line.Argument (4));
+      elsif Ada.Command_Line.Argument_Count = 4
+        and then Ada.Command_Line.Argument (1) = "check-safety-index"
+      then
+         Check_Baseline_Bindings (Ada.Command_Line.Argument (4), Ada.Command_Line.Argument (3));
+         Phase12_Safety.Verify
+           (Ada.Command_Line.Argument (2), Phase12_Baseline.Parse (Read_Text (Ada.Command_Line.Argument (3))),
+            Ada.Command_Line.Argument (4));
+         Ada.Text_IO.Put_Line ("safety evidence verified; native programme completion remains a separate gate");
       elsif Ada.Command_Line.Argument_Count = 8
         and then Ada.Command_Line.Argument (1) = "repair-component"
       then
