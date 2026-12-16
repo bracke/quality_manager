@@ -37,6 +37,7 @@ with Phase12_Baseline;
 with Phase12_Safety;
 with Phase12_Config;
 with Phase12_Deployment;
+with Phase12_Installation;
 
 --  Registers programme definitions and runs producer-owned checks through public native APIs.
 procedure Phase12_Native is
@@ -71,6 +72,10 @@ procedure Phase12_Native is
    Deployment_Kind : constant String := "phase12_deployment_audit";
    Deployment_Document : constant String := "docs/phase12/deployment-inspection-audit.md";
    Deployment_Proof : constant String := "docs/phase12/deployment-inspection-proof.json";
+   Installation_Id : constant String := "TASK-12B-03";
+   Installation_Kind : constant String := "phase12_installation_audit";
+   Installation_Document : constant String := "docs/phase12/deployment-application-audit.md";
+   Installation_Proof : constant String := "docs/phase12/deployment-application-proof.json";
    Safety_Id : constant String := "TASK-12A-16";
    Safety_Kind : constant String := "phase12_safety_audit";
    Safety_Document : constant String := "docs/phase12/safety-audit.md";
@@ -810,6 +815,114 @@ procedure Phase12_Native is
       Check (Found = 1, "deployment completion requires one exact current-generation model invocation");
    end Check_Captured_Deployment_Work;
 
+   function Installation_Profile_Definition (Owner_Only : Boolean := False) return String is
+     ("receipts[timeout=600, keep=whole]: tools/bin/phase12_native "
+      & (if Owner_Only then "check-installation-owner" else "check-installation-audit") & " " & Installation_Proof & " "
+      & GNAT.SHA256.Digest (Read_Text (Installation_Proof)));
+
+   procedure Check_Installation_Authority (Settings : F.Records.Item) is
+      Prefix : constant String := "map.permission.kind." & Installation_Kind & ".";
+   begin
+      Check (F.Records.Get (Settings, "profile." & Installation_Kind) = Installation_Profile_Definition
+             and then F.Records.Get (Settings, "profile.phase12_installation_owner_frozen")
+               = Installation_Profile_Definition (Owner_Only => True)
+             and then F.Records.Get (Settings, "scalar.task.profile." & Installation_Kind) = Installation_Kind
+             and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Installation_Kind))
+               = Canonical_Set (Programme_Gates), "installation audit requires its frozen owner and seven gates");
+      Check (F.Records.Get (Settings, Prefix & "write_source") = "roots=" & Installation_Document
+             and then F.Records.Get (Settings, Prefix & "read_source")
+               = "roots=" & Installation_Document & "|" & Installation_Proof
+             and then F.Records.Get (Settings, Prefix & "write_specs") = "off"
+             and then F.Records.Get (Settings, Prefix & "run_tests") = "profiles=" & Installation_Kind,
+             "installation audit file or independent verification authority changed");
+      for Capability of F.Name_Lists.Vector'
+        (["read_specs", "run_build", "run_static_analysis", "execute_external_process", "create_children",
+          "request_integration", "use_network"])
+      loop
+         Check (F.Records.Get (Settings, Prefix & Capability) = "off", "installation audit capability changed");
+      end loop;
+      Check (F.Records.Get (Settings, "scalar.task.isolation." & Installation_Kind) = "project"
+             and then F.Records.Get (Settings, "scalar.task.max_seconds." & Installation_Kind) = "1200"
+             and then Canonical_Set (F.Records.Get (Settings, "map.model." & Installation_Kind))
+               = Canonical_Set ("context=16384,reserve=8192,overhead=4096,tools=true"),
+             "installation audit isolation, execution cap or model policy changed");
+   end Check_Installation_Authority;
+
+   procedure Installation_Input (Fields : in out F.Tasks.Field_Map) is
+   begin
+      Fields.Include ("kind", Installation_Kind);
+      Fields.Include ("title", Installation_Id & ": Audit qualified production installation");
+      Fields.Include ("repository", "[""quality_manager""]");
+      Fields.Include ("entry_files", "[{""repository"":""quality_manager"",""path"":""" & Installation_Proof
+                      & """},{""repository"":""quality_manager"",""path"":""" & Installation_Document & """}]");
+      Fields.Include ("verification", "[""independent exact owner qualification and captured installation audit""]");
+      Fields.Include ("evidence", "Record the qualified owner revision, measured complete coverage, evidence manifest "
+                      & "and preceding native B02 audit. Configuration validation provides "
+                      & "no operational authority.");
+   end Installation_Input;
+
+   function Is_Installation_Audit (Id : String) return Boolean is
+      Existing, Settings : F.Records.Item;
+   begin
+      if Id /= Installation_Id or else not Task_Ids.Contains (Id) then return False; end if;
+      F.Tasks.Definition (Native, Task_Ids (Id), Existing, Status);
+      Must ("read installation audit registration binding");
+      if Task_Field (Existing, "kind") /= Installation_Kind then return False; end if;
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read installation audit registration authority");
+      Check_Installation_Authority (Settings);
+      return True;
+   end Is_Installation_Audit;
+
+   procedure Check_Captured_Installation_Work is
+      Selected : Unbounded_String;
+      Definition, Runtime, Settings, Invocation : F.Records.Item;
+      Found : Natural := 0;
+   begin
+      for Id of F.Tasks.List (Native) loop
+         F.Tasks.Definition (Native, Id, Definition, Status);
+         Must ("read captured installation task identity");
+         if Task_Field (Definition, "phase12_id") = Installation_Id
+           and then F.Tasks.State_Of (Native, Id) not in "rejected" | "cancelled"
+         then
+            Check (Length (Selected) = 0, "installation task identity is ambiguous");
+            Check (Task_Field (Definition, "kind") = Installation_Kind, "installation audit has not been admitted");
+            Selected := To_Unbounded_String (Id);
+         end if;
+      end loop;
+      Check (Length (Selected) > 0, "installation programme task is absent");
+      Check (F.Tasks.State_Of (Native, To_String (Selected)) in "verification" | "complete",
+             "installation completion requires successful captured native work");
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read captured installation authority");
+      Check_Installation_Authority (Settings);
+      F.Stores.Read (Native, F.Tasks_Area, To_String (Selected) & ".state", Runtime, Status);
+      Must ("read captured installation generation");
+      Check (F.Records.Get (Runtime, "generation") /= "0"
+             and then F.Records.Get (Runtime, "changed_files") = Installation_Document
+             and then Ada.Directories.Exists (Installation_Document),
+             "installation audit was not captured by native work");
+      for Name of F.Stores.Names (Native, F.Invocations_Area) loop
+         F.Stores.Read (Native, F.Invocations_Area, Name, Invocation, Status);
+         Must ("read captured model invocation binding");
+         if F.Records.Get (Invocation, "schema_id") = "model.invocation"
+           and then F.Records.Get (Invocation, "task") = To_String (Selected)
+           and then F.Records.Get (Invocation, "generation") = F.Records.Get (Runtime, "generation")
+         then
+            Check (F.Records.Get (Invocation, "state") = "completed"
+                   and then F.Records.Get (Invocation, "result") = F.Records.Get (Runtime, "last_result")
+                   and then F.Records.Get (Invocation, "agent") = F.Records.Get (Runtime, "active_agent")
+                   and then F.Records.Get (Invocation, "result_contract") = "work_claim"
+                   and then F.Records.Get (Invocation, "resolved.max_steps") = "24"
+                   and then F.Records.Get (Invocation, "resolved.max_seconds") = "1200"
+                   and then F.Records.Get (Invocation, "resolved.verification_profile") = Installation_Kind,
+                   "installation completion requires the successful bounded model invocation");
+            Found := Found + 1;
+         end if;
+      end loop;
+      Check (Found = 1, "installation completion requires one exact current-generation model invocation");
+   end Check_Captured_Installation_Work;
+
    procedure Register is
       Change : F.Stores.Transaction;
       New_Id : Unbounded_String;
@@ -943,6 +1056,7 @@ procedure Phase12_Native is
             if Is_Safety_Audit (Id) then Safety_Input (Fields); end if;
             if Is_Config_Audit (Id) then Config_Input (Fields); end if;
             if Is_Deployment_Audit (Id) then Deployment_Input (Fields); end if;
+            if Is_Installation_Audit (Id) then Installation_Input (Fields); end if;
             if Task_Ids.Contains (Id) then
                declare
                   Value : F.Records.Item;
@@ -2138,6 +2252,247 @@ procedure Phase12_Native is
       F.Stores.Close (Native);
    end Prepare_Deployment_Audit;
 
+   procedure Prepare_Installation_Audit is
+      Root : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (3));
+      Proof : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (5));
+      Model : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (6));
+      Definition : constant String := Installation_Profile_Definition;
+      Owner_Definition : constant String := Installation_Profile_Definition (Owner_Only => True);
+      Checked : Phase12_Installation.Binding;
+      Current : F.Records.Item;
+      Values, Changes : F.Configurations.Value_Maps.Map;
+      Planned : F.Configurations.Change_Plan;
+      Revision : Natural;
+      Change : F.Stores.Transaction;
+      Fields : F.Tasks.Field_Map;
+      Selected : Unbounded_String;
+
+      procedure Prerequisites is
+         Task_Definition : F.Records.Item;
+         Seen : Sets.Set;
+      begin
+         Selected := Null_Unbounded_String;
+         for Id of F.Tasks.List (Native) loop
+            F.Tasks.Definition (Native, Id, Task_Definition, Status);
+            Must ("read installation prerequisite identity");
+            if Task_Field (Task_Definition, "phase12_id") = Installation_Id
+              and then F.Tasks.State_Of (Native, Id) not in "rejected" | "cancelled"
+            then
+               Check (Length (Selected) = 0, "installation task identity is ambiguous");
+               Selected := To_Unbounded_String (Id);
+               Check (F.Records.Get (Task_Definition, "kind") in "phase12_program" | Installation_Kind,
+                      "installation admission cannot replace an unrelated task kind");
+               Check (F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")).Length = 1,
+                      "installation audit must retain the completed native B02 prerequisite");
+               for Dependency of F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")) loop
+                  Check (F.Tasks.State_Of (Native, Dependency) = "complete",
+                         "installation audit waits for an incomplete native B02 audit");
+                  declare
+                     Definition : F.Records.Item;
+                  begin
+                     F.Tasks.Definition (Native, Dependency, Definition, Status);
+                     Must ("read exact installation prerequisite component");
+                     Check (Task_Field (Definition, "phase12_id") = Deployment_Id
+                            and then not Seen.Contains (Task_Field (Definition, "phase12_id")),
+                            "installation prerequisite is not the unique native B02 audit");
+                     Check (Dependency = "TASK-021"
+                            and then F.Records.Get (Definition, "kind") = Deployment_Kind
+                            and then F.Tasks.Gate_Names (Native, Deployment_Kind).Length = 7,
+                            "installation prerequisite requires the exact seven-gate native B02 audit");
+                     declare
+                        Runtime, Invocation : F.Records.Item;
+                     begin
+                        F.Stores.Read (Native, F.Tasks_Area, Dependency & ".state", Runtime, Status);
+                        Must ("read exact completed B02 generation");
+                        F.Stores.Read (Native, F.Invocations_Area, "INV-000024", Invocation, Status);
+                        Must ("read actual prerequisite model invocation");
+                        Check (F.Records.Get (Runtime, "generation") = "1"
+                               and then F.Records.Get (Runtime, "changed_files") = Deployment_Document
+                               and then F.Records.Get (Invocation, "schema_id") = "model.invocation"
+                               and then F.Records.Get (Invocation, "task") = Dependency
+                               and then F.Records.Get (Invocation, "generation") = "1"
+                               and then F.Records.Get (Invocation, "state") = "completed"
+                               and then F.Records.Get (Invocation, "result") = F.Records.Get (Runtime, "last_result"),
+                               "installation prerequisite differs from retained actual native B02 work");
+                     end;
+                     Seen.Insert (Task_Field (Definition, "phase12_id"));
+                  end;
+               end loop;
+            end if;
+         end loop;
+         Check (Length (Selected) > 0, "installation programme task is not registered");
+         Check (F.Tasks.State_Of (Native, To_String (Selected)) in "candidate" | "accepted",
+                "installation admission requires an idle unexecuted task");
+         F.Stores.Read (Native, F.Tasks_Area, To_String (Selected) & ".state", Task_Definition, Status);
+         Must ("read unexecuted installation generation");
+         Check (F.Records.Get (Task_Definition, "generation") = "0",
+                "installation admission cannot reset an execution generation");
+      end Prerequisites;
+
+      procedure Existing_Authority is
+      begin
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read existing installation admission authority");
+         Check_Deployment_Authority (Current);
+         Check (F.Records.Get (Current, "map.permission.kind.phase12_program.write_source") = "off"
+                and then F.Records.Get (Current, "scalar.work.model") = Model,
+                "installation admission requires unchanged generic write denial and the qualified model");
+         Check (Installation_Profile_Definition = Definition,
+                "installation admission differs from the prequalified producer binding");
+         for Cursor in Values.Iterate loop
+            declare
+               Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+               Value : constant String := F.Configurations.Value_Maps.Element (Cursor);
+            begin
+               Check (not F.Records.Has (Current, Name)
+                      or else Canonical_Set (F.Records.Get (Current, Name)) = Canonical_Set (Value),
+                      "installation audit installation conflict: " & Name);
+            end;
+         end loop;
+      end Existing_Authority;
+
+      procedure Apply is
+      begin
+         if Changes.Is_Empty then return; end if;
+         F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+         Must ("plan bounded installation installation");
+         F.Configurations.Reconfigure (Native, Planned, Revision, Status);
+         Must ("record bounded installation installation");
+         Changes.Clear;
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read prepared installation installation");
+      end Apply;
+   begin
+      Check (Root = Ada.Directories.Current_Directory, "installation preparation must run in its programme root");
+      Check (Proof = Root & "/" & Installation_Proof, "installation proof must use its protected programme path");
+      Check (Ada.Directories.Exists (Model), "qualified installation audit model is absent");
+      Validate (Ada.Command_Line.Argument (2));
+      F.Stores.Open_To_Read (Native, Root, Status);
+      Must ("open read-only installation admission preflight");
+      Prerequisites;
+      F.Configurations.Read (Native, Current, Status);
+      Must ("read installation admission kind contract");
+      Values.Include ("task_kind." & Installation_Kind, F.Records.Get (Current, "task_kind.phase12_program"));
+      Values.Include ("profile." & Installation_Kind, Definition);
+      Values.Include ("profile.phase12_installation_owner_frozen", Owner_Definition);
+      Values.Include ("scalar.task.profile." & Installation_Kind, Installation_Kind);
+      Values.Include ("scalar.task.max_seconds." & Installation_Kind, "1200");
+      Values.Include ("map.model." & Installation_Kind, "context=16384,reserve=8192,overhead=4096,tools=true");
+      Values.Include ("set.task.gates." & Installation_Kind, Programme_Gates);
+      Values.Include ("scalar.task.isolation." & Installation_Kind, "project");
+      Values.Include ("map.permission.kind." & Installation_Kind & ".write_source", "roots=" & Installation_Document);
+      Values.Include ("map.permission.kind." & Installation_Kind & ".read_source",
+                      "roots=" & Installation_Document & "|" & Installation_Proof);
+      Values.Include ("map.permission.kind." & Installation_Kind & ".run_tests", "profiles=" & Installation_Kind);
+      for Capability of F.Name_Lists.Vector'
+        (["read_specs", "write_specs", "run_build", "run_static_analysis", "execute_external_process",
+          "create_children",
+          "request_integration", "use_network"])
+      loop
+         Values.Include ("map.permission.kind." & Installation_Kind & "." & Capability, "off");
+      end loop;
+      Existing_Authority;
+      F.Stores.Close (Native);
+      Checked := Phase12_Installation.Verify (Proof);
+      Check (Length (Checked.Revision) = 40, "qualified installation owner revision is absent");
+      declare
+         Recovery : F.Stores.Recovery_Report;
+         Evidence : Unbounded_String;
+         Passed : Boolean;
+      begin
+         F.Stores.Open (Native, Root, Recovery, Status);
+         Must ("open independently checked installation owner context");
+         Prerequisites;
+         Existing_Authority;
+         if not F.Records.Has (Current, "profile.phase12_installation_owner_frozen") then
+            Changes.Include ("profile.phase12_installation_owner_frozen", Owner_Definition);
+            if not F.Lines_Of (F.Records.Get (Current, "list.verification.full"))
+              .Contains ("phase12_installation_owner_frozen")
+            then
+               Changes.Include ("list.verification.full",
+                                F.Records.Get (Current, "list.verification.full")
+                                & ASCII.LF & "phase12_installation_owner_frozen");
+            end if;
+            Apply;
+         end if;
+         Change := F.Stores.No_Changes;
+         F.Verification.Run_Profile (Native, Change, "phase12_installation_owner_frozen", "", Evidence, Passed, Status);
+         Must ("independently verify qualified installation owner receipt");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("retain independent installation owner verification");
+         Check (Passed, "qualified installation owner verification failed: " & To_String (Evidence));
+         F.Stores.Close (Native);
+      end;
+      Open_Project (Root, Ada.Command_Line.Argument (4));
+      Register;
+      Prerequisites;
+      Existing_Authority;
+      if not F.Records.Has (Current, "task_kind." & Installation_Kind) then
+         Changes.Include ("task_kind." & Installation_Kind, Values ("task_kind." & Installation_Kind));
+         Apply;
+      end if;
+      if not F.Records.Has (Current, "profile." & Installation_Kind) then
+         Changes.Include ("profile." & Installation_Kind, Definition);
+      end if;
+      if not F.Lines_Of (F.Records.Get (Current, "list.verification.full")).Contains (Installation_Kind) then
+         Changes.Include ("list.verification.full",
+                          F.Records.Get (Current, "list.verification.full") & ASCII.LF & Installation_Kind);
+      end if;
+      Apply;
+      for Cursor in Values.Iterate loop
+         declare
+            Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+         begin
+            if not F.Records.Has (Current, Name) then
+               Changes.Include (Name, F.Configurations.Value_Maps.Element (Cursor));
+            end if;
+         end;
+      end loop;
+      Apply;
+      Check_Installation_Authority (Current);
+      Installation_Input (Fields);
+      Fields.Include
+        ("notes", "Audit the qualified deployment installation in " & Installation_Document & ". Read "
+         & Installation_Proof & " directly. This is a read-only document audit of committed owner code, "
+         & "not installation execution or service activation. Include TASK-12B-03, TASK-12B-02, INV-000024, "
+         & "qualified owner revision " & To_String (Checked.Revision) & ", evidence manifest "
+         & To_String (Checked.Manifest) & ", source fingerprint " & To_String (Checked.Source_Fingerprint)
+         & " and literal coverage 15733/17252. Copy this exact standalone binding line into the audit: "
+         & "TASK-12B-03 TASK-12B-02 INV-000024 15733/17252 SHA-256 UUID 202 "
+         & "coordinator_identity_source=existing-store production_credit=false activation_authorized=false. "
+         & "The coordinator UUID is the persistent identity read from the existing coordinator store through "
+         & "Storage.Identity; it is never derived from a revision, manifest or source hash. State that plans "
+         & "are deterministic for identical complete configuration, policy, evidence, tool bytes and inspected "
+         & "environment inputs. Do not claim that revision and manifest alone determine a plan. "
+         & "Include 202 production sources, SHA-256 source bindings and UUID "
+         & "installation identity. Explain deterministic exported plans, independently selected policy and signed "
+         & "install-only authority, expiry and substituted-input refusal, create-only publication, fenced leases, "
+         & "existing-state-only opening, durable intent and fsync of adopted files during cancellation recovery. "
+         & "Distinguish simulated test operator authority and simulated unit owner responses from real-owner "
+         & "inspection and actual reversible isolated filesystem installation and replay. No service is started "
+         & "or enabled; no active-release pointer is changed. Include exact labels production_credit=false and "
+         & "activation_authorized=false. Owner tests supply no real production project, remediation or "
+         & "scheduled-day credit. Write only this audit document and finish. Do not edit proof, source, tests, "
+         & "configuration or native state. Do not install, execute manual verification, send notifications, "
+         & "change model settings or request integration. The independent native harness verifies owner evidence, "
+         & "captures the single real document change and retains all seven completion gates.");
+      Change := F.Stores.No_Changes;
+      F.Tasks.Revise (Native, Change, To_String (Selected), Fields, Status);
+      Must ("bind installation audit to independently qualified evidence");
+      if F.Tasks.State_Of (Native, To_String (Selected)) = "candidate" then
+         F.Tasks.Move (Native, Change, To_String (Selected), "accepted",
+                       "qualified bounded installation receipt audit",
+                       Status => Status, Actor => F.Transitions.User);
+         Must ("accept independently qualified installation audit");
+      end if;
+      F.Stores.Commit (Native, Change, Status);
+      Must ("commit installation audit definition and acceptance together");
+      Check (F.Tasks.Ready (Native, To_String (Selected)).Ready, "bounded installation audit is not natively ready");
+      Check_Consistency;
+      Ada.Text_IO.Put_Line ("installation audit ready: " & To_String (Selected) & "; seven native gates retained");
+      F.Stores.Close (Native);
+   end Prepare_Installation_Audit;
+
    procedure Prepare_Baseline_Audit is
       Root : constant String := Ada.Command_Line.Argument (3);
       Repair : constant Boolean := Ada.Command_Line.Argument (1) = "repair-component";
@@ -2601,33 +2956,42 @@ procedure Phase12_Native is
       F.Stores.Close (Native);
    end Prepare_Producer;
 
-   function Is_Proof_Audit (Safety, Config_Audit, Deployment_Audit : Boolean) return Boolean is
-     (Safety or else Config_Audit or else Deployment_Audit);
+   function Is_Proof_Audit
+     (Safety, Config_Audit, Deployment_Audit, Installation_Audit : Boolean) return Boolean is
+     (Safety or else Config_Audit or else Deployment_Audit or else Installation_Audit);
+
+   function Proof_Kind (Config_Audit, Deployment_Audit, Installation_Audit : Boolean) return String is
+     (if Installation_Audit then Installation_Kind elsif Deployment_Audit then Deployment_Kind
+      elsif Config_Audit then Config_Kind else Safety_Kind);
+
+   function Proof_Document (Config_Audit, Deployment_Audit, Installation_Audit : Boolean) return String is
+     (if Installation_Audit then Installation_Document elsif Deployment_Audit then Deployment_Document
+      elsif Config_Audit then Config_Document else Safety_Document);
 
    procedure Verify
      (Id : String; Safety : Boolean := False; Config_Audit : Boolean := False;
-      Deployment_Audit : Boolean := False) is
+      Deployment_Audit : Boolean := False; Installation_Audit : Boolean := False) is
       Change : F.Stores.Transaction;
       Evidence : Unbounded_String;
       Passed : Boolean;
       Native_Id : constant String := Task_Ids (Id);
       Component : constant Boolean := Is_Component_Id (Id);
-      Proof_Audit : constant Boolean := Is_Proof_Audit (Safety, Config_Audit, Deployment_Audit);
+      Proof_Audit : constant Boolean := Is_Proof_Audit (Safety, Config_Audit, Deployment_Audit, Installation_Audit);
       Audit_Work : constant Boolean := Id = "TASK-1200-03" or else Component or else Proof_Audit;
       Kind : constant String :=
-        (if Deployment_Audit then Deployment_Kind elsif Config_Audit then Config_Kind
-         elsif Safety then Safety_Kind elsif Component then Component_Kind (Id) else Baseline_Kind);
+        (if Proof_Audit then Proof_Kind (Config_Audit, Deployment_Audit, Installation_Audit)
+         elsif Component then Component_Kind (Id) else Baseline_Kind);
       Audit : constant String :=
-        (if Deployment_Audit then Deployment_Document elsif Config_Audit then Config_Document
-         elsif Safety then Safety_Document elsif Component then Component_Document (Id)
-         else "docs/phase12/baseline-audit.md");
+        (if Proof_Audit then Proof_Document (Config_Audit, Deployment_Audit, Installation_Audit)
+         elsif Component then Component_Document (Id) else "docs/phase12/baseline-audit.md");
       Profile : constant String :=
         (if Component or else Proof_Audit then Kind
          elsif Audit_Work then "phase12_baseline_frozen" else "catalog");
    begin
       Check (Id in "TASK-1200-01" | "TASK-1200-02" | "TASK-1200-03" or else Component
              or else (Safety and then Id = Safety_Id) or else (Config_Audit and then Id = Config_Id)
-             or else (Deployment_Audit and then Id = Deployment_Id),
+             or else (Deployment_Audit and then Id = Deployment_Id)
+             or else (Installation_Audit and then Id = Installation_Id),
              "registration verification cannot certify other implementation tasks");
       if Audit_Work then
          declare
@@ -2647,6 +3011,7 @@ procedure Phase12_Native is
             if Safety then Check_Safety_Authority (Settings); end if;
             if Config_Audit then Check_Captured_Config_Work; end if;
             if Deployment_Audit then Check_Captured_Deployment_Work; end if;
+            if Installation_Audit then Check_Captured_Installation_Work; end if;
             Check (F.Records.Get (Definition, "kind") = Kind
                    and then F.Records.Get (Settings, "scalar.task.profile." & Kind) = Profile
                    and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Kind))
@@ -2707,6 +3072,45 @@ procedure Phase12_Native is
       end if;
       Ada.Text_IO.Put_Line (Id & " " & Native_Id & " " & To_String (Evidence));
    end Verify;
+   function Run_Installation_Command return Boolean is
+   begin
+      if Ada.Command_Line.Argument_Count = 6
+        and then Ada.Command_Line.Argument (1) = "prepare-installation"
+      then
+         Prepare_Installation_Audit;
+      elsif Ada.Command_Line.Argument_Count = 4
+        and then Ada.Command_Line.Argument (1) = "verify-installation"
+      then
+         Validate (Ada.Command_Line.Argument (2));
+         F.Stores.Open_To_Read (Native, Ada.Command_Line.Argument (3), Status);
+         Must ("open read-only captured installation preflight");
+         Check_Captured_Installation_Work;
+         F.Stores.Close (Native);
+         Open_Project (Ada.Command_Line.Argument (3), Ada.Command_Line.Argument (4));
+         Register;
+         Check_Consistency;
+         Verify (Installation_Id, Installation_Audit => True);
+         F.Stores.Close (Native);
+      elsif Ada.Command_Line.Argument_Count = 3
+        and then Ada.Command_Line.Argument (1) in "check-installation-owner" | "check-installation-audit"
+      then
+         if Ada.Command_Line.Argument (1) = "check-installation-owner" then
+            declare
+               Checked : constant Phase12_Installation.Binding :=
+                 Phase12_Installation.Verify (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+            begin
+               Ada.Text_IO.Put_Line ("qualified installation owner checked: " & To_String (Checked.Revision));
+            end;
+         else
+            Phase12_Installation.Verify_Audit (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+            Ada.Text_IO.Put_Line ("qualified installation audit independently checked; no production credit");
+         end if;
+      else
+         return False;
+      end if;
+      return True;
+   end Run_Installation_Command;
+
    procedure Run_Receipt_Command (Handled : out Boolean) is
    begin
       Handled := True;
@@ -2776,6 +3180,8 @@ procedure Phase12_Native is
             Phase12_Deployment.Verify_Audit (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
             Ada.Text_IO.Put_Line ("qualified deployment audit independently checked; no production credit");
          end if;
+      elsif Run_Installation_Command then
+         null;
       elsif Ada.Command_Line.Argument_Count = 6
         and then Ada.Command_Line.Argument (1) = "prepare-safety"
       then
