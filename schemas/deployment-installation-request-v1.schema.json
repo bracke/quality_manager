@@ -24,7 +24,9 @@
     "mode": {
       "enum": [
         "daemon",
-        "timer"
+        "timer",
+        "user-daemon",
+        "user-timer"
       ]
     },
     "user": {

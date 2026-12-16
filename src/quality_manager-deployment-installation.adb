@@ -209,16 +209,63 @@ package body Quality_Manager.Deployment.Installation is
 
    function Service_Unit (Doc : D.Document) return String is
       Path : constant String := Text (Doc, "bundle_path");
+      Root : constant String := Text (Doc, "root");
       Mode : constant String := Text (Doc, "mode");
+      User_Service : constant Boolean := Mode in "user-daemon" | "user-timer";
+      Daemon_Mode : constant Boolean := Mode in "daemon" | "user-daemon";
+      Settings : Quality_Manager.Config.Settings;
+      Status : Operation_Result;
+      Read_Only_Inputs : Unbounded_String;
+      Evidence_Inputs : D.Document;
+      Error : Jsonlib.Errors.Error_Info;
    begin
-      return "[Unit]" & ASCII.LF & "Description=Quality Manager inspected observe deployment" & ASCII.LF
-        & "[Service]" & ASCII.LF & "Type=" & (if Mode = "daemon" then "simple" else "oneshot") & ASCII.LF
-        & "User=" & Text (Doc, "user") & ASCII.LF & "Group=" & Text (Doc, "group") & ASCII.LF
-        & "WorkingDirectory=" & Text (Doc, "root") & ASCII.LF
+      Require (File_Digest (Text (Doc, "config_path")) = Hash_Field (Doc, "config_sha256")
+               and then File_Digest (Text (Doc, "evidence_path")) = Hash_Field (Doc, "evidence_sha256"));
+      Quality_Manager.Config.Load_Production
+        (Text (Doc, "config_path"), Text (Doc, "deployment_identity"), Settings, Status);
+      Require (Status.Kind = Success and then Settings.Dry_Run);
+      Jsonlib.Parsers.Parse
+        (Quality_Manager.Release_Policy.Read_Regular_File (Text (Doc, "evidence_path")), Evidence_Inputs, Error,
+         (Max_Depth => 8, Max_Length => 65_536, Duplicates => Jsonlib.Parsers.Refuse_Duplicates));
+      Require (not Jsonlib.Errors.Failed (Error));
+      declare
+         Helper : constant String := Text (Evidence_Inputs, "improve_identity_helper");
+      begin
+         Require (Safe_Path (Helper));
+         if not Within (Helper, Root) then Append (Read_Only_Inputs, "BindReadOnlyPaths=" & Helper & ASCII.LF); end if;
+      end;
+      Require (File_Digest (Text (Doc, "config_path")) = Hash_Field (Doc, "config_sha256")
+               and then File_Digest (Text (Doc, "evidence_path")) = Hash_Field (Doc, "evidence_sha256"));
+      --  PrivateTmp must retain the exact inspected inputs, including external temporary SDK tools.
+      for Input of Quality_Manager.CLI.Argument_Vectors.Vector'
+        ([To_String (Settings.Ada_Quality_Executable), To_String (Settings.Ada_Quality_Summary_Executable),
+          To_String (Settings.Improve_Executable), To_String (Settings.Model_Runner_Executable),
+          To_String (Settings.Model_Runner_Evidence_Executable), To_String (Settings.Quality_Policy),
+          To_String (Settings.Improve_Config), To_String (Settings.Quality_Database),
+          To_String (Settings.Improve_State)])
+      loop
+         Require (Safe_Path (Input));
+         if not Within (Input, Root) then Append (Read_Only_Inputs, "BindReadOnlyPaths=" & Input & ASCII.LF); end if;
+      end loop;
+      return "# Renderer=quality-manager-systemd-service-v2" & ASCII.LF
+        & "[Unit]" & ASCII.LF & "Description=Quality Manager inspected observe deployment" & ASCII.LF
+        & "StartLimitIntervalSec=60" & ASCII.LF & "StartLimitBurst=3" & ASCII.LF
+        & (if User_Service then "ConditionUser=" & Text (Doc, "user") & ASCII.LF
+             & "ConditionUser=!root" & ASCII.LF & "ConditionGroup=" & Text (Doc, "group") & ASCII.LF
+           else "ConditionUser=root" & ASCII.LF)
+        & "[Service]" & ASCII.LF & "Type=" & (if Daemon_Mode then "simple" else "oneshot") & ASCII.LF
+        & (if User_Service then "PrivateUsers=true" & ASCII.LF
+           else "User=" & Text (Doc, "user") & ASCII.LF & "Group=" & Text (Doc, "group") & ASCII.LF)
+        & "WorkingDirectory=" & Root & ASCII.LF
+        & "ExecStartPre=" & Path & "/bin/quality-manager --config " & Path & "/config/production.json"
+        & " doctor --deployment-evidence " & Text (Doc, "evidence_path") & " --format json" & ASCII.LF
         & "ExecStart=" & Path & "/bin/quality-manager --config " & Path & "/config/production.json "
-        & (if Mode = "daemon" then "daemon" else "maintenance") & ASCII.LF
+        & (if Daemon_Mode then "daemon" else "maintenance") & ASCII.LF
+        & (if Daemon_Mode then "Restart=on-failure" & ASCII.LF & "RestartSec=5" & ASCII.LF else "")
         & "NoNewPrivileges=true" & ASCII.LF & "PrivateTmp=true" & ASCII.LF
-        & "ProtectSystem=strict" & ASCII.LF & "ReadWritePaths=" & Text (Doc, "root") & ASCII.LF;
+        & "BindPaths=" & Root & ASCII.LF
+        & "BindReadOnlyPaths=" & Text (Doc, "evidence_path") & ASCII.LF & To_String (Read_Only_Inputs)
+        & "ProtectSystem=strict" & ASCII.LF & "ReadWritePaths=" & Root & ASCII.LF;
    end Service_Unit;
 
    function Timer_Unit return String is
@@ -230,11 +277,16 @@ package body Quality_Manager.Deployment.Installation is
       Found_User, Found_Group : Boolean;
       Account : constant M.Account_Id := M.User_Id_For_Name (Text (Doc, "user"), Found_User);
       Group : constant M.Account_Id := M.Group_Id_For_Name (Text (Doc, "group"), Found_Group);
-      User_Id : M.Account_Id;
+      User_Id, Primary_Group : M.Account_Id;
    begin
       Require (Found_User and then Found_Group and then Hostkit.Process.Current_User_Account (User_Id)
                and then Account = User_Id and then M.Group_Name_For_Id (Group) = Text (Doc, "group")
                and then M.Entry_Status_Of (Text (Doc, "root")).Group_Id = Group);
+      if Text (Doc, "mode") in "user-daemon" | "user-timer" then
+         Require (User_Id /= 0 and then Hostkit.Process.Current_Group_Account (Primary_Group)
+                  and then Primary_Group = Group,
+                  "user-service scope requires the current non-root account and primary group");
+      end if;
       Require ((for all C of Text (Doc, "user") => C in 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' | '-')
                and then (for all C of Text (Doc, "group") => C in 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' | '-'));
    end Validate_Account;
@@ -283,7 +335,7 @@ package body Quality_Manager.Deployment.Installation is
                and then Text (Doc, "coordinator_identity") = Text (Policy, "coordinator_identity")
                and then Root = Text (Policy, "root") and then Text (Doc, "policy_path") = Policy_Path
                and then Hash_Field (Doc, "policy_sha256") = File_Digest (Policy_Path));
-      Require (Text (Doc, "mode") in "daemon" | "timer");
+      Require (Text (Doc, "mode") in "daemon" | "timer" | "user-daemon" | "user-timer");
       Validate_Account (Doc);
       Require (Safe_Path (Text (Doc, "bundle_path")) and then
                Text (Doc, "bundle_path") = Root & "/releases/" & Hash_Field (Doc, "bundle_sha256"));
@@ -293,7 +345,7 @@ package body Quality_Manager.Deployment.Installation is
    end Validate_Plan;
 
    function Bundle_Digest (Doc : D.Document) return String is
-      Binding : Unbounded_String;
+      Binding : Unbounded_String := To_Unbounded_String ("quality-manager-systemd-service-v2");
    begin
       for Name of Quality_Manager.CLI.Argument_Vectors.Vector'
         (["deployment_identity", "root", "coordinator_identity", "coordinator_database", "config_path",

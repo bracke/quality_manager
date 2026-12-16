@@ -6,6 +6,7 @@ procedure Test_Deployment_Installation (Item : in out Fixture) is
    Root : constant String := "/tmp/qm-phase12-deployment-inspection";
    Operator_Root : constant String := "/tmp/qm-phase12-installation-operator";
    Fixture_Path : constant String := Ada.Directories.Current_Directory & "/bin/qm_adapter_fixture";
+   External_Helper : constant String := Operator_Root & "/reviewed-identity-helper";
    Config_Path : constant String := Operator_Root & "/production.json";
    Evidence_Path : constant String := Operator_Root & "/evidence.json";
    Request_Path : constant String := Operator_Root & "/request.json";
@@ -56,6 +57,25 @@ procedure Test_Deployment_Installation (Item : in out Fixture) is
    begin
       Doc.Set_Member (Doc.Root, Name, Doc.New_String (Value));
    end Text;
+
+   function Legacy_Bundle_Digest (Doc : D.Document) return String is
+      Binding : Unbounded_String;
+   begin
+      --  Frozen version-one framing: a new service renderer must never alias an installed old bundle.
+      for Name of Quality_Manager.CLI.Argument_Vectors.Vector'
+        (["deployment_identity", "root", "coordinator_identity", "coordinator_database", "config_path",
+          "config_sha256", "evidence_path", "evidence_sha256", "request_path", "request_sha256",
+          "policy_path", "policy_sha256", "mode", "user", "group", "coordinator_source", "coordinator_sha256",
+          "identity_helper_source", "identity_helper_sha256"])
+      loop
+         declare
+            Part : constant String := Doc.As_String (Doc.Member (Doc.Root, Name));
+         begin
+            Append (Binding, Part'Length'Image & ":" & Part);
+         end;
+      end loop;
+      return GNAT.SHA256.Digest (To_String (Binding));
+   end Legacy_Bundle_Digest;
 
    procedure Prepare is
    begin
@@ -123,6 +143,8 @@ begin
    end loop;
    Put (Root & "/quality.db", "explicitly simulated AQ owner carrier");
    Put (Root & "/improve.db", "explicitly simulated Improve owner carrier");
+   Ada.Directories.Copy_File (Fixture_Path, External_Helper);
+   Assert (Hostkit.Metadata.Set_Permissions (External_Helper, 8#700#), "separate external helper is executable");
    Put (Root & "/unrelated.txt", "retain these unrelated exact bytes");
    Put (Root & "/policies/quality.toml", "# isolated policy");
    Put (Root & "/policies/improve.toml", "# isolated policy");
@@ -151,7 +173,7 @@ begin
    Text (Evidence, "coordinator_identity", To_String (Coordinator_Id));
    Text (Evidence, "quality_identity", "123e4567-e89b-12d3-a456-426614174000");
    Text (Evidence, "improve_identity", "123e4567-e89b-12d3-a456-426614174001");
-   Text (Evidence, "improve_identity_helper", Fixture_Path);
+   Text (Evidence, "improve_identity_helper", External_Helper);
    Text (Evidence, "improve_identity_helper_sha256", Hash (Fixture_Path));
    declare
       Executables : constant D.Node := Evidence.New_Object;
@@ -176,7 +198,7 @@ begin
      (Hostkit.Metadata.File_Status_Of (Root).Group_Id));
    Text (Request, "coordinator_source", Fixture_Path);
    Text (Request, "coordinator_sha256", Hash (Fixture_Path));
-   Text (Request, "identity_helper_source", Fixture_Path);
+   Text (Request, "identity_helper_source", External_Helper);
    Text (Request, "identity_helper_sha256", Hash (Fixture_Path));
    Write (Request_Path, Request);
    Policy.Set_Root (Policy.New_Object);
@@ -211,6 +233,8 @@ begin
       Jsonlib.Parsers.Parse (I.Encode (Again), Doc, Error);
       Assert (not Jsonlib.Errors.Failed (Error), "exported plan is JSON");
       Bundle := To_Unbounded_String (Doc.As_String (Doc.Member (Doc.Root, "bundle_path")));
+      Assert (Doc.As_String (Doc.Member (Doc.Root, "bundle_sha256")) /= Legacy_Bundle_Digest (Doc),
+              "service renderer upgrade must use a distinct bundle identity and preserve old releases");
    end;
    for Source_Text of Quality_Manager.CLI.Argument_Vectors.Vector'
      (["{}", "{""schema_version"":2}", "{""schema_version"":1,""schema_version"":1}"])
@@ -346,6 +370,24 @@ begin
    Assert (Result.Kind = Quality_Manager.Results.Success,
            "authorized exact plan resumes and adopts interrupted file publication: "
            & Quality_Manager.Results.Message (Result));
+   declare
+      Service : constant String := Quality_Manager.Release_Policy.Read_Regular_File
+        (To_String (Bundle) & "/systemd/quality-manager.service");
+   begin
+      Assert (Ada.Strings.Fixed.Index (Service, "ExecStartPre=" & To_String (Bundle) & "/bin/quality-manager") > 0
+              and then Ada.Strings.Fixed.Index (Service, " doctor --deployment-evidence " & Evidence_Path) > 0,
+              "service startup and recovery require independently reviewed read-only owner inspection");
+      Assert (Ada.Strings.Fixed.Index (Service, "Restart=on-failure") > 0
+              and then Ada.Strings.Fixed.Index (Service, "RestartSec=5") > 0
+              and then Ada.Strings.Fixed.Index (Service, "StartLimitBurst=3") > 0,
+              "daemon service recovery must use bounded native manager restart and backoff");
+      Assert (Ada.Strings.Fixed.Index (Service, "PrivateTmp=true") > 0
+              and then Ada.Strings.Fixed.Index (Service, "BindPaths=" & Root) > 0
+              and then Ada.Strings.Fixed.Index (Service, "BindReadOnlyPaths=" & Evidence_Path) > 0,
+              "service namespace preserves hardening and visibility of exact deployment evidence");
+      Assert (Ada.Strings.Fixed.Index (Service, "BindReadOnlyPaths=" & External_Helper) > 0,
+              "service namespace must retain the separately selected external identity helper");
+   end;
    Assert (Hash (To_String (Bundle) & "/bin/quality-manager") = Hash (Fixture_Path)
            and then Hash (To_String (Bundle) & "/bin/qm_improve_state_identity") = Hash (Fixture_Path)
            and then Hash (To_String (Bundle) & "/config/production.json") = Hash (Config_Path),
@@ -382,6 +424,39 @@ begin
               "timer installation publishes its matching service and schedule without enabling either");
    end;
    Assert (Preserved = To_String (Stable), "second independent bundle preserves all unrelated carrier bytes");
+   for Mode of Quality_Manager.CLI.Argument_Vectors.Vector' (["user-daemon", "user-timer"]) loop
+      Text (Request, "mode", Mode);
+      Write (Request_Path, Request);
+      Prepare;
+      Assert (Result.Kind = Quality_Manager.Results.Success and then I.Ready (Value),
+              "explicit user-service mode must retain the authenticated current account without setgroups");
+      Put (Plan_Path, I.Encode (Value));
+      I.Load (Plan_Path, Policy_Path, Again, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "user-service intent exports and loads exactly");
+      Text (Authority, "plan_sha256", I.Fingerprint (Again));
+      Sign_Authority;
+      I.Apply (Again, Authority_Path, Base_Time + 5, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "authorized user-service bundle installs only files");
+      declare
+         Error : Jsonlib.Errors.Error_Info;
+      begin
+         Jsonlib.Parsers.Parse (I.Encode (Again), Doc, Error);
+         Bundle := To_Unbounded_String (Doc.As_String (Doc.Member (Doc.Root, "bundle_path")));
+         declare
+            Service : constant String := Quality_Manager.Release_Policy.Read_Regular_File
+              (To_String (Bundle) & "/systemd/quality-manager.service");
+         begin
+            Assert (Ada.Strings.Fixed.Index (Service, ASCII.LF & "User=") = 0
+                    and then Ada.Strings.Fixed.Index (Service, ASCII.LF & "Group=") = 0
+                    and then Ada.Strings.Fixed.Index (Service, "PrivateUsers=true") > 0
+                    and then Ada.Strings.Fixed.Index (Service, "PrivateTmp=true") > 0,
+                    "user manager inherits the caller identity and retains explicit namespace hardening");
+            Assert (Ada.Directories.Exists (To_String (Bundle) & "/systemd/quality-manager.timer") =
+                      (Mode = "user-timer"), "only the explicitly selected user timer publishes a timer unit");
+         end;
+      end;
+   end loop;
+   Assert (Preserved = To_String (Stable), "all user-service modes preserve unrelated owner bytes");
    Ada.Directories.Delete_Tree (Root);
    Ada.Directories.Delete_Tree (Operator_Root);
 end Test_Deployment_Installation;

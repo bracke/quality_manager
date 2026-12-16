@@ -138,7 +138,7 @@ procedure Apply
       Check_Target (Path & "/config/production.json", Text (Doc, "config_sha256"), 8#600#, Must_Exist);
       Check_Target (Path & "/systemd/quality-manager.service", GNAT.SHA256.Digest (Service_Unit (Doc)),
                     8#600#, Must_Exist);
-      if Text (Doc, "mode") = "timer" then
+      if Text (Doc, "mode") in "timer" | "user-timer" then
          Check_Target (Path & "/systemd/quality-manager.timer", GNAT.SHA256.Digest (Timer_Unit), 8#600#, Must_Exist);
       end if;
    end Targets;
@@ -247,7 +247,7 @@ procedure Apply
       Publish (Text (Doc, "config_path"), "", Path & "/config/production.json", Text (Doc, "config_sha256"), 8#600#);
       Publish ("", Service_Unit (Doc), Path & "/systemd/quality-manager.service",
                GNAT.SHA256.Digest (Service_Unit (Doc)), 8#600#);
-      if Text (Doc, "mode") = "timer" then
+      if Text (Doc, "mode") in "timer" | "user-timer" then
          Publish ("", Timer_Unit, Path & "/systemd/quality-manager.timer", GNAT.SHA256.Digest (Timer_Unit), 8#600#);
       end if;
       Targets (False, True);
