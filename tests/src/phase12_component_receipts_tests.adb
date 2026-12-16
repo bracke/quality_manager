@@ -1,4 +1,5 @@
 with Ada.Command_Line;
+with Ada.Characters.Handling;
 with Ada.Directories;
 with Ada.Environment_Variables;
 with Ada.Strings.Fixed;
@@ -297,12 +298,211 @@ procedure Phase12_Component_Receipts_Tests is
       end;
    end Qualified_Preparation;
 
+   procedure Qualified_Audit_Input (Item : in out Fixture) is
+      pragma Unreferenced (Item);
+      package F renames Model_Runner.Framework;
+      Project : constant String := Ada.Command_Line.Argument (2);
+      Store : F.Stores.Store;
+      Status : Model_Runner.Errors.Error_Info;
+      Definition : F.Records.Item;
+      Found : Boolean := False;
+      Request : P.Request;
+      Outcome : P.Execution_Result;
+      Before : constant String :=
+        Quality_Manager.Release_Policy.Read_Regular_File (Project & "/docs/phase12/task-catalog.json");
+   begin
+      Request.Executable := To_Unbounded_String (Root & "/tools/bin/phase12_native");
+      Request.Working_Directory := To_Unbounded_String (Project);
+      Request.Timeout_Seconds := 600;
+      Request.Environment.Append (To_Unbounded_String ("PATH=" & Ada.Environment_Variables.Value ("PATH")));
+      Request.Environment.Append (To_Unbounded_String ("HOME=/home/bent"));
+      Request.Arguments :=
+        [To_Unbounded_String ("prepare-component"),
+         To_Unbounded_String (Project & "/docs/phase12/task-catalog.json"), To_Unbounded_String (Project),
+         To_Unbounded_String (Project & "/docs/phase12/native-workflow.template"),
+         To_Unbounded_String (Ada.Command_Line.Argument (3)),
+         To_Unbounded_String (Ada.Command_Line.Argument (4)), To_Unbounded_String ("TASK-12A-01")];
+      P.Execute (Request, Outcome);
+      Assert (Outcome.Started and then not Outcome.Timed_Out and then Outcome.Exit_Status = 0,
+              "qualified audit input could not be prepared: " & To_String (Outcome.Error_Output));
+      F.Stores.Open_To_Read (Store, Project, Status);
+      Assert (Model_Runner.Errors.Is_Ok (Status), "read prepared audit input");
+      for Id of F.Tasks.List (Store) loop
+         F.Tasks.Definition (Store, Id, Definition, Status);
+         Assert (Model_Runner.Errors.Is_Ok (Status), "read audit definition");
+         if F.Records.Get (Definition, "field.phase12_id") = "TASK-12A-01"
+           and then F.Tasks.State_Of (Store, Id) = "accepted"
+         then
+            Found := True;
+            Assert (Ada.Strings.Fixed.Index
+                      (Ada.Characters.Handling.To_Lower (F.Records.Get (Definition, "title")), "audit") > 0,
+                    "audit title still asks the model to implement the qualified owner component");
+            Assert (F.Records.Get (Definition, "field.repository") = "[""quality_manager""]",
+                    "audit work names the owner repository instead of its actual coordinator workspace");
+            Assert (Ada.Strings.Fixed.Index
+                      (F.Records.Get (Definition, "field.entry_files"), "docs/phase12/component-proof.json") > 0
+                    and then Ada.Strings.Fixed.Index
+                      (F.Records.Get (Definition, "field.entry_files"), "component-audit-TASK-12A-01.md") > 0
+                    and then Ada.Strings.Fixed.Index
+                      (F.Records.Get (Definition, "field.entry_files"), "src/") = 0,
+                    "audit input still directs source exploration in a different owning repository");
+            Assert (Ada.Strings.Fixed.Index
+                      (F.Records.Get (Definition, "field.verification"), "warnings-as-errors") = 0,
+                    "audit input asks the model to repeat the owning implementation's qualification");
+         end if;
+      end loop;
+      F.Stores.Close (Store);
+      Assert (Found, "prepared audit identity was not found");
+      Assert (Quality_Manager.Release_Policy.Read_Regular_File
+                (Project & "/docs/phase12/task-catalog.json") = Before,
+              "audit preparation changed the authoritative implementation catalogue");
+   end Qualified_Audit_Input;
+
+   procedure Qualified_Audit_Recovery (Item : in out Fixture) is
+      pragma Unreferenced (Item);
+      package F renames Model_Runner.Framework;
+      Project : constant String := Ada.Command_Line.Argument (2);
+      Store : F.Stores.Store;
+      Status : Model_Runner.Errors.Error_Info;
+      Definition, Runtime, Settings : F.Records.Item;
+      Selected : Unbounded_String;
+      Generation, Last_Result, Authority, History : Unbounded_String;
+      Revision : Natural;
+
+      function Invocations return String is
+         Value : F.Records.Item;
+         Text : Unbounded_String;
+      begin
+         for Id of F.Stores.Names (Store, F.Invocations_Area) loop
+            F.Stores.Read (Store, F.Invocations_Area, Id, Value, Status);
+            Assert (Model_Runner.Errors.Is_Ok (Status), "read retained invocation history");
+            Append (Text, F.Records.Serialize (Value));
+         end loop;
+         return To_String (Text);
+      end Invocations;
+
+      function Snapshot return String is
+         Value : F.Records.Item;
+         Text : Unbounded_String;
+      begin
+         F.Stores.Open_To_Read (Store, Project, Status);
+         Assert (Model_Runner.Errors.Is_Ok (Status), "open recovery refusal snapshot");
+         F.Configurations.Read (Store, Value, Status);
+         Assert (Model_Runner.Errors.Is_Ok (Status), "read recovery refusal authority");
+         Append (Text, F.Records.Serialize (Value));
+         for Id of F.Stores.Names (Store, F.Tasks_Area) loop
+            F.Stores.Read (Store, F.Tasks_Area, Id, Value, Status);
+            Assert (Model_Runner.Errors.Is_Ok (Status), "read recovery refusal task history");
+            Append (Text, F.Records.Serialize (Value));
+         end loop;
+         Append (Text, Invocations);
+         F.Stores.Close (Store);
+         return To_String (Text);
+      end Snapshot;
+
+      function Repair (Expected : Natural) return P.Execution_Result is
+         Request : P.Request;
+         Outcome : P.Execution_Result;
+      begin
+         Request.Executable := To_Unbounded_String (Root & "/tools/bin/phase12_native");
+         Request.Working_Directory := To_Unbounded_String (Project);
+         Request.Timeout_Seconds := 600;
+         Request.Environment.Append (To_Unbounded_String ("PATH=" & Ada.Environment_Variables.Value ("PATH")));
+         Request.Environment.Append (To_Unbounded_String ("HOME=/home/bent"));
+         Request.Arguments :=
+           [To_Unbounded_String ("repair-component"),
+            To_Unbounded_String (Project & "/docs/phase12/task-catalog.json"), To_Unbounded_String (Project),
+            To_Unbounded_String (Project & "/docs/phase12/native-workflow.template"),
+            To_Unbounded_String (Ada.Command_Line.Argument (3)),
+            To_Unbounded_String (Ada.Command_Line.Argument (4)), To_Unbounded_String ("TASK-12A-06"),
+            To_Unbounded_String (Ada.Strings.Fixed.Trim (Expected'Image, Ada.Strings.Both))];
+         P.Execute (Request, Outcome);
+         Assert (Outcome.Started and then not Outcome.Timed_Out, "explicit audit recovery process completed");
+         return Outcome;
+      end Repair;
+
+      procedure Refuse (Expected : Natural) is
+         Before : constant String := Snapshot;
+         Outcome : constant P.Execution_Result := Repair (Expected);
+      begin
+         Assert (Outcome.Exit_Status /= 0, "stale or repeated audit recovery was accepted");
+         Assert (Snapshot = Before, "refused recovery changed tasks, history or configuration");
+      end Refuse;
+   begin
+      F.Stores.Open_To_Read (Store, Project, Status);
+      Assert (Model_Runner.Errors.Is_Ok (Status), "open retained failed audit fixture");
+      for Id of F.Tasks.List (Store) loop
+         F.Tasks.Definition (Store, Id, Definition, Status);
+         Assert (Model_Runner.Errors.Is_Ok (Status), "read failed audit identity");
+         if F.Records.Get (Definition, "field.phase12_id") = "TASK-12A-06"
+           and then F.Tasks.State_Of (Store, Id) not in "rejected" | "cancelled"
+         then
+            Assert (Length (Selected) = 0, "failed audit identity is unique");
+            Selected := To_Unbounded_String (Id);
+         end if;
+      end loop;
+      Assert (Length (Selected) > 0, "failed audit exists");
+      F.Tasks.Definition (Store, To_String (Selected), Definition, Status);
+      Assert (Model_Runner.Errors.Is_Ok (Status), "read legacy audit revision");
+      Revision := F.Records.Revision (Definition);
+      Assert (F.Tasks.State_Of (Store, To_String (Selected)) = "blocked", "fixture retains the real failure");
+      F.Stores.Read (Store, F.Tasks_Area, To_String (Selected) & ".state", Runtime, Status);
+      Assert (Model_Runner.Errors.Is_Ok (Status), "read retained failed generation");
+      Generation := To_Unbounded_String (F.Records.Get (Runtime, "generation"));
+      Last_Result := To_Unbounded_String (F.Records.Get (Runtime, "last_result"));
+      Assert (Generation = "1" and then Length (Last_Result) > 0, "fixture retains generation one and its result");
+      F.Configurations.Read (Store, Settings, Status);
+      Assert (Model_Runner.Errors.Is_Ok (Status), "read exact recovery authority");
+      Authority := To_Unbounded_String (F.Records.Serialize (Settings));
+      History := To_Unbounded_String (Invocations);
+      F.Stores.Close (Store);
+      Refuse (Revision + 1);
+      declare
+         Outcome : constant P.Execution_Result := Repair (Revision);
+      begin
+         Assert (Outcome.Exit_Status = 0,
+                 "explicit legacy audit recovery failed: " & To_String (Outcome.Error_Output));
+      end;
+      F.Stores.Open_To_Read (Store, Project, Status);
+      Assert (Model_Runner.Errors.Is_Ok (Status), "read recovered audit");
+      F.Tasks.Definition (Store, To_String (Selected), Definition, Status);
+      Assert (Model_Runner.Errors.Is_Ok (Status), "read recovered audit definition");
+      Assert (F.Records.Revision (Definition) = Revision + 1
+              and then F.Records.Get (Definition, "title") = "TASK-12A-06: Audit qualified component receipts",
+              "recovery did not make exactly one corrected definition revision");
+      Assert (F.Tasks.State_Of (Store, To_String (Selected)) = "accepted"
+              and then F.Tasks.Ready (Store, To_String (Selected)).Ready,
+              "recovered audit is not ready through native eligibility");
+      F.Stores.Read (Store, F.Tasks_Area, To_String (Selected) & ".state", Runtime, Status);
+      Assert (Model_Runner.Errors.Is_Ok (Status), "read recovered generation");
+      Assert (F.Records.Get (Runtime, "generation") = Generation
+              and then F.Records.Get (Runtime, "last_result") = Last_Result,
+              "recovery reset generation or replaced its failed result");
+      F.Configurations.Read (Store, Settings, Status);
+      Assert (Model_Runner.Errors.Is_Ok (Status), "read retained recovery authority");
+      Assert (F.Records.Serialize (Settings) = Authority, "recovery changed permissions, gates or budgets");
+      Assert (Invocations = History, "definition recovery changed or created model invocations");
+      Assert (F.Work.Time_Allowed (Store, To_String (Selected)) = 1_200, "recovery changed the execution cap");
+      F.Stores.Close (Store);
+      Refuse (Revision);
+      Refuse (Revision + 1);
+   end Qualified_Audit_Recovery;
+
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
       Result : constant AUnit.Test_Suites.Access_Test_Suite := new AUnit.Test_Suites.Test_Suite;
    begin
       if Ada.Command_Line.Argument_Count = 4 then
-         Result.Add_Test (Caller.Create ("qualified component admission preserves dependency and write boundaries",
-                                        Qualified_Preparation'Access));
+         if Ada.Command_Line.Argument (1) = "--recovery-fixture" then
+            Result.Add_Test (Caller.Create ("explicit audit recovery preserves failed generation and authority",
+                                           Qualified_Audit_Recovery'Access));
+            return Result;
+         end if;
+         if Ada.Command_Line.Argument (1) = "--qualified-fixture" then
+            Result.Add_Test (Caller.Create ("qualified component admission preserves dependency and write boundaries",
+                                           Qualified_Preparation'Access));
+         end if;
+         Result.Add_Test (Caller.Create ("qualified component audits describe local receipt work only",
+                                        Qualified_Audit_Input'Access));
       else
          Result.Add_Test (Caller.Create ("component audits retain authority on all refused completion paths",
                                         Component_Refusals'Access));
@@ -314,7 +514,8 @@ procedure Phase12_Component_Receipts_Tests is
 begin
    if Ada.Command_Line.Argument_Count /= 0
      and then not (Ada.Command_Line.Argument_Count = 4
-                   and then Ada.Command_Line.Argument (1) = "--qualified-fixture")
+                   and then Ada.Command_Line.Argument (1) in
+                     "--qualified-fixture" | "--audit-input-fixture" | "--recovery-fixture")
    then
       Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, "usage: phase12_component_receipts_tests");
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);

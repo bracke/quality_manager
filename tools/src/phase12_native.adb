@@ -490,6 +490,26 @@ procedure Phase12_Native is
              "component audit isolation changed");
    end Check_Component_Authority;
 
+   function Audit_Title (Id : String) return String is
+     (Id & ": Audit qualified component receipts");
+
+   procedure Audit_Input (Fields : in out F.Tasks.Field_Map; Id : String) is
+   begin
+      Check (Is_Component_Id (Id), "unsupported component audit input");
+      --  The implementation remains in its owning repository. This separate work is a local audit;
+      --  its executable task must not direct a model to those owners' source paths in this workspace.
+      Fields.Include ("title", Audit_Title (Id));
+      Fields.Include ("repository", "[""quality_manager""]");
+      Fields.Include
+        ("entry_files", "[{""path"":""" & Component_Document (Id)
+         & """,""repository"":""quality_manager""},{""path"":""docs/phase12/component-proof.json"","
+         & """repository"":""quality_manager""}]");
+      Fields.Include ("verification", "[""independent frozen producer and captured audit verification""]");
+      Fields.Include
+        ("evidence", "Record the programme task, five exact producer revisions, the proof's native producer "
+         & "verification reference and production limitations. The harness records this audit's execution IDs.");
+   end Audit_Input;
+
    procedure Register is
       Change : F.Stores.Transaction;
       New_Id : Unbounded_String;
@@ -567,6 +587,7 @@ procedure Phase12_Native is
             Fields : F.Tasks.Field_Map;
             Requirements : constant D.Node := Document.Member (Node, "requirements");
             Linked : Unbounded_String;
+            Audit_V2 : Boolean := False;
          begin
             for Number in 1 .. Document.Length (Requirements) loop
                if Number > 1 then Append (Linked, ASCII.LF); end if;
@@ -602,6 +623,7 @@ procedure Phase12_Native is
                      Must ("read component audit gates");
                      Check_Component_Authority (Settings, Id);
                      Fields.Include ("kind", Kind);
+                     Audit_V2 := Task_Field (Existing, "title") = Audit_Title (Id);
                   end if;
                end;
             end if;
@@ -615,6 +637,9 @@ procedure Phase12_Native is
             Fields.Include ("verification", Encoded (Node, "verification"));
             Fields.Include
               ("evidence", "Native execution/verification IDs and committed owner revisions are required.");
+            if Audit_V2 then
+               Audit_Input (Fields, Id);
+            end if;
             if Task_Ids.Contains (Id) then
                declare
                   Value : F.Records.Item;
@@ -1108,7 +1133,8 @@ procedure Phase12_Native is
 
    procedure Prepare_Baseline_Audit is
       Root : constant String := Ada.Command_Line.Argument (3);
-      Component : constant Boolean := Ada.Command_Line.Argument (1) = "prepare-component";
+      Repair : constant Boolean := Ada.Command_Line.Argument (1) = "repair-component";
+      Component : constant Boolean := Repair or else Ada.Command_Line.Argument (1) = "prepare-component";
       Programme_Id : constant String := (if Component then Ada.Command_Line.Argument (7) else "TASK-1200-03");
       Kind : constant String := (if Component then Component_Kind (Programme_Id) else Baseline_Kind);
       Audit : constant String :=
@@ -1135,11 +1161,49 @@ procedure Phase12_Native is
                 "baseline audit configuration conflict: " & Name);
          if not F.Records.Has (Current, Name) then Changes.Include (Name, Value); end if;
       end Fixed;
+
+      procedure Check_Repair (Store : F.Stores.Store) is
+         Definition, Settings : F.Records.Item;
+         Found : Boolean := False;
+         Expected : constant String := Ada.Command_Line.Argument (8);
+      begin
+         Check (Expected'Length in 1 .. 9 and then (for all C of Expected => C in '0' .. '9'),
+                "repair requires an exact numeric definition revision");
+         for Task_Id of F.Tasks.List (Store) loop
+            F.Tasks.Definition (Store, Task_Id, Definition, Status);
+            Must ("read explicit audit repair identity");
+            if Task_Field (Definition, "phase12_id") = Programme_Id
+              and then F.Tasks.State_Of (Store, Task_Id) not in "rejected" | "cancelled"
+            then
+               Check (not Found, "explicit audit repair identity is ambiguous");
+               Found := True;
+               Check (F.Records.Revision (Definition) = Natural'Value (Expected),
+                      "explicit audit repair definition revision changed");
+               Check (F.Tasks.State_Of (Store, Task_Id) = "blocked"
+                      and then Task_Field (Definition, "kind") = Kind
+                      and then Task_Field (Definition, "title") /= Audit_Title (Programme_Id),
+                      "explicit audit repair requires a blocked legacy component audit");
+               Id := To_Unbounded_String (Task_Id);
+            end if;
+         end loop;
+         Check (Found, "explicit audit repair task does not exist");
+         F.Configurations.Read (Store, Settings, Status);
+         Must ("read existing audit repair authority");
+         Check_Component_Authority (Settings, Programme_Id);
+      end Check_Repair;
    begin
       Validate (Ada.Command_Line.Argument (2));
+      if Repair then
+         --  Refuse stale or repeated operator requests before qualification or registration can write.
+         F.Stores.Open_To_Read (Native, Root, Status);
+         Must ("open explicit audit repair preflight");
+         Check_Repair (Native);
+         F.Stores.Close (Native);
+      end if;
       --  Qualification must pass before any implementation-task authority is granted.
       Verify_Baseline (Root, Ada.Command_Line.Argument (5), Component);
       Open_Project (Root, Ada.Command_Line.Argument (4));
+      if Repair then Check_Repair (Native); end if;
       Register;
       Check (F.Tasks.State_Of (Native, Task_Ids ("TASK-1200-01")) = "complete",
              "repository baseline must complete before its audit");
@@ -1189,7 +1253,7 @@ procedure Phase12_Native is
       Check (F.Tasks.State_Of (Native, To_String (Id)) in "accepted" | "blocked",
              "baseline audit must be idle and editable");
       if Component then
-         Check (F.Tasks.State_Of (Native, To_String (Id)) = "accepted",
+         Check (F.Tasks.State_Of (Native, To_String (Id)) = (if Repair then "blocked" else "accepted"),
                 "component audit requires an accepted task with completed prerequisites");
       end if;
       F.Configurations.Read (Native, Current, Status);
@@ -1278,15 +1342,17 @@ procedure Phase12_Native is
       end if;
       Fields.Include ("kind", Kind);
       if Component then
-         Fields.Include ("notes", "Author only " & Audit & ". The owning implementations have already passed "
-                         & "independent qualification. This task records their audit, not a new coding claim. "
+         Audit_Input (Fields, Programme_Id);
+         Fields.Include ("notes", "Record only the independently qualified receipts for " & Programme_Id
+                         & " in " & Audit & ". This is an audit in the quality_manager workspace; "
+                         & "the owners' implementations and qualification are already complete. "
                          & "Read docs/phase12/component-proof.json directly; identify "
                          & Programme_Id & " and the five exact producer "
-                         & "full 40-character revisions. Record the limitations and distinguish "
-                         & "component qualification and real production projects, remediations and scheduled days. "
-                         & "Write the audit document and finish. The catalogue's entry files describe the "
-                         & "qualified owners; you need no source exploration, other programme documents or "
-                         & "manual check execution. "
+                         & "full 40-character revisions. A short table, the proof's native verification reference "
+                         & "and one limitations paragraph are sufficient. State that component qualification "
+                         & "provides no real production project, remediation or scheduled-day credit. "
+                         & "Write the audit document and finish. Do not implement or explore the owners' code, "
+                         & "repeat their acceptance criteria or run manual checks. "
                          & "The harness checks the immutable proof, receipt inventory and current native producer "
                          & "reference after your document change. Do not edit proof, inventories, gates, source, "
                          & "tests, configuration or native state. No production activation is authorized.");
@@ -1303,6 +1369,11 @@ procedure Phase12_Native is
       Change := F.Stores.No_Changes;
       F.Tasks.Revise (Native, Change, To_String (Id), Fields, Status);
       Must ("bind baseline task to bounded audit kind");
+      if Repair then
+         F.Tasks.Move (Native, Change, To_String (Id), "accepted", "repair qualified audit input definition",
+                       Status => Status, Actor => "user");
+         Must ("accept explicit repaired component audit");
+      end if;
       F.Stores.Commit (Native, Change, Status);
       Must ("commit baseline task revision");
       if F.Tasks.State_Of (Native, To_String (Id)) = "blocked" then
@@ -1619,6 +1690,10 @@ procedure Phase12_Native is
       Handled := True;
       if Ada.Command_Line.Argument_Count = 7
         and then Ada.Command_Line.Argument (1) = "prepare-component"
+      then
+         Prepare_Baseline_Audit;
+      elsif Ada.Command_Line.Argument_Count = 8
+        and then Ada.Command_Line.Argument (1) = "repair-component"
       then
          Prepare_Baseline_Audit;
       elsif Ada.Command_Line.Argument_Count = 3

@@ -49,10 +49,30 @@ The task names only its audit document as a write target. The immutable proof pa
 read scope, so readiness never requests permission to overwrite the proof.
 
 Prepared audit instructions name `docs/phase12/component-proof.json` directly and end with the single audit
-document. Catalogue entry files continue to identify the qualified owners; they do not require new source
-exploration. The admission regression checks that the task names its readable proof as well as retaining its
-existing authority and budget assertions. This instruction change supplies no explanation of the retained
-1,200-second real-model timeout and does not change task permissions, execution limits or verification gates.
+document. The catalogue retains the owners' implementation titles, repositories, entry files and acceptance
+criteria. The prepared native audit definition instead names its local `quality_manager` workspace, audit
+document, immutable proof and independent receipt verification. Its title asks for an audit. This prevents the
+audit input from directing implementation work or reads of another repository's relative source paths. Existing
+completed legacy definitions retain their original records. Registration checks both definition forms against
+their respective contracts. The input regression checks the prepared fields and unchanged catalogue bytes.
+This corrects an observed input mismatch; the complete cause of the retained 1,200-second timeout remains
+unproven. Task permissions, execution limits and verification gates are unchanged.
+
+A blocked legacy audit can receive the corrected input through an explicit operator repair:
+
+```text
+tools/bin/phase12_native repair-component CATALOG PROJECT TEMPLATE PRODUCERS MODEL TASK-ID DEFINITION-REVISION
+```
+
+The final argument is the exact numeric native definition revision, not the Work inspection fingerprint.
+Read-only preflight refuses a stale revision, an ambiguous identity, a task outside the blocked legacy audit
+contract or an already corrected definition before qualification or registration writes. The check is repeated
+after opening the native store. Producer qualification, dependencies and the existing bounded authority must
+still pass. The definition revision and acceptance transition commit together through public native APIs.
+Repair starts no model work. Execution generation, the previous failed result and invocation records remain;
+the next explicit Work execution accounts for another generation under the unchanged limits. Repeating the
+repair fails. The recovery regression uses a copied real failed generation and checks these invariants and exact
+configuration equality, including its permissions, seven gates and execution cap.
 
 The positive admission regression uses `phase12_component_receipts_tests --qualified-fixture PROJECT PRODUCERS MODEL`
 with isolated, independently qualified producer inputs. It starts with an accepted generic task and completed
@@ -61,7 +81,8 @@ within 1,200 seconds. It then refuses the next component with an incomplete prer
 and configuration definition before and after the refusal. The test links the native Work eligibility service;
 absence of that service cannot satisfy its readiness assertions.
 
-The same final regression source fails against the old controller and passes against the repaired controller.
+Each new regression first fails against the preceding controller and passes with the same test binary against
+its corresponding repair.
 The existing seven authority refusals and five programme acceptance cases also pass. Strict compilation treats
 warnings as errors and checks 120-column lines. The changed tool adds no source-audit findings. All 190 production
 source files match qualified coordinator revision `84ebd2399948147151ab59721b0d1243cf8e3a09`, so its complete
