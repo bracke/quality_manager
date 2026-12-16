@@ -84,6 +84,7 @@ package Quality_Manager.CLI is
       Primary_Value    : Ada.Strings.Unbounded.Unbounded_String;
       Secondary_Value  : Ada.Strings.Unbounded.Unbounded_String;
       Database_Path    : Ada.Strings.Unbounded.Unbounded_String;
+      Deployment_Evidence : Ada.Strings.Unbounded.Unbounded_String;
       Request_Path     : Ada.Strings.Unbounded.Unbounded_String;
       Dry_Run          : Boolean := False;
       Once             : Boolean := False;
@@ -97,6 +98,7 @@ package Quality_Manager.CLI is
    --  @field Primary_Value Primary Value.
    --  @field Secondary_Value Secondary Value.
    --  @field Database_Path Explicit independent authority database; no default configuration is consulted.
+   --  @field Deployment_Evidence Explicit operator-selected deployment inspection evidence; doctor only.
    --  @field Request_Path Explicit bounded native request document, never a witness or approval packet.
    --  @field Dry_Run Dry Run.
    --  @field Once Once.

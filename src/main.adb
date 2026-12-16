@@ -8,6 +8,8 @@ with Quality_Manager.Approvals;
 with Quality_Manager.Campaigns;
 with Quality_Manager.CLI;
 with Quality_Manager.Config;
+with Quality_Manager.Deployment;
+with Quality_Manager.Deployment.Evidence;
 with Quality_Manager.Identities;
 with Quality_Manager.Integrations.JSON_CLI;
 with Quality_Manager.Integrations.Quality;
@@ -116,10 +118,24 @@ procedure Main is
    procedure Run_Doctor is
       Runner   : Quality_Manager.Integrations.Runner.Adapter;
       Response : Quality_Manager.Integrations.JSON_CLI.Response;
+      Inspection : Quality_Manager.Deployment.Observation;
    begin
       Quality_Manager.Config.Load
         (To_String (Options.Config_Path), Options.Config_Explicit, Settings, Result);
       if Result.Kind /= Quality_Manager.Results.Success then
+         Report_Failure;
+         return;
+      end if;
+      if Settings.Production.Validated then
+         Quality_Manager.Deployment.Evidence.Inspect
+           (Settings, To_String (Options.Deployment_Evidence), Inspection, Result);
+         if Result.Kind /= Quality_Manager.Results.Success then Report_Failure; return; end if;
+         Ada.Text_IO.Put_Line (Quality_Manager.Reporting.Doctor
+           (Settings, Options.Format, Result, Quality_Manager.Deployment.Fingerprint (Inspection)));
+         return;
+      elsif Length (Options.Deployment_Evidence) > 0 then
+         Result := Quality_Manager.Results.Make_Result
+           (Quality_Manager.Results.Invalid_Request, "deployment evidence requires production configuration");
          Report_Failure;
          return;
       end if;

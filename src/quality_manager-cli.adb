@@ -57,7 +57,7 @@ package body Quality_Manager.CLI is
      ("Usage: quality-manager [--config PATH] [--format terminal|json|markdown] COMMAND"
       & ASCII.LF & ASCII.LF
       & "Commands:" & ASCII.LF
-      & "  doctor    validate the read-only coordinator foundation" & ASCII.LF
+      & "  doctor [--deployment-evidence PATH] validate the read-only deployment" & ASCII.LF
       & "  maintenance [--project ID|PATH] [--dry-run]" & ASCII.LF
       & "            run one durable maintenance coordination cycle" & ASCII.LF
       & "  daemon [--once] [--project ID|PATH] [--dry-run]" & ASCII.LF
@@ -176,7 +176,8 @@ package body Quality_Manager.CLI is
 
       procedure Set_Authority_Path (Argument, Value : String) is
          Existing : constant Unbounded_String :=
-           (if Argument = "--database" then Item.Database_Path else Item.Request_Path);
+           (if Argument = "--database" then Item.Database_Path
+            elsif Argument = "--deployment-evidence" then Item.Deployment_Evidence else Item.Request_Path);
       begin
          if Length (Existing) > 0 then
             Fail (Argument & " may be supplied only once", "qm.cli.duplicate-option");
@@ -185,6 +186,7 @@ package body Quality_Manager.CLI is
          then
             Fail (Argument & " requires an absolute path", "qm.cli.invalid-path");
          elsif Argument = "--database" then Item.Database_Path := To_Unbounded_String (Value);
+         elsif Argument = "--deployment-evidence" then Item.Deployment_Evidence := To_Unbounded_String (Value);
          else Item.Request_Path := To_Unbounded_String (Value);
          end if;
       end Set_Authority_Path;
@@ -211,7 +213,7 @@ package body Quality_Manager.CLI is
             end if;
          elsif Argument'Length > 9 and then Argument (Argument'First .. Argument'First + 8) = "--format=" then
             Set_Format (Argument (Argument'First + 9 .. Argument'Last));
-         elsif Argument in "--database" | "--request" then
+         elsif Argument in "--database" | "--request" | "--deployment-evidence" then
             if Position = Arguments.Last_Index then
                Fail (Argument & " requires an absolute path", "qm.cli.missing-value");
             else
@@ -253,7 +255,7 @@ package body Quality_Manager.CLI is
             Process_Value_Option (Argument, Position);
          elsif Argument = "--format" or else Starts_With (Argument, "--format=") then
             Process_Value_Option (Argument, Position);
-         elsif Argument in "--project" | "--database" | "--request" then
+         elsif Argument in "--project" | "--database" | "--request" | "--deployment-evidence" then
             Process_Value_Option (Argument, Position);
          else
             Process_Flag_Option (Argument);
@@ -293,6 +295,10 @@ package body Quality_Manager.CLI is
       procedure Validate_Options is
          Required : Natural;
       begin
+         if Length (Item.Deployment_Evidence) > 0 and then Item.Command /= Doctor_Command then
+            Fail ("--deployment-evidence requires doctor", "qm.cli.option-scope");
+            return;
+         end if;
          Validate_Authority_Options;
          if Result.Kind /= Success then return; end if;
          if Item.Once and then Item.Command /= Daemon_Command then
@@ -336,6 +342,7 @@ package body Quality_Manager.CLI is
          Secondary_Value => Null_Unbounded_String,
          Database_Path   => Null_Unbounded_String,
          Request_Path    => Null_Unbounded_String,
+         Deployment_Evidence => Null_Unbounded_String,
          Dry_Run         => False,
          Once            => False);
       Result := Make_Result (Success);

@@ -422,7 +422,18 @@ procedure QM_Adapter_Fixture is
          end Copy;
       begin
          Done := False;
-         if Ada.Strings.Fixed.Index (Text, "doctor ") = 1 then
+         if Text = "summary" and then Ada.Strings.Fixed.Index (To_String (Database_Path), "deployment-inspection") > 0
+         then
+            Ada.Text_IO.Put
+              ("{""schema_version"":1,""report_type"":""summary"",""source"":{""application"":""ada_quality"","
+               & """database_schema_version"":8,""snapshot"":""fnv1a64:0123456789abcdef""},""selection"":{},"
+               & """data"":{""totals"":{},""projects"":[],""common_violations"":[],""findings_by_indicator"":[],"
+               & """regression_summary"":{},""activity"":{}}}");
+            Done := True; return;
+         elsif Text = "status --all" then
+            Ada.Text_IO.Put ("{""schema_version"":2,""command"":""status"",""data"":{""projects"":[]}}");
+            Done := True; return;
+         elsif Ada.Strings.Fixed.Index (Text, "doctor ") = 1 then
             Kind := To_Unbounded_String ("doctor-report");
          elsif Text = "database stats" then
             Kind := To_Unbounded_String ("database-statistics");
@@ -1111,6 +1122,20 @@ procedure QM_Adapter_Fixture is
    end Run_Structured;
 
 begin
+   --  Explicit simulated owner response for the deployment contract test, never a storage implementation.
+   if Ada.Command_Line.Argument_Count = 1
+     and then Ada.Command_Line.Argument (1) = "/tmp/qm-phase12-deployment-inspection/improve.db"
+   then
+      declare
+         File : Ada.Text_IO.File_Type;
+      begin
+         Ada.Text_IO.Open
+           (File, Ada.Text_IO.In_File, "/tmp/qm-phase12-deployment-inspection/probe-response.json");
+         while not Ada.Text_IO.End_Of_File (File) loop Ada.Text_IO.Put_Line (Ada.Text_IO.Get_Line (File)); end loop;
+         Ada.Text_IO.Close (File);
+      end;
+      return;
+   end if;
    Run_Crash_Fixture;
    Read_Numeric_Mode;
    if Numeric_Mode then

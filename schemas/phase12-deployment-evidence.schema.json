@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quality-manager:deployment-evidence:1",
+  "title": "Explicit deployment inspection evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "deployment_identity",
+    "coordinator_identity",
+    "quality_identity",
+    "improve_identity",
+    "executables",
+    "improve_identity_helper",
+    "improve_identity_helper_sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "deployment_identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "coordinator_identity": {
+      "type": "string",
+      "pattern": "^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "quality_identity": {
+      "type": "string",
+      "pattern": "^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "improve_identity": {
+      "type": "string",
+      "pattern": "^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "executables": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ada_quality",
+        "ada_quality_summary",
+        "improve",
+        "model_runner",
+        "model_runner_evidence"
+      ],
+      "properties": {
+        "ada_quality": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "ada_quality_summary": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "improve": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "model_runner": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "model_runner_evidence": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "improve_identity_helper": {
+      "type": "string",
+      "pattern": "^/",
+      "maxLength": 4096
+    },
+    "improve_identity_helper_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+with "improve";
+with "jsonlib";
+project Improve_State_Identity is
+   for Source_Dirs use ("src");
+   for Object_Dir use "obj/improve_state_identity";
+   for Exec_Dir use "bin";
+   for Main use ("qm_improve_state_identity.adb");
+   for Create_Missing_Dirs use "True";
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-gnatVa", "-gnatyM120");
+   end Compiler;
+end Improve_State_Identity;

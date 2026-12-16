@@ -24,11 +24,13 @@ package Quality_Manager.Reporting is
    function Doctor
      (Item   : Quality_Manager.Config.Settings;
       Format : Quality_Manager.CLI.Output_Format;
-      Runner : Quality_Manager.Results.Operation_Result) return String;
+      Runner : Quality_Manager.Results.Operation_Result;
+      Inspection_SHA256 : String := "") return String;
    --  Return Doctor.
    --  @param Item Item.
    --  @param Format Format.
    --  @param Runner Runner.
+   --  @param Inspection_SHA256 Complete production deployment observation binding, empty for legacy inspection.
    --  @return Doctor result.
 
    function Operational

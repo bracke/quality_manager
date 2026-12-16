@@ -51,6 +51,25 @@ begin
    Assert (Result.Kind = Quality_Manager.Results.Success, "doctor accepted");
    Assert (Options.Command = Quality_Manager.CLI.Doctor_Command, "doctor selected");
 
+   Args := ["doctor", "--deployment-evidence", "/tmp/operator-selected.json"];
+   Quality_Manager.CLI.Parse (Args, Options, Result);
+   Assert (Result.Kind = Quality_Manager.Results.Success
+           and then To_String (Options.Deployment_Evidence) = "/tmp/operator-selected.json",
+           "doctor retains explicit independently selected evidence");
+   for Command of Quality_Manager.CLI.Argument_Vectors.Vector'(["maintenance", "authorize-integration", "status"]) loop
+      Args := [Command, "--deployment-evidence", "/tmp/operator-selected.json"];
+      Quality_Manager.CLI.Parse (Args, Options, Result);
+      Assert (Result.Kind /= Quality_Manager.Results.Success, "deployment evidence is scoped to doctor");
+   end loop;
+   Args := ["doctor", "--deployment-evidence", "relative.json"];
+   Quality_Manager.CLI.Parse (Args, Options, Result);
+   Assert (Result.Kind /= Quality_Manager.Results.Success, "relative evidence path refuses");
+   Args := ["doctor", "--deployment-evidence"];
+   Quality_Manager.CLI.Parse (Args, Options, Result);
+   Assert (Result.Kind /= Quality_Manager.Results.Success, "missing evidence path refuses");
+   Args := ["doctor", "--deployment-evidence", "/tmp/a", "--deployment-evidence", "/tmp/b"];
+   Quality_Manager.CLI.Parse (Args, Options, Result);
+   Assert (Result.Kind /= Quality_Manager.Results.Success, "duplicate evidence refuses");
    Args.Clear;
    Args.Append ("release-create");
    Args.Append ("7");

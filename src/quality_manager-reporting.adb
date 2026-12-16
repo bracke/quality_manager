@@ -245,7 +245,8 @@ package body Quality_Manager.Reporting is
    function Doctor
      (Item   : Quality_Manager.Config.Settings;
       Format : Quality_Manager.CLI.Output_Format;
-      Runner : Quality_Manager.Results.Operation_Result) return String is
+      Runner : Quality_Manager.Results.Operation_Result;
+      Inspection_SHA256 : String := "") return String is
       Database : constant String := To_String (Item.Coordinator_Database);
       Dry_Run  : constant String := (if Item.Dry_Run then "true" else "false");
       Runner_OK : constant Boolean := Runner.Kind = Quality_Manager.Results.Success;
@@ -261,6 +262,7 @@ package body Quality_Manager.Reporting is
               & "Coordinator database: " & Database & ASCII.LF
               & "Dry run: " & Dry_Run & ASCII.LF
               & "Native model_runner execution: " & Native
+              & (if Inspection_SHA256 = "" then "" else ASCII.LF & "Deployment inspection: " & Inspection_SHA256)
               & (if Runner_OK then "" else ASCII.LF & "Diagnostic: " & Detail);
          when Quality_Manager.CLI.JSON_Output =>
             return
@@ -271,6 +273,8 @@ package body Quality_Manager.Reporting is
               & "  ""coordinator_database"": " & JSON_String (Database) & "," & ASCII.LF
               & "  ""dry_run"": " & Dry_Run & "," & ASCII.LF
               & "  ""native_execution"": """ & Native & """," & ASCII.LF
+              & (if Inspection_SHA256 = "" then ""
+                 else "  ""deployment_inspection_sha256"": " & JSON_String (Inspection_SHA256) & "," & ASCII.LF)
               & "  ""diagnostic"": " & JSON_String (Detail) & ASCII.LF
               & "}";
          when Quality_Manager.CLI.Markdown_Output =>
@@ -281,6 +285,7 @@ package body Quality_Manager.Reporting is
               & "- Coordinator database: `" & Database & "`" & ASCII.LF
               & "- Dry run: " & Dry_Run & ASCII.LF
               & "- Native model_runner execution: " & Native
+              & (if Inspection_SHA256 = "" then "" else ASCII.LF & "- Deployment inspection: " & Inspection_SHA256)
               & (if Runner_OK then "" else ASCII.LF & "- Diagnostic: " & Detail);
       end case;
    end Doctor;

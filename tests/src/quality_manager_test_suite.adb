@@ -19,6 +19,8 @@ with Quality_Manager.CLI;
 with Quality_Manager.Approvals;
 with Quality_Manager.Campaigns;
 with Quality_Manager.Config;
+with Quality_Manager.Deployment;
+with Quality_Manager.Deployment.Evidence;
 with Quality_Manager.Dispatch;
 with Quality_Manager.Identities;
 with Quality_Manager.Integrations.Processes;
@@ -52,6 +54,7 @@ with Quality_Manager.Integration_Contracts;
 with Quality_Manager.Integration_Contexts;
 with Quality_Manager.Integration_Authority;
 with GNAT.SHA256;
+with GNAT.OS_Lib;
 with Quality_Manager.Schemas;
 with Quality_Manager.Storage.Schema;
 with Quality_Manager.Storage.Decoding;
@@ -136,6 +139,8 @@ package body Quality_Manager_Test_Suite is
    procedure Test_JSON_Contract (Item : in out Fixture) is separate;
 
    procedure Test_Doctor_Output (Item : in out Fixture) is separate;
+   procedure Test_Production_Doctor_Refusal (Item : in out Fixture) is separate;
+   procedure Test_Deployment_Inspection (Item : in out Fixture) is separate;
 
    procedure Test_Identities (Item : in out Fixture) is separate;
 
@@ -197,6 +202,8 @@ package body Quality_Manager_Test_Suite is
       Result.Add_Test (Caller.Create ("CLI executable", Test_CLI_Executable'Access));
       Result.Add_Test (Caller.Create ("versioned JSON", Test_JSON_Contract'Access));
       Result.Add_Test (Caller.Create ("doctor output", Test_Doctor_Output'Access));
+      Result.Add_Test (Caller.Create ("production doctor refusal", Test_Production_Doctor_Refusal'Access));
+      Result.Add_Test (Caller.Create ("deployment inspection", Test_Deployment_Inspection'Access));
       Result.Add_Test (Caller.Create ("qualified identities", Test_Identities'Access));
       Result.Add_Test (Caller.Create ("deterministic identities", Test_Deterministic_Identities'Access));
       Result.Add_Test (Caller.Create ("transitions and journal", Test_Transitions_And_Journal'Access));

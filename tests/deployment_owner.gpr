@@ -1,0 +1,13 @@
+with "improve";
+with "../quality_manager.gpr";
+project Deployment_Owner is
+   for Source_Dirs use ("src");
+   for Source_Files use ("deployment_owner_tests.adb");
+   for Object_Dir use "obj/deployment_owner";
+   for Exec_Dir use "bin";
+   for Main use ("deployment_owner_tests.adb");
+   for Create_Missing_Dirs use "True";
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-gnatVa", "-gnatyM120");
+   end Compiler;
+end Deployment_Owner;
