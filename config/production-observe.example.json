@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "kind": "phase12-production-config",
+  "deployment": {
+    "identity": "local-observe",
+    "root": "/tmp/qm-production-config-fixture",
+    "state": "state"
+  },
+  "onboarding": {
+    "global_mode": "observe",
+    "default_mode": "observe"
+  },
+  "runtime": {
+    "coordinator_database": "state/coordinator.db",
+    "quality_database": "state/quality.db",
+    "quality_policy": "policies/quality.toml",
+    "ada_quality": "bin/ada-quality",
+    "ada_quality_summary": "bin/ada-quality-summary",
+    "improve": "bin/improve",
+    "improve_config": "policies/improve.toml",
+    "improve_state": "state/improve.db",
+    "model_runner": "bin/model_runner",
+    "model_runner_evidence": "bin/model_runner_evidence"
+  },
+  "maintenance": {
+    "assessment_workers": 2,
+    "agent_workers": 1,
+    "maximum_task_seconds": 3600,
+    "remediation_attempts": 2
+  },
+  "backup": {
+    "directory": "backups",
+    "staging": "restore-staging",
+    "interval_seconds": 3600,
+    "retained_points": 2
+  },
+  "notifications": {
+    "transport": "local",
+    "authority_reference": ""
+  },
+  "resources": {
+    "enabled": true,
+    "minimum_memory_mib": 4096,
+    "minimum_disk_mib": 10240,
+    "maximum_cpu_percent": 85,
+    "sampling_seconds": 10,
+    "unknown_capacity": "defer",
+    "assessment_memory_mib": 2048,
+    "proof_memory_mib": 4096,
+    "agent_memory_mib": 16384,
+    "prefer_interactive": true
+  },
+  "health": {
+    "sampling_seconds": 10,
+    "unresponsive_seconds": 60
+  }
+}

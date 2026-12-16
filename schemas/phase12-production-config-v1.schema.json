@@ -1,0 +1,329 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "phase12-production-config"
+    },
+    "deployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "identity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.-]+$"
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^/[^\\x00-\\x1f\\x7f]*$"
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        }
+      },
+      "required": [
+        "identity",
+        "root",
+        "state"
+      ]
+    },
+    "onboarding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "global_mode": {
+          "enum": [
+            "disabled",
+            "observe",
+            "supervised",
+            "autonomous"
+          ]
+        },
+        "default_mode": {
+          "enum": [
+            "disabled",
+            "observe",
+            "supervised",
+            "autonomous"
+          ]
+        }
+      },
+      "required": [
+        "global_mode"
+      ]
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "coordinator_database": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "quality_database": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "quality_policy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "ada_quality": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "ada_quality_summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "improve": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "improve_config": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "improve_state": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "model_runner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "model_runner_evidence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        }
+      },
+      "required": [
+        "coordinator_database",
+        "quality_database",
+        "quality_policy",
+        "ada_quality",
+        "ada_quality_summary",
+        "improve",
+        "improve_config",
+        "improve_state",
+        "model_runner",
+        "model_runner_evidence"
+      ]
+    },
+    "maintenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "assessment_workers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "agent_workers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "maximum_task_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "remediation_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "assessment_workers",
+        "agent_workers",
+        "maximum_task_seconds",
+        "remediation_attempts"
+      ]
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "directory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "staging": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "interval_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 604800
+        },
+        "retained_points": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "directory",
+        "staging",
+        "interval_seconds",
+        "retained_points"
+      ]
+    },
+    "notifications": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "transport": {
+          "enum": [
+            "local",
+            "external"
+          ]
+        },
+        "authority_reference": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4096,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        }
+      },
+      "required": [
+        "transport",
+        "authority_reference"
+      ]
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "const": true
+        },
+        "minimum_memory_mib": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "minimum_disk_mib": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "maximum_cpu_percent": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "sampling_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "unknown_capacity": {
+          "const": "defer"
+        },
+        "assessment_memory_mib": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "proof_memory_mib": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "agent_memory_mib": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "prefer_interactive": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled",
+        "minimum_memory_mib",
+        "minimum_disk_mib",
+        "maximum_cpu_percent",
+        "sampling_seconds",
+        "unknown_capacity",
+        "assessment_memory_mib",
+        "proof_memory_mib",
+        "agent_memory_mib",
+        "prefer_interactive"
+      ]
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sampling_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "unresponsive_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        }
+      },
+      "required": [
+        "sampling_seconds",
+        "unresponsive_seconds"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "deployment",
+    "onboarding",
+    "runtime",
+    "maintenance",
+    "backup",
+    "notifications",
+    "resources",
+    "health"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "phase12-production-config-v1",
+  "description": "Structural contract. Native validation additionally checks path separation, authority ceiling and health interval relationships."
+}

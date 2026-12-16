@@ -2,6 +2,7 @@ with Ada.Containers.Indefinite_Vectors;
 with Ada.Directories;
 with Ada.Streams;
 with Ada.Streams.Stream_IO;
+with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Interfaces;
 
@@ -9,6 +10,7 @@ with Config.Formats;
 with Config.Parsers;
 with Config.Reader;
 with Config.Store;
+with Quality_Manager.Config.Production;
 
 package body Quality_Manager.Config is
    package External_Formats renames Standard.Config.Formats;
@@ -55,7 +57,8 @@ package body Quality_Manager.Config is
       Agent_Workers        => 1,
       Maximum_Task_Seconds => 3_600,
       Remediation_Attempts => 2,
-      Dry_Run              => True);
+      Dry_Run              => True,
+      Production           => <>);
 
    function Is_Allowed (Key : String) return Boolean is
    begin
@@ -199,7 +202,11 @@ package body Quality_Manager.Config is
       declare
          Length : constant IO.Count := IO.Size (File);
       begin
-         if Length = 0 then
+         if Length > 4 * 1_024 * 1_024 then
+            IO.Close (File);
+            Ok := False;
+            return "";
+         elsif Length = 0 then
             IO.Close (File);
             Ok := True;
             return "";
@@ -358,12 +365,19 @@ package body Quality_Manager.Config is
 
       declare
          Text : constant String := Read_File (Path, Read_Ok);
+         Clean : constant String := Ada.Strings.Fixed.Trim (Text, Ada.Strings.Both);
       begin
          if not Read_Ok then
             Result := Make_Result (Execution_Error, "cannot read configuration: " & Path, "qm.config.read");
             return;
          elsif not Is_Valid_UTF_8 (Text) then
             Result := Make_Result (Invalid_Request, "configuration is not valid UTF-8", "qm.config.encoding");
+            return;
+         end if;
+         if Ada.Directories.Extension (Path) = "json"
+           or else (Clean'Length > 0 and then Clean (Clean'First) = '{')
+         then
+            Production.Parse (Text, Item, Result);
             return;
          end if;
          External_Formats.Parse (External_Formats.Toml, Text, Store, 1, Parse);
@@ -425,4 +439,23 @@ package body Quality_Manager.Config is
          Result := Make_Result
            (Integrity_Error, "configuration validation failed unexpectedly", "qm.config.internal");
    end Load;
+   procedure Load_Production
+     (Path : String; Expected_Identity : String; Item : out Settings; Result : out Operation_Result) is
+      Candidate : Settings;
+   begin
+      Item := Defaults;
+      Load (Path, True, Candidate, Result);
+      if Result.Kind /= Success then return; end if;
+      if not Candidate.Production.Validated then
+         Result := Make_Result (Incompatible_Contract, "complete production configuration is required",
+                                "qm.config.production.required");
+      elsif Expected_Identity'Length = 0
+        or else Candidate.Production.Deployment_Identity /= Expected_Identity
+      then
+         Result := Make_Result (Invalid_Request, "deployment identity differs from the selected installation",
+                                "qm.config.production.identity");
+      else
+         Item := Candidate;
+      end if;
+   end Load_Production;
 end Quality_Manager.Config;
