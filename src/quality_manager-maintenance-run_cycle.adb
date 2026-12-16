@@ -19,16 +19,6 @@ procedure Run_Cycle
          return;
       end if;
       Result := Make_Result (Success);
-      if not Dry_Run then
-         Renew_Coordinator_Lease (Item, Result);
-      end if;
-      if Result.Kind = Success and then not Dry_Run then
-         Reconcile_Cycles (Item, Result);
-      end if;
-      if Result.Kind = Success and then not Dry_Run then
-         Quality_Manager.Storage.List
-           (Item.Database.all, Quality_Manager.Storage.Work_Item_Record, Pending, 100_000, Result);
-      end if;
       if Result.Kind = Success then
          Quality_Manager.Integrations.Quality.Resolve_Database_Identity
            (Item.Quality, Identity, Identity_Result);
@@ -49,6 +39,21 @@ procedure Run_Cycle
          end if;
       end if;
    end Load_Inventory;
+
+   procedure Prepare_Cycle is
+   begin
+      Result := Make_Result (Success);
+      if not Dry_Run then
+         Renew_Coordinator_Lease (Item, Result);
+      end if;
+      if Result.Kind = Success and then not Dry_Run then
+         Reconcile_Cycles (Item, Result);
+      end if;
+      if Result.Kind = Success and then not Dry_Run then
+         Quality_Manager.Storage.List
+           (Item.Database.all, Quality_Manager.Storage.Work_Item_Record, Pending, 100_000, Result);
+      end if;
+   end Prepare_Cycle;
 
    procedure Validate_Inventory
      (Root     : Jsonlib.Documents.Node;
@@ -179,7 +184,7 @@ procedure Run_Cycle
       end if;
    end Save_Project;
 
-   procedure Process_Project (Node : Jsonlib.Documents.Node) is
+   procedure Process_Project (Node : Jsonlib.Documents.Node; Validate_Only : Boolean := False) is
       Id      : Natural;
       Path    : Unbounded_String;
       Enabled : Boolean;
@@ -201,7 +206,9 @@ procedure Run_Cycle
       if not Valid then
          Result := Make_Result
            (Incompatible_Contract, "invalid project inventory item", "qm.maintenance.project");
-      elsif not Removed and then Selected (Project_Selector, Positive (Id), To_String (Path)) then
+      elsif not Validate_Only and then not Removed
+        and then Selected (Project_Selector, Positive (Id), To_String (Path))
+      then
          Selected_Count := Selected_Count + 1;
          Save_Project (Positive (Id), Path, Enabled);
       end if;
@@ -215,6 +222,13 @@ procedure Run_Cycle
       if Result.Kind /= Success then
          return;
       end if;
+      --  Validate the complete owner inventory before reconciliation, queueing or persistence.
+      for Index in 1 .. Document.Length (Projects) loop
+         Process_Project (Document.Element (Projects, Index), Validate_Only => True);
+         if Result.Kind /= Success then return; end if;
+      end loop;
+      Prepare_Cycle;
+      if Result.Kind /= Success then return; end if;
       for Index in 1 .. Document.Length (Projects) loop
          Process_Project (Document.Element (Projects, Index));
          if Result.Kind /= Success then

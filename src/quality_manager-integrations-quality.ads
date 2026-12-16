@@ -1,4 +1,6 @@
 with Ada.Strings.Unbounded;
+with Ada.Containers.Vectors;
+with Quality_Manager.Identities;
 with Quality_Manager.Integrations.JSON_CLI;
 with Quality_Manager.Integrations.Processes;
 with Quality_Manager.Results;
@@ -30,6 +32,21 @@ package Quality_Manager.Integrations.Quality is
    --  @param Item Item.
    --  @param Identity Identity.
    --  @param Result Result.
+
+   package Project_Vectors is new Ada.Containers.Vectors
+     (Positive, Quality_Manager.Identities.Project_Key, Quality_Manager.Identities.Equal);
+   --  Ephemeral eligible observations; the authoritative registry remains in Ada Quality.
+
+   procedure Discover_Eligible
+     (Item : Adapter; Root, Expected_Database_Identity : String;
+      Projects : out Project_Vectors.Vector;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Request explicit read-only discovery and intersect it with complete authoritative eligibility.
+   --  @param Item Configured owner adapter.
+   --  @param Root Explicit root passed to the existing owner discovery engine.
+   --  @param Expected_Database_Identity Independently selected canonical persistent owner UUID.
+   --  @param Projects Complete eligible observations; empty on any refusal.
+   --  @param Result Contract, identity and invocation outcome; no implicit writable fallback.
 
    procedure List_Projects (Item : Adapter; Result : out JSON_CLI.Response);
    --  Perform List Projects.

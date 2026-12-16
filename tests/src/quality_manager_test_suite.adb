@@ -179,6 +179,8 @@ package body Quality_Manager_Test_Suite is
    procedure Test_Durable_Scheduler (Item : in out Fixture) is separate;
 
    procedure Test_Maintenance_Cycle (Item : in out Fixture) is separate;
+   procedure Test_Inventory_Atomicity (Item : in out Fixture) is separate;
+   procedure Test_Discovery_Eligibility (Item : in out Fixture) is separate;
 
    procedure Test_Campaign_Workflow (Item : in out Fixture) is separate;
 
@@ -232,6 +234,8 @@ package body Quality_Manager_Test_Suite is
       Result.Add_Test (Caller.Create ("durable assessment operations", Test_Durable_Assessments'Access));
       Result.Add_Test (Caller.Create ("durable scheduler", Test_Durable_Scheduler'Access));
       Result.Add_Test (Caller.Create ("maintenance cycle", Test_Maintenance_Cycle'Access));
+      Result.Add_Test (Caller.Create ("inventory atomicity", Test_Inventory_Atomicity'Access));
+      Result.Add_Test (Caller.Create ("authoritative discovery eligibility", Test_Discovery_Eligibility'Access));
       Result.Add_Test (Caller.Create ("campaign workflow", Test_Campaign_Workflow'Access));
       Result.Add_Test (Caller.Create ("authorization policies", Test_Authorization_Policies'Access));
       Result.Add_Test (Caller.Create ("protected resource decisions", Test_Protected_Resources'Access));
