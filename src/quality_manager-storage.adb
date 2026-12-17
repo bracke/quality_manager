@@ -1,3 +1,4 @@
+with GNAT.SHA256;
 with Ada.Directories;
 with Ada.Calendar;
 with Ada.Calendar.Conversions;
@@ -22,7 +23,6 @@ with Database.Values;
 with Quality_Manager.Transitions;
 with Quality_Manager.Storage.Decoding;
 with Quality_Manager.Storage.Schema;
-with Quality_Manager.Qualification;
 
 package body Quality_Manager.Storage is
    use type Database.Status_Code;
@@ -280,7 +280,8 @@ package body Quality_Manager.Storage is
    function Location (Item : Store) return String is (if Is_Open (Item) then To_String (Item.Store_Path) else "");
 
    function Qualification_Key (Key : String) return Boolean is
-     (Ada.Strings.Fixed.Index (Key, "portfolio-graph:") = 1
+     (Ada.Strings.Fixed.Index (Key, "portfolio-impact:") = 1
+      or else Ada.Strings.Fixed.Index (Key, "portfolio-graph:") = 1
       or else Ada.Strings.Fixed.Index (Key, "candidate-qualification:") = 1
       or else Ada.Strings.Fixed.Index (Key, "qualification-evidence:") = 1
       or else Ada.Strings.Fixed.Index (Key, "integration-context:") = 1
@@ -397,6 +398,36 @@ package body Quality_Manager.Storage is
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;
       Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result;
       Maximum : Positive := 16_384);
+
+   function Impact_Key (Project : Identities.Project_Key; Evidence : Qualification.Witness) return String is
+     ("portfolio-impact:" & Identities.Canonical_Digest
+        ([Identities.Text_Value (Project_Record_Key (Project)),
+          Identities.Text_Value (Qualification.Witness_Digest (Qualification.Impact, Evidence))]));
+
+   procedure Check_Impact
+     (Item : in out Store; Tx : in out Database.Transactions.Transaction;
+      Project : Identities.Project_Key; Evidence : Qualification.Witness; Result : out Operation_Result;
+      Document : access Unbounded_String := null) is separate;
+
+   procedure Save_Impact
+     (Item : in out Store; Project : Identities.Project_Key; Evidence : Qualification.Witness;
+      Generation : Positive; Document : String; Result : out Results.Operation_Result) is separate;
+
+   procedure Read_Impact
+     (Item : in out Store; Project : Identities.Project_Key; Evidence : Qualification.Witness;
+      Document : out Ada.Strings.Unbounded.Unbounded_String; Result : out Results.Operation_Result) is
+      Guard : Serialization (Item.Gate'Access);
+      pragma Unreferenced (Guard);
+      Tx : Database.Transactions.Transaction;
+      Data : aliased Unbounded_String;
+   begin
+      Document := Null_Unbounded_String;
+      Begin_Read (Item, Tx, Result);
+      if Result.Kind /= Success then return; end if;
+      Check_Impact (Item, Tx, Project, Evidence, Result, Data'Access);
+      Database.Transactions.Rollback (Tx);
+      if Result.Kind = Success then Document := Data; end if;
+   end Read_Impact;
 
    procedure Read_Qualification_In_Transaction
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;

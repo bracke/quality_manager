@@ -1,3 +1,4 @@
+with Quality_Manager.Storage.Portfolio.Downstream;
 with Quality_Manager.Storage.Portfolio.Overlays;
 with Ada_Quality.Candidate_Sources;
 with Quality_Manager.Qualification;
@@ -901,6 +902,14 @@ procedure State_Snapshot_Contract_Tests is
       X.Source.Dependencies.Append (Link (Z, False));
       Y.Source.Dependencies.Append (Link (Z));
       Value.Nodes := [X, Y, Z];
+      Assert (G.Downstream.Mandatory (Value, Z.Project) = [KX, KY]
+              and then G.Downstream.Mandatory (Value, X.Project).Is_Empty, "mandatory closure");
+      begin
+         Assert (G.Downstream.Mandatory (Value, Node (4, "foreign").Project).Is_Empty, "foreign producer");
+         Assert (False, "unknown producer accepted");
+      exception
+         when G.Unavailable => null;
+      end;
       First := A.Analyze (Value);
       Assert (A.Lookup (First, KX, False, False) = [KY] and then
               A.Lookup (First, KX, True, False) = [KY, KZ] and then

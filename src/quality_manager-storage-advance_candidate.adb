@@ -306,6 +306,9 @@ procedure Advance_Candidate
          if New_State in Candidate_Qualified | Awaiting_Integration then
             Q.Decode (To_String (Complete), Parsed, Result);
             if Result.Kind = Success then Q.Evaluate (Parsed, Checked_Now, Verdict, Result); end if;
+            if Result.Kind = Success then
+               Check_Impact (Item, Tx, Typed_Work.Project, Parsed.Gates (Q.Impact), Result);
+            end if;
             if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
          end if;
       end if;

@@ -406,6 +406,9 @@ procedure Check_Owners is
       pragma Assert (Refused, "original executable-mask drift was certified as fresh");
       Ada.Text_IO.Put_Line ("original executable-mask drift PASS");
    end Check_Original_Mode;
+   Saved_Candidate : C.Evidence;
+   Saved_Fence : Interfaces.Unsigned_64;
+   procedure Check_Downstream (Accepted : C.Evidence; Original_Fence : Interfaces.Unsigned_64) is separate;
    procedure Check_Protection is separate;
 begin
    Prepare_Baseline;
@@ -417,6 +420,8 @@ begin
    O.Inspect (Coordinator, To_String (Work.Work_Id), State, Quality, Ada.Command_Line.Argument (2),
               Ada.Command_Line.Argument (3), Policy, Settings, Report, Result);
    Must ("actual four owner observations");
+   Saved_Candidate := O.Candidate_Of (Report);
+   Saved_Fence := Fence;
    pragma Assert (O.Is_Present (Report));
    pragma Assert (O.Witness_Of (Report, Q.Freshness).State = Q.Satisfied);
    pragma Assert (O.Witness_Of (Report, Q.Scope).State = Q.Satisfied);
@@ -435,5 +440,6 @@ begin
    Check_Substitutions;
    Check_Database_Substitution;
    Check_Original_Mode;
+   Check_Downstream (Saved_Candidate, Saved_Fence);
    Ada.Text_IO.Put_Line ("actual owner candidate observations PASS; explicitly scripted agent, no production credit");
 end Check_Owners;

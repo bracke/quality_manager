@@ -138,6 +138,8 @@ procedure Record_Qualification
       if Result.Kind /= Success then return; end if;
       Check_Fence;
       if Result.Kind /= Success then return; end if;
+      Check_Impact (Item, Tx, Typed_Work.Project, Parsed.Gates (Q.Impact), Result);
+      if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
       Commit_Evidence;
    exception
       when Constraint_Error =>

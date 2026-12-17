@@ -114,6 +114,9 @@ procedure Process_Qualified_Integration
          Q.Decode (To_String (Qualification_Payload), Packet, Result);
          if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
          Q.Evaluate (Packet, Checked_Now, Verdict, Result);
+         if Result.Kind = Success then
+            Check_Impact (Item, Tx, Typed_Work.Project, Packet.Gates (Q.Impact), Result);
+         end if;
          if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
          if To_String (Value.Native (C.Qualification_SHA256)) /= GNAT.SHA256.Digest (To_String (Qualification_Payload))
            or else Value.Native (C.Coordinator_Policy) /= Packet.Policy_Digest
