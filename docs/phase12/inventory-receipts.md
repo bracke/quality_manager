@@ -27,8 +27,13 @@ TASK-030 INV-000035 and TASK-031 INV-000037. The overlay audit
 Both validate the upstream source manifests listed in their receipts.
 See [observation and overlays](observation-drill-and-overlays.md).
 
+The downstream audit (TASK-12C-06, TASK-038) requires the successful
+overlay retry, TASK-037 generation 2 and INV-000041. The controller checks
+that exact generation and the captured audit before admission. See
+[mandatory consumer qualification](downstream-qualification.md).
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
-`algorithms`, `restore`, `invalidation`, `drill` or `overlay` for NAME.
+`algorithms`, `restore`, `invalidation`, `drill`, `overlay` or `downstream` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
@@ -59,5 +64,5 @@ Use the inspected identities and a unique operation ID as described in
 [the headless contract](../../../model_runner/docs/headless-work.md).
 A document check alone cannot certify work. Independent verification
 requires a captured current-generation model result, the single expected
-file and the matching profile. Neither audit authorizes publication,
+file and the matching profile. No audit authorizes publication,
 production activation or writes to the dedicated backup drive.
