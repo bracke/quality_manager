@@ -1,3 +1,4 @@
+with Quality_Manager.Storage.Portfolio;
 with Ada.Calendar.Conversions;
 with Ada.Exceptions;
 with Interfaces;
@@ -472,6 +473,59 @@ procedure State_Snapshot_Contract_Tests is
          end;
       end loop;
       declare
+         package Pub renames B.Publication;
+         function Publish return String is
+           (Pub.Publish_Portfolio (Inputs, Files, "/usr/bin/false", Target, "point"));
+         Hash : constant String := Publish;
+         Base : constant String := Target & "/point";
+         Head : constant String := Base & "/git/1/HEAD";
+         Original : constant String := Project_Tools.Files.Read_Raw_File (Head);
+         procedure Invalid (Path, Expected : String) is
+         begin
+            Result := Pub.Verify (Path, Expected);
+            Assert (False, "accepted damaged backup");
+         exception
+            when B.Refused => null;
+         end Invalid;
+      begin
+         Result := Pub.Verify (Base, Hash);
+         Assert (Result.Evidence_Checked and then not D.Exists (Target & "/pending-point"), "unpublished point");
+         Invalid (Base, "bad");
+         Invalid (Target & "/first", Hash);
+         begin
+            Assert (Publish = "", "overwrote point");
+            Assert (False, "duplicate publication");
+         exception
+            when B.Refused => null;
+         end;
+         T.Write_Text_File (Base & "/extra", "extra");
+         Invalid (Base, Hash);
+         D.Delete_File (Base & "/extra");
+         Project_Tools.Files.Write_Raw_File (Head, [1 .. Original'Length => 'x']);
+         Invalid (Base, Hash);
+         D.Delete_File (Head);
+         Invalid (Base, Hash);
+         Project_Tools.Files.Write_Raw_File (Head, Original);
+         Result := Pub.Verify (Base, Hash);
+         D.Rename (Base, Target & "/pending-point");
+         Invalid (Target & "/pending-point", Hash);
+         D.Rename (Target & "/pending-point", Base);
+         declare
+            Path : constant String := Base & "/manifest.v1";
+            Raw : constant String := Project_Tools.Files.Read_Raw_File (Path);
+            Cut : constant String := Raw (Raw'First .. Raw'Last - 3);
+            Other : String := Raw;
+         begin
+            Other (Other'First + 3) := 'X';
+            Project_Tools.Files.Write_Raw_File (Path, Other);
+            Invalid (Base, GNAT.SHA256.Digest (Other));
+            Project_Tools.Files.Write_Raw_File (Path, Cut);
+            Invalid (Base, GNAT.SHA256.Digest (Cut));
+         end;
+         T.Write_Text_File (Base & "/manifest.v1", "broken");
+         Invalid (Base, Hash);
+      end;
+      declare
          Before : constant String := Digest (Target);
       begin
          Reject ("first");
@@ -492,9 +546,133 @@ procedure State_Snapshot_Contract_Tests is
       T.Cleanup (Root);
    end Check_Staging;
 
+   procedure Check_Graph (Item : in out Fixture) is
+      pragma Unreferenced (Item);
+      package G renames Quality_Manager.Storage.Portfolio;
+      package D renames Ada.Directories;
+      Root : constant String := T.Fresh_Temp_Dir ("dependency-graph");
+      Project : constant String := Root & "/consumer";
+      Lib : constant String := Root & "/library";
+      LF : constant Character := ASCII.LF;
+      Header : constant String := "[solution]" & LF & "[solution.context]" & LF & "solved = true" & LF
+        & "[[solution.state]]" & LF & "crate = ""library""" & LF
+        & "transitivity = ""direct""" & LF & "versions = ""*""" & LF;
+      Manifest : constant String := "name = ""consumer""" & LF & "version = ""1.0.0""" & LF
+        & "[[depends-on]]" & LF & "library = ""*""" & LF;
+      Paths, Identities : Texts;
+      Store : A.Store;
+      DB : C.Store;
+      Status : R.Operation_Result;
+      Id : Positive;
+      Value, Saved : G.Graph;
+      Extra : constant String := Project & "/tests";
+      use type G.Graph;
+      procedure Concurrent_Replay is
+         task type Writer is
+            entry Outcome (OK : out Boolean);
+         end Writer;
+         task body Writer is
+            Match : Boolean := False;
+         begin
+            begin
+               Match := G.Capture (DB, 1, To_String (Paths (Assessment)), To_String (Identities (Assessment))) = Saved;
+            exception
+               when others => Match := False;
+            end;
+            accept Outcome (OK : out Boolean) do OK := Match; end Outcome;
+         end Writer;
+         First, Second : Writer;
+         Left, Right : Boolean;
+      begin
+         First.Outcome (Left);
+         Second.Outcome (Right);
+         Assert (Left and Right, "concurrent replay failed");
+      end Concurrent_Replay;
+      procedure Write (Path, Content : String) renames Project_Tools.Files.Write_Raw_File;
+      function Capture (Gen : Positive) return G.Graph is
+        (G.Capture (DB, Gen, To_String (Paths (Assessment)), To_String (Identities (Assessment))));
+      procedure Reject (Gen : Positive) is
+      begin
+         Value := Capture (Gen);
+         Assert (False, "accepted invalid generation");
+      exception
+         when G.Unavailable => null;
+      end Reject;
+   begin
+      Create (Root, Paths, Identities);
+      D.Create_Path (Project & "/alire");
+      D.Create_Path (Lib & "/src");
+      Write (Lib & "/alire.toml", "name = ""library""" & LF & "version = ""1.0.0""" & LF);
+      Write (Lib & "/src/body.adb", "first");
+      Write (Project & "/alire.toml", Manifest & "[[pins]]" & LF & "library = { path = ""../library"" }" & LF);
+      A.Open (Store, To_String (Paths (Assessment)));
+      Id := Ada_Quality.Storage.Registry.Add_Project (Store, Project);
+      Ada_Quality.Storage.Registry.Set_Enabled (Store, Id, False);
+      A.Close (Store);
+      C.Open (DB, To_String (Paths (Coordinator)), True, Status);
+      Assert (Status.Kind = R.Success, "graph coordinator");
+      Reject (1);
+      Write (Project & "/alire/alire.lock", Header & "fulfilment = ""linked""" & LF
+             & "[solution.state.link]" & LF & "path = ""../library""" & LF);
+      Reject (2);
+      Saved := Capture (1);
+      Assert (Saved.Nodes.First_Element.Project.Quality_Project_Id = Id
+              and then G.Mutable (Saved.Nodes.First_Element.Source.Dependencies.First_Element)
+              and then Capture (1) = Saved, "wrong local resolution or replay");
+      Concurrent_Replay;
+      Write (Lib & "/src/body.adb", "second");
+      Reject (1);
+      Value := Capture (2);
+      Assert (Value.Nodes.First_Element.Source.Dependencies.First_Element.Source_Identity /=
+              Saved.Nodes.First_Element.Source.Dependencies.First_Element.Source_Identity, "source drift missed");
+      Write (Project & "/alire.toml", Manifest);
+      Write (Project & "/alire/alire.lock", Header & "fulfilment = ""solved""" & LF & "[solution.state.release]" & LF
+             & "name = ""library""" & LF & "version = ""1.0.0""" & LF & "[solution.state.release.origin]" & LF
+             & "url = ""https://example.invalid/library.tar""" & LF
+             & "hashes = [""sha256:" & String'[1 .. 64 => 'a'] & """]" & LF);
+      Value := Capture (3);
+      Assert (not G.Mutable (Value.Nodes.First_Element.Source.Dependencies.First_Element), "archive mutable");
+      D.Create_Path (Extra & "/alire");
+      Write (Extra & "/alire.toml", Manifest);
+      D.Copy_File (Project & "/alire/alire.lock", Extra & "/alire/alire.lock");
+      declare
+         One : constant G.Context := (Id, To_Unbounded_String (Extra), G.AQ.Test);
+         function Extend (Contexts : G.Contexts) return G.Graph is
+           (G.Capture (DB, 4, To_String (Paths (Assessment)), To_String (Identities (Assessment)), Contexts));
+         use type G.AQ.Scope;
+      begin
+         begin
+            Saved := Extend ([One, One]);
+            Assert (False, "duplicate scope accepted");
+         exception
+            when G.Unavailable => null;
+         end;
+         declare
+            Expanded : constant G.Graph := Extend ([One]);
+         begin
+            Assert (Expanded.Nodes.Last_Index = 2 and then
+                    Expanded.Nodes.Last_Element.Source.Dependencies.First_Element.Kind = G.AQ.Test, "scope lost");
+         end;
+      end;
+      C.Close (DB, Status);
+      C.Open (DB, To_String (Paths (Coordinator)), False, Status);
+      Assert (G.Read (DB, 1, To_String (Identities (Assessment))) = Saved
+              and then G.Read (DB, 3, To_String (Identities (Assessment))) = Value, "history changed");
+      begin
+         Value := G.Read (DB, 1, "wrong");
+         Assert (False, "accepted wrong assessment identity");
+      exception
+         when G.Unavailable => null;
+      end;
+      Reject (5);
+      C.Close (DB, Status);
+      T.Cleanup (Root);
+   end Check_Graph;
+
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
       Result : constant AUnit.Test_Suites.Access_Test_Suite := new AUnit.Test_Suites.Test_Suite;
    begin
+      Result.Add_Test (Caller.Create ("persistent portfolio generations", Check_Graph'Access));
       Result.Add_Test (Caller.Create ("all five committed snapshot contracts retain consistent holds",
                                      Check_Consistent_Contracts'Access));
       Result.Add_Test (Caller.Create ("last owner identity refusal unwinds every earlier hold",

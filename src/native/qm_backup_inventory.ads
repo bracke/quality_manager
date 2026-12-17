@@ -81,4 +81,18 @@ package QM_Backup_Inventory is
    --  Linux deployment entry point. Require an independently pinned filesystem UUID,
    --  a private backup directory immediately below the mount and a fresh leaf name.
    --  Database bindings must match the validated configuration and owner identities.
+
+   package Publication is
+      function Publish_Portfolio
+        (Sources : Bindings; Inputs : Requirements; Runner, Parent, Leaf : String) return String;
+      --  Stage and publish in an isolated private parent. Return the trusted manifest SHA-256.
+      function Publish_Configured
+        (Config_Path, Deployment, UUID_Path, Leaf : String; Sources : Bindings) return String;
+      --  Use the configured, independently pinned destination. Never overwrite an existing point.
+      function Verify (Path, Expected_SHA256 : String) return Inventory;
+      --  Reopen an exact published leaf using an independently retained digest and check all bytes.
+      --  @exception Refused Incomplete, substituted, extra or damaged input.
+      Durability_Unknown : exception;
+      --  Rename succeeded but parent sync failed. Reconcile the visible leaf before retrying.
+   end Publication;
 end QM_Backup_Inventory;

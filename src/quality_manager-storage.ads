@@ -523,6 +523,10 @@ package Quality_Manager.Storage is
    --  @param Result Result.
 
 private
+   procedure Graph_Generation
+     (Item : in out Store; Generation : Positive; Save : Boolean;
+      Data : in out Ada.Strings.Unbounded.Unbounded_String; Result : out Quality_Manager.Results.Operation_Result);
+
    procedure Put_Project_Observation
      (Item : in out Store; Value : Stored_Entity; Result : out Quality_Manager.Results.Operation_Result);
    --  Merge only owned observation fields in the current project transaction; preserve other project metadata.

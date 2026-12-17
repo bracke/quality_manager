@@ -1,0 +1,20 @@
+with "dependency_inventory";
+with "../quality_manager.gpr";
+with "model_runner_framework";
+with "ada_quality";
+with "improve";
+with "portfolio_summary.gpr";
+project Portfolio_SDK is
+   for Source_Dirs use ("../src/native");
+   for Source_Files use
+     ("qm_backup_inventory.ads", "qm_backup_inventory.adb",
+      "qm_backup_inventory-check_evidence.adb", "qm_backup_inventory-publication.adb",
+      "quality_manager-storage-portfolio.ads", "quality_manager-storage-portfolio.adb");
+   for Object_Dir use "obj/portfolio_sdk";
+   for Create_Missing_Dirs use "True";
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-gnatVa", "-gnatyM120")
+        & Quality_Manager.Coverage_Switches;
+   end Compiler;
+   package Linker renames Quality_Manager.Linker;
+end Portfolio_SDK;

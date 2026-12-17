@@ -481,4 +481,5 @@ package body QM_Backup_Inventory is
             To_String (Settings.Model_Runner_Executable), Parent & "/" & Leaf, 100_000, 64 * 1_024 ** 3, Pinned);
       end;
    end Stage_Configured;
+   package body Publication is separate;
 end QM_Backup_Inventory;
