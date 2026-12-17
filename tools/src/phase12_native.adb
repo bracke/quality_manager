@@ -42,6 +42,7 @@ with Phase12_Service;
 with Phase12_Discovery;
 with Phase12_Initialization;
 with Phase12_Onboarding;
+with Phase12_Snapshot;
 
 --  Registers programme definitions and runs producer-owned checks through public native APIs.
 procedure Phase12_Native is
@@ -96,6 +97,10 @@ procedure Phase12_Native is
    Onboarding_Kind : constant String := "phase12_onboarding_audit";
    Onboarding_Document : constant String := "docs/phase12/native-onboarding-audit.md";
    Onboarding_Proof : constant String := "docs/phase12/native-onboarding-proof.json";
+   Snapshot_Id : constant String := "TASK-12B-08";
+   Snapshot_Kind : constant String := "phase12_snapshot_audit";
+   Snapshot_Document : constant String := "docs/phase12/native-snapshot-audit.md";
+   Snapshot_Proof : constant String := "docs/phase12/native-snapshot-proof.json";
    Safety_Id : constant String := "TASK-12A-16";
    Safety_Kind : constant String := "phase12_safety_audit";
    Safety_Document : constant String := "docs/phase12/safety-audit.md";
@@ -1377,6 +1382,115 @@ procedure Phase12_Native is
       Check (Found = 1, "onboarding completion requires one exact current-generation model invocation");
    end Check_Captured_Onboarding_Work;
 
+   function Snapshot_Profile_Definition (Owner_Only : Boolean := False) return String is
+     ("receipts[timeout=600, keep=whole]: tools/bin/phase12_native "
+      & (if Owner_Only then "check-snapshot-owner" else "check-snapshot-audit") & " "
+      & Snapshot_Proof & " "
+      & GNAT.SHA256.Digest (Read_Text (Snapshot_Proof)));
+
+   procedure Check_Snapshot_Authority (Settings : F.Records.Item) is
+      Prefix : constant String := "map.permission.kind." & Snapshot_Kind & ".";
+   begin
+      Check (F.Records.Get (Settings, "profile." & Snapshot_Kind) = Snapshot_Profile_Definition
+             and then F.Records.Get (Settings, "profile.phase12_snapshot_owner_frozen")
+               = Snapshot_Profile_Definition (Owner_Only => True)
+             and then F.Records.Get (Settings, "scalar.task.profile." & Snapshot_Kind) = Snapshot_Kind
+             and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Snapshot_Kind))
+               = Canonical_Set (Programme_Gates), "snapshot audit requires its frozen owner and seven gates");
+      Check (F.Records.Get (Settings, Prefix & "write_source") = "roots=" & Snapshot_Document
+             and then F.Records.Get (Settings, Prefix & "read_source")
+               = "roots=" & Snapshot_Document & "|" & Snapshot_Proof
+             and then F.Records.Get (Settings, Prefix & "write_specs") = "off"
+             and then F.Records.Get (Settings, Prefix & "run_tests") = "profiles=" & Snapshot_Kind,
+             "snapshot audit file or independent verification authority changed");
+      for Capability of F.Name_Lists.Vector'
+        (["read_specs", "run_build", "run_static_analysis", "execute_external_process", "create_children",
+          "request_integration", "use_network"])
+      loop
+         Check (F.Records.Get (Settings, Prefix & Capability) = "off", "snapshot audit capability changed");
+      end loop;
+      Check (F.Records.Get (Settings, "scalar.task.isolation." & Snapshot_Kind) = "project"
+             and then F.Records.Get (Settings, "scalar.task.max_seconds." & Snapshot_Kind) = "1200"
+             and then Canonical_Set (F.Records.Get (Settings, "map.model." & Snapshot_Kind))
+               = Canonical_Set ("context=16384,reserve=8192,overhead=4096,tools=true"),
+             "snapshot audit isolation, execution cap or model policy changed");
+   end Check_Snapshot_Authority;
+
+   procedure Snapshot_Input (Fields : in out F.Tasks.Field_Map) is
+   begin
+      Fields.Include ("kind", Snapshot_Kind);
+      Fields.Include ("title", Snapshot_Id & ": Audit qualified state snapshots");
+      Fields.Include ("repository", "[""quality_manager""]");
+      Fields.Include ("entry_files", "[{""repository"":""quality_manager"",""path"":""" & Snapshot_Proof
+                      & """},{""repository"":""quality_manager"",""path"":""" & Snapshot_Document & """}]");
+      Fields.Include ("verification", "[""independent exact owner qualification and captured snapshot audit""]");
+      Fields.Include ("evidence", "Record the qualified owner revision, measured complete coverage, evidence manifest "
+                      & "and preceding native A16 audit. Snapshot qualification provides "
+                      & "no operational authority.");
+   end Snapshot_Input;
+
+   function Is_Snapshot_Audit (Id : String) return Boolean is
+      Existing, Settings : F.Records.Item;
+   begin
+      if Id /= Snapshot_Id or else not Task_Ids.Contains (Id) then return False; end if;
+      F.Tasks.Definition (Native, Task_Ids (Id), Existing, Status);
+      Must ("read snapshot audit registration binding");
+      if Task_Field (Existing, "kind") /= Snapshot_Kind then return False; end if;
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read snapshot audit registration authority");
+      Check_Snapshot_Authority (Settings);
+      return True;
+   end Is_Snapshot_Audit;
+
+   procedure Check_Captured_Snapshot_Work is
+      Selected : Unbounded_String;
+      Definition, Runtime, Settings, Invocation : F.Records.Item;
+      Found : Natural := 0;
+   begin
+      for Id of F.Tasks.List (Native) loop
+         F.Tasks.Definition (Native, Id, Definition, Status);
+         Must ("read captured snapshot task identity");
+         if Task_Field (Definition, "phase12_id") = Snapshot_Id
+           and then F.Tasks.State_Of (Native, Id) not in "rejected" | "cancelled"
+         then
+            Check (Length (Selected) = 0, "snapshot task identity is ambiguous");
+            Check (Task_Field (Definition, "kind") = Snapshot_Kind, "snapshot audit has not been admitted");
+            Selected := To_Unbounded_String (Id);
+         end if;
+      end loop;
+      Check (To_String (Selected) = "TASK-027", "wrong native snapshot task");
+      Check (F.Tasks.State_Of (Native, To_String (Selected)) in "verification" | "complete",
+             "snapshot completion requires successful captured native work");
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read captured snapshot authority");
+      Check_Snapshot_Authority (Settings);
+      F.Stores.Read (Native, F.Tasks_Area, To_String (Selected) & ".state", Runtime, Status);
+      Must ("read captured snapshot generation");
+      Check (F.Records.Get (Runtime, "generation") /= "0"
+             and then F.Records.Get (Runtime, "changed_files") = Snapshot_Document
+             and then Ada.Directories.Exists (Snapshot_Document),
+             "snapshot audit was not captured by native work");
+      for Name of F.Stores.Names (Native, F.Invocations_Area) loop
+         F.Stores.Read (Native, F.Invocations_Area, Name, Invocation, Status);
+         Must ("read captured model invocation binding");
+         if F.Records.Get (Invocation, "schema_id") = "model.invocation"
+           and then F.Records.Get (Invocation, "task") = To_String (Selected)
+           and then F.Records.Get (Invocation, "generation") = F.Records.Get (Runtime, "generation")
+         then
+            Check (F.Records.Get (Invocation, "state") = "completed"
+                   and then F.Records.Get (Invocation, "result") = F.Records.Get (Runtime, "last_result")
+                   and then F.Records.Get (Invocation, "agent") = F.Records.Get (Runtime, "active_agent")
+                   and then F.Records.Get (Invocation, "result_contract") = "work_claim"
+                   and then F.Records.Get (Invocation, "resolved.max_steps") = "24"
+                   and then F.Records.Get (Invocation, "resolved.max_seconds") = "1200"
+                   and then F.Records.Get (Invocation, "resolved.verification_profile") = Snapshot_Kind,
+                   "snapshot completion requires the successful bounded model invocation");
+            Found := Found + 1;
+         end if;
+      end loop;
+      Check (Found = 1, "snapshot completion requires one exact current-generation model invocation");
+   end Check_Captured_Snapshot_Work;
+
    procedure Register is
       Change : F.Stores.Transaction;
       New_Id : Unbounded_String;
@@ -1515,6 +1629,7 @@ procedure Phase12_Native is
             if Is_Discovery_Audit (Id) then Discovery_Input (Fields); end if;
             if Is_Initialization_Audit (Id) then Initialization_Input (Fields); end if;
          if Is_Onboarding_Audit (Id) then Onboarding_Input (Fields); end if;
+         if Is_Snapshot_Audit (Id) then Snapshot_Input (Fields); end if;
             if Task_Ids.Contains (Id) then
                declare
                   Value : F.Records.Item;
@@ -3926,6 +4041,8 @@ procedure Phase12_Native is
       F.Stores.Close (Native);
    end Prepare_Onboarding_Audit;
 
+   procedure Prepare_Snapshot_Audit is separate;
+
    procedure Prepare_Baseline_Audit is
       Root : constant String := Ada.Command_Line.Argument (3);
       Repair : constant Boolean := Ada.Command_Line.Argument (1) = "repair-component";
@@ -4391,16 +4508,18 @@ procedure Phase12_Native is
 
    function Is_Proof_Audit
      (Safety, Config_Audit, Deployment_Audit, Installation_Audit,
-      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit : Boolean)
+      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit, Snapshot_Audit : Boolean)
       return Boolean is
      (Safety or else Config_Audit or else Deployment_Audit or else Installation_Audit
-      or else Service_Audit or else Discovery_Audit or else Initialization_Audit or else Onboarding_Audit);
+      or else Service_Audit or else Discovery_Audit or else Initialization_Audit or else Onboarding_Audit
+      or else Snapshot_Audit);
 
    function Proof_Kind
      (Config_Audit, Deployment_Audit, Installation_Audit,
-      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit : Boolean)
+      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit, Snapshot_Audit : Boolean)
       return String is
-     (if Onboarding_Audit then Onboarding_Kind elsif Initialization_Audit then Initialization_Kind
+     (if Snapshot_Audit then Snapshot_Kind
+      elsif Onboarding_Audit then Onboarding_Kind elsif Initialization_Audit then Initialization_Kind
       elsif Discovery_Audit then Discovery_Kind
       elsif Service_Audit then Service_Kind
       elsif Installation_Audit then Installation_Kind
@@ -4409,9 +4528,10 @@ procedure Phase12_Native is
 
    function Proof_Document
      (Config_Audit, Deployment_Audit, Installation_Audit,
-      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit : Boolean)
+      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit, Snapshot_Audit : Boolean)
       return String is
-     (if Onboarding_Audit then Onboarding_Document elsif Initialization_Audit then Initialization_Document
+     (if Snapshot_Audit then Snapshot_Document
+      elsif Onboarding_Audit then Onboarding_Document elsif Initialization_Audit then Initialization_Document
       elsif Discovery_Audit then Discovery_Document
       elsif Service_Audit then Service_Document
       elsif Installation_Audit then Installation_Document
@@ -4420,7 +4540,8 @@ procedure Phase12_Native is
 
    function Allowed_Verification_Id
      (Id : String; Component, Safety, Config_Audit, Deployment_Audit, Installation_Audit,
-      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit : Boolean) return Boolean is
+      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit, Snapshot_Audit : Boolean)
+      return Boolean is
      (Id in "TASK-1200-01" | "TASK-1200-02" | "TASK-1200-03" or else Component
       or else (Safety and then Id = Safety_Id) or else (Config_Audit and then Id = Config_Id)
       or else (Deployment_Audit and then Id = Deployment_Id)
@@ -4428,13 +4549,14 @@ procedure Phase12_Native is
       or else (Service_Audit and then Id = Service_Id)
       or else (Discovery_Audit and then Id = Discovery_Id)
       or else (Initialization_Audit and then Id = Initialization_Id)
-      or else (Onboarding_Audit and then Id = Onboarding_Id));
+      or else (Onboarding_Audit and then Id = Onboarding_Id)
+      or else (Snapshot_Audit and then Id = Snapshot_Id));
 
    procedure Verify
      (Id : String; Safety : Boolean := False; Config_Audit : Boolean := False;
       Deployment_Audit : Boolean := False; Installation_Audit : Boolean := False;
       Service_Audit : Boolean := False; Discovery_Audit : Boolean := False; Initialization_Audit : Boolean := False;
-      Onboarding_Audit : Boolean := False) is
+      Onboarding_Audit : Boolean := False; Snapshot_Audit : Boolean := False) is
       Change : F.Stores.Transaction;
       Evidence : Unbounded_String;
       Passed : Boolean;
@@ -4443,17 +4565,17 @@ procedure Phase12_Native is
       Proof_Audit : constant Boolean :=
         Is_Proof_Audit
           (Safety, Config_Audit, Deployment_Audit, Installation_Audit,
-      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit);
+      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit, Snapshot_Audit);
       Audit_Work : constant Boolean := Id = "TASK-1200-03" or else Component or else Proof_Audit;
       Kind : constant String :=
         (if Proof_Audit then
            Proof_Kind (Config_Audit, Deployment_Audit, Installation_Audit,
-      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit)
+      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit, Snapshot_Audit)
          elsif Component then Component_Kind (Id) else Baseline_Kind);
       Audit : constant String :=
         (if Proof_Audit then
            Proof_Document (Config_Audit, Deployment_Audit, Installation_Audit,
-      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit)
+      Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit, Snapshot_Audit)
          elsif Component then Component_Document (Id) else "docs/phase12/baseline-audit.md");
       Profile : constant String :=
         (if Component or else Proof_Audit then Kind
@@ -4461,7 +4583,7 @@ procedure Phase12_Native is
    begin
       Check (Allowed_Verification_Id
                (Id, Component, Safety, Config_Audit, Deployment_Audit, Installation_Audit,
-                Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit),
+                Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit, Snapshot_Audit),
              "registration verification cannot certify other implementation tasks");
       if Audit_Work then
          declare
@@ -4486,6 +4608,7 @@ procedure Phase12_Native is
             if Discovery_Audit then Check_Captured_Discovery_Work; end if;
             if Initialization_Audit then Check_Captured_Initialization_Work; end if;
             if Onboarding_Audit then Check_Captured_Onboarding_Work; end if;
+            if Snapshot_Audit then Check_Captured_Snapshot_Work; end if;
             Check (F.Records.Get (Definition, "kind") = Kind
                    and then F.Records.Get (Settings, "scalar.task.profile." & Kind) = Profile
                    and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Kind))
@@ -4741,6 +4864,45 @@ procedure Phase12_Native is
       return True;
    end Run_Onboarding_Command;
 
+   function Run_Snapshot_Command return Boolean is
+   begin
+      if Ada.Command_Line.Argument_Count = 6
+        and then Ada.Command_Line.Argument (1) = "prepare-snapshot"
+      then
+         Prepare_Snapshot_Audit;
+      elsif Ada.Command_Line.Argument_Count = 4
+        and then Ada.Command_Line.Argument (1) = "verify-snapshot"
+      then
+         Validate (Ada.Command_Line.Argument (2));
+         F.Stores.Open_To_Read (Native, Ada.Command_Line.Argument (3), Status);
+         Must ("open read-only captured snapshot preflight");
+         Check_Captured_Snapshot_Work;
+         F.Stores.Close (Native);
+         Open_Project (Ada.Command_Line.Argument (3), Ada.Command_Line.Argument (4));
+         Register;
+         Check_Consistency;
+         Verify (Snapshot_Id, Snapshot_Audit => True);
+         F.Stores.Close (Native);
+      elsif Ada.Command_Line.Argument_Count = 3
+        and then Ada.Command_Line.Argument (1) in "check-snapshot-owner" | "check-snapshot-audit"
+      then
+         if Ada.Command_Line.Argument (1) = "check-snapshot-owner" then
+            declare
+               Checked : constant Phase12_Snapshot.Binding :=
+                 Phase12_Snapshot.Verify (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+            begin
+               Ada.Text_IO.Put_Line ("qualified snapshot owner checked: " & To_String (Checked.Revision));
+            end;
+         else
+            Phase12_Snapshot.Verify_Audit (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+            Ada.Text_IO.Put_Line ("qualified snapshot audit independently checked; no production credit");
+         end if;
+      else
+         return False;
+      end if;
+      return True;
+   end Run_Snapshot_Command;
+
    procedure Run_Receipt_Command (Handled : out Boolean) is
    begin
       Handled := True;
@@ -4810,7 +4972,7 @@ procedure Phase12_Native is
             Phase12_Deployment.Verify_Audit (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
             Ada.Text_IO.Put_Line ("qualified deployment audit independently checked; no production credit");
          end if;
-      elsif Run_Onboarding_Command then
+      elsif Run_Snapshot_Command or else Run_Onboarding_Command then
          null;
       elsif Run_Initialization_Command then
          null;
@@ -4954,6 +5116,9 @@ begin
       return;
    end if;
    Check (Ada.Command_Line.Argument_Count >= 4, "native registration requires project and template");
+   if Ada.Command_Line.Argument (1) = "verify" and then Ada.Command_Line.Argument (5) = Snapshot_Id then
+      Check (False, "registration verification cannot certify the snapshot audit");
+   end if;
    Open_Project (Ada.Command_Line.Argument (3), Ada.Command_Line.Argument (4));
    if Ada.Command_Line.Argument (1) = "repair-registration" then Repair_Duplicates; end if;
    Register;
