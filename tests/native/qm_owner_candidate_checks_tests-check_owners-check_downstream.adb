@@ -1,3 +1,5 @@
+with Quality_Manager.Storage.Portfolio.Reports;
+with Quality_Manager.CLI;
 with Quality_Manager.Storage.Portfolio.Scheduling;
 with Quality_Manager.Storage.Portfolio.Downstream;
 with GNAT.OS_Lib;
@@ -20,6 +22,58 @@ procedure Check_Downstream (Accepted : C.Evidence; Original_Fence : Interfaces.U
    type Scenario is (Missing, Failed, Foreign, Unsupported, Duplicate, Expired, Passing);
    Mode : Scenario;
    Count : Natural;
+
+   procedure Check_Reports (Valid : Boolean) is
+      package Reports renames G.Reports;
+      Coordinator_Id : constant String := S.Identity (Store);
+      function Query (Action, Id, Qualification : String) return String is
+         Args : Quality_Manager.CLI.Argument_Vectors.Vector :=
+           [Action, "--database", Coordinator, "--coordinator", Coordinator_Id, "--assessment",
+            To_String (Quality_Identity), "--generation", "1", "--registry", Quality,
+            "--candidate", Id, "--work", To_String (Work.Work_Id)];
+      begin
+         if Action = "verify" then
+            Args.Append ("--qualification");
+            Args.Append (Qualification);
+         end if;
+         return Reports.Run (Args);
+      end Query;
+
+      Id : constant String := To_String (Accepted.Candidate_Id);
+      Receipt : constant String := To_String (Digest);
+      procedure Refuse (Action, Candidate_Key, Key : String) is
+      begin
+         declare
+            Output : constant String := Query (Action, Candidate_Key, Key);
+         begin
+            raise Program_Error with "unexpected evidence " & Output;
+         end;
+      exception
+         when G.Unavailable => null;
+      end Refuse;
+   begin
+      S.Close (Store, Result);
+      Must ("close before read-only dependency reports");
+      if Valid then
+         declare
+            Impact : constant String := Query ("impact", Id, "");
+            Verification : constant String := Query ("verify", Id, Receipt);
+         begin
+            pragma Assert (Ada.Strings.Fixed.Index (Impact, Id) > 0
+                           and then Ada.Strings.Fixed.Index (Impact, """mandatory_consumers"":[") > 0
+                           and then Ada.Strings.Fixed.Index (Verification, """verified"":true") > 0
+                           and then Ada.Strings.Fixed.Index (Verification, Receipt) > 0
+                           and then Ada.Strings.Fixed.Index (Verification, """evidence"":""peer""") > 0
+                           and then Ada.Strings.Fixed.Index (Verification, """evidence"":""consumer""") > 0);
+         end;
+         Refuse ("impact", String'(1 .. 64 => '0'), "");
+         Refuse ("verify", Id, String'(1 .. 64 => '0'));
+      else
+         Refuse ("verify", Id, Receipt);
+      end if;
+      S.Open (Store, Coordinator, True, Result);
+      Must ("reopen after read-only dependency reports");
+   end Check_Reports;
 
    procedure Register (Name : String) is
       Path : constant String := Root & "/" & Name;
@@ -134,8 +188,10 @@ begin
    pragma Assert (GNAT.SHA256.Digest (To_String (Document)) = Packet.Gates (Q.Impact).Evidence_Digest);
    S.Record_Qualification (Store, Q.Encode (Packet), Now, Digest, Result);
    Must ("record downstream qualification");
+   Check_Reports (True);
    Jobs.Release (Store, Held, Result);
    Must ("release downstream closure");
+   Check_Reports (False);
    S.Read_Impact (Store, Work.Project, Packet.Gates (Q.Impact), Document, Result);
    pragma Assert (Result.Kind = Quality_Manager.Results.Stale_Evidence and then Length (Document) = 0);
    Jobs.Reserve (Store, 1, Quality, To_String (Work.Work_Id), "owner-fixture", Now + 3_600, Held, Result);

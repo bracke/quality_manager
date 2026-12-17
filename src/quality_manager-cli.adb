@@ -87,6 +87,7 @@ package body Quality_Manager.CLI is
       & "  authorize-integration --database STORE --request FILE --format json" & ASCII.LF
       & "  authorize-recovery --database STORE --request FILE --format json" & ASCII.LF
       & "            recheck already prepared independent integration authority" & ASCII.LF
+      & "  dependencies refresh|show|graph|impact|verify (see dependencies --help)" & ASCII.LF
       & "  help      show this help" & ASCII.LF
       & "  version   show the application version");
 

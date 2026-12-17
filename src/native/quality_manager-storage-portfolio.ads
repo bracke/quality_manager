@@ -27,8 +27,9 @@ package Quality_Manager.Storage.Portfolio is
 
    function Capture
      (Item : in out Store; Generation : Positive; Database_Path, Expected_Id : String;
-      Extra : Contexts := []) return Graph;
+      Extra : Contexts := []; Persist : Boolean := True) return Graph;
    --  Include every nonremoved registration and optional scoped subcrates.
+   --  Persist => False inspects current owner inputs without writing a generation.
    --  Generation starts at one. Exact replay succeeds, gaps and conflicts fail.
    function Read (Item : in out Store; Generation : Positive; Expected_Id : String) return Graph;
    --  Load historical evidence without consulting mutable source trees.

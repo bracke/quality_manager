@@ -1,3 +1,7 @@
+with Ada.Directories;
+with Hostkit;
+with Hostkit.Host;
+with Hostkit.Process;
 with Ada.Command_Line;
 with Ada.Calendar;
 with Ada.Calendar.Conversions;
@@ -360,7 +364,27 @@ procedure Main is
          Report_Failure;
       end if;
    end Run_Approval_Command;
+   procedure Dependencies is
+      Program : constant String :=
+        Ada.Directories.Containing_Directory (Hostkit.Host.Executable_Path) & "/qm_dependencies";
+      Args : Hostkit.String_Vectors.Vector;
+      Status : Integer;
+   begin
+      for J in 2 .. Ada.Command_Line.Argument_Count loop
+         Args.Append (To_Unbounded_String (Ada.Command_Line.Argument (J)));
+      end loop;
+      if not Hostkit.Process.Is_Runnable (Program) then
+         Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, "cannot start the adjacent qm_dependencies executable");
+         Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
+      elsif not Hostkit.Process.Run (Program, Args, Status) or else Status /= 0 then
+         Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
+      end if;
+   end Dependencies;
 begin
+   if Ada.Command_Line.Argument_Count > 0 and then Ada.Command_Line.Argument (1) = "dependencies" then
+      Dependencies;
+      return;
+   end if;
    for Index in 1 .. Ada.Command_Line.Argument_Count loop
       Arguments.Append (Ada.Command_Line.Argument (Index));
    end loop;

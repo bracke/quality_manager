@@ -1,3 +1,4 @@
+with Quality_Manager.Storage.Portfolio.Algorithms;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Strings.Fixed;
 with Ada_Quality.Reporting.Snapshots;
@@ -143,7 +144,7 @@ package body Quality_Manager.Storage.Portfolio is
 
    function Capture
      (Item : in out Store; Generation : Positive; Database_Path, Expected_Id : String;
-      Extra : Contexts := []) return Graph is
+      Extra : Contexts := []; Persist : Boolean := True) return Graph is
       Lock : Capture_Lock;
       pragma Unreferenced (Lock);
       Guard : constant S.Guard := S.Hold (Database_Path, Expected_Id);
@@ -185,7 +186,13 @@ package body Quality_Manager.Storage.Portfolio is
       Require (Used = Extra'Length and then not Value.Nodes.Is_Empty);
       Data := Encode (Value);
       for Node of Value.Nodes loop Require (AQ.Current (Node.Source)); end loop;
-      Graph_Generation (Item, Generation, True, Data, Status);
+      if not Persist then return Value; end if;
+      declare
+         Checked : constant Algorithms.Analysis := Algorithms.Analyze (Value);
+         pragma Unreferenced (Checked);
+      begin
+         Graph_Generation (Item, Generation, True, Data, Status);
+      end;
       if Status.Kind /= Results.Success then raise Unavailable with Results.Message (Status); end if;
       return Value;
    exception
