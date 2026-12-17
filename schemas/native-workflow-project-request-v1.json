@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quality-manager:native-workflow-project-request-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "native-workflow-project-request"
+    },
+    "project_path": {
+      "type": "string",
+      "pattern": "^/",
+      "minLength": 2,
+      "maxLength": 4096
+    },
+    "expected_project_identity": {
+      "type": "string",
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "project_path",
+    "expected_project_identity"
+  ]
+}

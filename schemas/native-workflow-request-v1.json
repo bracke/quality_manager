@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Native workflow SDK request v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "kind", "action", "project_path", "expected_state",
+    "expected_project_identity", "operation_binding", "templates_root",
+    "generic_sha256", "development_sha256", "expected_plan_sha256", "allow_create"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "kind": {"const": "native-workflow-request-v1"},
+    "action": {"enum": ["inspect", "plan", "initialize"]},
+    "project_path": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "expected_state": {"enum": ["unknown", "missing", "existing"]},
+    "expected_project_identity": {"type": "string", "maxLength": 128},
+    "operation_binding": {"type": "string", "maxLength": 64},
+    "templates_root": {"type": "string", "maxLength": 4096},
+    "generic_sha256": {"type": "string", "maxLength": 64},
+    "development_sha256": {"type": "string", "maxLength": 64},
+    "expected_plan_sha256": {"type": "string", "maxLength": 64},
+    "allow_create": {"type": "boolean", "default": false}
+  },
+  "$comment": "The trusted coordinator validates independent policy and exact authorization before setting allow_create. Inspection grants no creation authority. Creation requires exact SHA-256 template and prepared-plan evidence, a stable operation binding, and a missing native state. All identities and scope are checked semantically by the supported SDK adapter."
+}

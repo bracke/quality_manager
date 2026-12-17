@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quality-manager:native-workflow-plan-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "native-workflow-plan"
+    },
+    "request_path": {
+      "type": "string",
+      "pattern": "^/",
+      "minLength": 2,
+      "maxLength": 4096
+    },
+    "request_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "policy_path": {
+      "type": "string",
+      "pattern": "^/",
+      "minLength": 2,
+      "maxLength": 4096
+    },
+    "policy_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "request_json": {
+      "type": "string",
+      "maxLength": 65536
+    },
+    "native_request_json": {
+      "type": "string",
+      "maxLength": 65536
+    },
+    "observation_json": {
+      "type": "string",
+      "maxLength": 65536
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "request_path",
+    "request_sha256",
+    "policy_path",
+    "policy_sha256",
+    "request_json",
+    "native_request_json",
+    "observation_json"
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:quality-manager:native-workflow-policy-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "native-workflow-policy"
+    },
+    "project_path": {
+      "type": "string",
+      "pattern": "^/",
+      "minLength": 2,
+      "maxLength": 4096
+    },
+    "coordinator_database": {
+      "type": "string",
+      "pattern": "^/",
+      "minLength": 2,
+      "maxLength": 4096
+    },
+    "coordinator_identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "helper_path": {
+      "type": "string",
+      "pattern": "^/",
+      "minLength": 2,
+      "maxLength": 4096
+    },
+    "helper_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "templates_root": {
+      "type": "string",
+      "pattern": "^/",
+      "minLength": 2,
+      "maxLength": 4096
+    },
+    "generic_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "development_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "sdk_revision": {
+      "const": "5d6137576611350327a96837c9630f16f87ffe1b"
+    },
+    "operator_public_key": {
+      "type": "string",
+      "pattern": "^/",
+      "minLength": 2,
+      "maxLength": 4096
+    },
+    "operator_public_key_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "maximum_grant_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    },
+    "activation": {
+      "const": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "project_path",
+    "coordinator_database",
+    "coordinator_identity",
+    "helper_path",
+    "helper_sha256",
+    "templates_root",
+    "generic_sha256",
+    "development_sha256",
+    "sdk_revision",
+    "operator_public_key",
+    "operator_public_key_sha256",
+    "maximum_grant_seconds",
+    "activation"
+  ]
+}

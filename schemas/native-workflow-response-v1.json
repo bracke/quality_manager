@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Native workflow SDK response v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "kind", "sdk_revision", "action", "project_path", "state", "status",
+    "project_identity", "configuration_fingerprint", "plan_sha256", "created_here",
+    "initialization_operation", "initialization_plan", "write_scope"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "kind": {"const": "native-workflow-response-v1"},
+    "sdk_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "action": {"type": "string", "maxLength": 16},
+    "project_path": {"type": "string", "maxLength": 4096},
+    "state": {"enum": ["missing", "existing", "planned", "initialized", "adopted", "refused"]},
+    "status": {
+      "enum": [
+        "success", "invalid_request", "missing_evidence", "identity_mismatch",
+        "authorization_required", "stale_plan", "partial_state", "incompatible_contract", "owner_failure"
+      ]
+    },
+    "project_identity": {"type": "string", "maxLength": 128},
+    "configuration_fingerprint": {"type": "string", "maxLength": 16},
+    "plan_sha256": {"type": "string", "maxLength": 64},
+    "created_here": {"type": "boolean"},
+    "initialization_operation": {"type": "string", "maxLength": 64},
+    "initialization_plan": {"type": "string", "maxLength": 64},
+    "write_scope": {"const": "native_state_only"}
+  },
+  "$comment": "Persistent project identity, configuration fingerprint and initialization markers come from the owner SDK. Missing evidence is never success. Adopted means read-only confirmation of this exact operation and plan; it does not mean a new creation. Native project identifiers are distinct from Ada Quality database UUIDs."
+}
