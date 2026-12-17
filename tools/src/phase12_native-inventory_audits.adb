@@ -13,10 +13,12 @@ package body Inventory_Audits is
          when Invalidation_Review => "TASK-036",
          when Drill_Review => "TASK-032",
          when Overlay_Review => "TASK-037",
-         when Downstream_Review => "TASK-038");
+         when Downstream_Review => "TASK-038",
+         when Scheduling_Review => "TASK-039");
    function Proof_Path (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-proof.json");
    function Frozen (K : Review) return String is
      (if K = Drill_Review then "b933679c0a4466a974a99aa524d14c4c2acbb82c787059720ffcf7b01f7cecfb"
+      elsif K = Scheduling_Review then "0405b1631251d7c18ff16f7d9620e9c70cd77095978a80216aedd31b1657835e"
       elsif K = Downstream_Review then "9a49d98220d347f3d03bab422710aed65b413f4ea716c96d9d7cf0a2c802556d"
       elsif K = Overlay_Review then "6628dedaa7a976b52377ff92226b73891eb2671c18d0982b49dfd85370088183"
       elsif K = Restore_Review then "f1b3afe10fb7110f6c3caf1e873f7db88c868245ffddc25c2d0e6f9ded9cefe4"
@@ -36,7 +38,8 @@ package body Inventory_Audits is
          when Invalidation_Review => Id (Algorithms_Review),
          when Drill_Review => Id (Restore_Review),
          when Overlay_Review => Id (Invalidation_Review),
-         when Downstream_Review => Id (Overlay_Review));
+         when Downstream_Review => Id (Overlay_Review),
+         when Scheduling_Review => Id (Downstream_Review));
    function Prior_Audit (K : Review) return String is
      (case K is
          when Backup_Review => Snapshot_Document, when Dependency_Review => Safety_Document,
@@ -46,7 +49,8 @@ package body Inventory_Audits is
          when Invalidation_Review => Audit (Algorithms_Review),
          when Drill_Review => Audit (Restore_Review),
          when Overlay_Review => Audit (Invalidation_Review),
-         when Downstream_Review => Audit (Overlay_Review));
+         when Downstream_Review => Audit (Overlay_Review),
+         when Scheduling_Review => Audit (Downstream_Review));
    function Prior_Call (K : Review) return String is
      (case K is
          when Backup_Review => "INV-000030", when Dependency_Review => "INV-000022",
@@ -56,7 +60,8 @@ package body Inventory_Audits is
          when Invalidation_Review => "INV-000036",
          when Drill_Review => "INV-000037",
          when Overlay_Review => "INV-000038",
-         when Downstream_Review => "INV-000041");
+         when Downstream_Review => "INV-000041",
+         when Scheduling_Review => "INV-000042");
    function Binding (K : Review) return String is
      (Id (K) & " " & Key (K) & " " & Prior (K) & " " & Prior_Call (K)
       & " production_credit=false activation_authorized=false");
@@ -128,7 +133,9 @@ package body Inventory_Audits is
              and then Field ("native_id") = Key (K)
              and then Field ("prior_sha256") = GNAT.SHA256.Digest (Read_Text (Prior_Audit (K)))
              and then Field ("coverage_sha256") = GNAT.SHA256.Digest (Summary), "changed qualification evidence");
-      if K in Drill_Review | Overlay_Review | Downstream_Review then Producer ("ada_quality"); end if;
+      if K in Drill_Review | Overlay_Review | Downstream_Review | Scheduling_Review then
+         Producer ("ada_quality");
+      end if;
       if K = Drill_Review then
          Producer ("improve");
          Producer ("ada_quality_summary");
@@ -167,17 +174,20 @@ package body Inventory_Audits is
                 (case K is
                     when Drill_Review => "discov", when Overlay_Review => "candidate",
                     when Downstream_Review => "mandatory",
+                    when Scheduling_Review => "priorit",
                     when Restore_Review => "restore", when Invalidation_Review => "mutable",
                     when Schedule_Review => "retention", when Algorithms_Review => "closure", when others => "git"),
                 (case K is
                     when Drill_Review => "assessment", when Overlay_Review => "local",
                     when Downstream_Review => "consumer",
+                    when Scheduling_Review => "lease",
                     when Restore_Review => "staging", when Invalidation_Review => "archive",
                     when Schedule_Review => "prun", when Algorithms_Review => "cycle",
                     when Backup_Review => "uuid", when Publication_Review => "manifest", when others => "mutable"),
                 (case K is
                     when Drill_Review => "replay", when Overlay_Review => "manifest",
                     when Downstream_Review => "integration",
+                    when Scheduling_Review => "graph",
                     when Restore_Review => "identity", when Invalidation_Review => "evidence",
                     when Schedule_Review => "preview", when Algorithms_Review => "reverse",
                     when Backup_Review => "candidate", when Publication_Review => "atomic", when others => "archive")])
@@ -316,7 +326,8 @@ package body Inventory_Audits is
             when Invalidation_Review => Kind (Algorithms_Review),
             when Drill_Review => Kind (Restore_Review),
             when Overlay_Review => Kind (Invalidation_Review),
-            when Downstream_Review => Kind (Overlay_Review));
+            when Downstream_Review => Kind (Overlay_Review),
+            when Scheduling_Review => Kind (Downstream_Review));
       Required_Key : constant String :=
         (case K is
             when Backup_Review => "TASK-027", when Dependency_Review => "TASK-019",
@@ -326,7 +337,8 @@ package body Inventory_Audits is
             when Invalidation_Review => Key (Algorithms_Review),
             when Drill_Review => Key (Restore_Review),
             when Overlay_Review => Key (Invalidation_Review),
-            when Downstream_Review => Key (Overlay_Review));
+            when Downstream_Review => Key (Overlay_Review),
+            when Scheduling_Review => Key (Downstream_Review));
       procedure Prerequisites is
          Expected_Generation : constant String := (if K = Downstream_Review then "2" else "1");
          Task_Definition : F.Records.Item;
@@ -544,6 +556,7 @@ package body Inventory_Audits is
             elsif K = Publication_Review then "Explain manifest checks, Git evidence, SHA-256 and atomic rename. "
             elsif K = Graph_Review then "Explain mutable Git, archive identities, SHA-256 and generation evidence. "
             elsif K = Drill_Review then "Explain discovery, assessment, restore replay and SHA-256 evidence. "
+            elsif K = Scheduling_Review then "Explain priority, lease and graph checks. Include SHA-256 evidence. "
             elsif K = Downstream_Review then "Include the words mandatory consumer integration and SHA-256 evidence. "
             elsif K = Overlay_Review then "Explain candidate isolation, local pins, manifest and SHA-256 evidence. "
             elsif K = Restore_Review then "Explain restore staging, identity checks and SHA-256 evidence. "

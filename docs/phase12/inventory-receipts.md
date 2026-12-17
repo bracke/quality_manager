@@ -32,8 +32,11 @@ overlay retry, TASK-037 generation 2 and INV-000041. The controller checks
 that exact generation and the captured audit before admission. See
 [mandatory consumer qualification](downstream-qualification.md).
 
+The [scheduling audit](portfolio-scheduling.md) (TASK-12C-07, TASK-039)
+requires TASK-038 generation 1 and INV-000042.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
-`algorithms`, `restore`, `invalidation`, `drill`, `overlay` or `downstream` for NAME.
+`algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream` or `scheduling` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
