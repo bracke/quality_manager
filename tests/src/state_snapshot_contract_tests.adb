@@ -945,6 +945,7 @@ procedure State_Snapshot_Contract_Tests is
               Natural (A.Lookup (Second, KX, True, False).Length) = 2, "external dependency missing");
    end Check_Algorithms;
 
+   procedure Check_Orchestration (Item : in out Fixture) is separate;
    procedure Check_Reports (Item : in out Fixture) is separate;
    procedure Check_Scheduling (Item : in out Fixture) is separate;
    procedure Check_Recovery (Item : in out Fixture) is separate;
@@ -953,6 +954,7 @@ procedure State_Snapshot_Contract_Tests is
       Result : constant AUnit.Test_Suites.Access_Test_Suite := new AUnit.Test_Suites.Test_Suite;
    begin
       Result.Add_Test (Caller.Create ("clean observation and disaster recovery replay", Check_Recovery'Access));
+      Result.Add_Test (Caller.Create ("cyclic pins, refusal, restart and drift", Check_Orchestration'Access));
       Result.Add_Test (Caller.Create ("dependency CLI reports and identity checks", Check_Reports'Access));
       Result.Add_Test (Caller.Create ("fenced dependency scheduling", Check_Scheduling'Access));
       Result.Add_Test (Caller.Create ("bounded deterministic portfolio queries", Check_Algorithms'Access));
