@@ -20,8 +20,15 @@ and INV-000033. The invalidation audit (TASK-12C-04, TASK-036) requires
 TASK-035 generation 1 and INV-000036. See the [staging and evidence
 contract](restore-and-invalidation.md).
 
+The drill audit (TASK-12B-13, TASK-032) checks all four generation 1
+prerequisites. They are TASK-023 INV-000026, TASK-026 INV-000029,
+TASK-030 INV-000035 and TASK-031 INV-000037. The overlay audit
+(TASK-12C-05, TASK-037) requires TASK-036 generation 1 and INV-000038.
+Both validate the upstream source manifests listed in their receipts.
+See [observation and overlays](observation-drill-and-overlays.md).
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
-`algorithms`, `restore` or `invalidation` for NAME.
+`algorithms`, `restore`, `invalidation`, `drill` or `overlay` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 

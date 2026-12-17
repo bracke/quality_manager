@@ -10,10 +10,14 @@ package body Inventory_Audits is
          when Publication_Review => "TASK-029", when Graph_Review => "TASK-034",
          when Schedule_Review => "TASK-030", when Algorithms_Review => "TASK-035",
          when Restore_Review => "TASK-031",
-         when Invalidation_Review => "TASK-036");
+         when Invalidation_Review => "TASK-036",
+         when Drill_Review => "TASK-032",
+         when Overlay_Review => "TASK-037");
    function Proof_Path (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-proof.json");
    function Frozen (K : Review) return String is
-     (if K = Restore_Review then "f1b3afe10fb7110f6c3caf1e873f7db88c868245ffddc25c2d0e6f9ded9cefe4"
+     (if K = Drill_Review then "b933679c0a4466a974a99aa524d14c4c2acbb82c787059720ffcf7b01f7cecfb"
+      elsif K = Overlay_Review then "6628dedaa7a976b52377ff92226b73891eb2671c18d0982b49dfd85370088183"
+      elsif K = Restore_Review then "f1b3afe10fb7110f6c3caf1e873f7db88c868245ffddc25c2d0e6f9ded9cefe4"
       elsif K = Invalidation_Review then "b6cb696d7240bc7f9bbc578e2110f1e0ec0b21bf6a1fb631521bf96cd2ad61af"
       elsif K = Schedule_Review then "1877eb4b089f262307ba201447433915e3f6c147dec32c17b200a2662c445e69"
       elsif K = Algorithms_Review then "764ed27e02ee98195f3683fc94be3e29645b2aa846c7d0a5e66d40cf3e4e927d"
@@ -27,21 +31,27 @@ package body Inventory_Audits is
          when Publication_Review => Id (Backup_Review), when Graph_Review => Id (Dependency_Review),
          when Schedule_Review => Id (Publication_Review), when Algorithms_Review => Id (Graph_Review),
          when Restore_Review => Id (Publication_Review),
-         when Invalidation_Review => Id (Algorithms_Review));
+         when Invalidation_Review => Id (Algorithms_Review),
+         when Drill_Review => Id (Restore_Review),
+         when Overlay_Review => Id (Invalidation_Review));
    function Prior_Audit (K : Review) return String is
      (case K is
          when Backup_Review => Snapshot_Document, when Dependency_Review => Safety_Document,
          when Publication_Review => Audit (Backup_Review), when Graph_Review => Audit (Dependency_Review),
          when Schedule_Review => Audit (Publication_Review), when Algorithms_Review => Audit (Graph_Review),
          when Restore_Review => Audit (Publication_Review),
-         when Invalidation_Review => Audit (Algorithms_Review));
+         when Invalidation_Review => Audit (Algorithms_Review),
+         when Drill_Review => Audit (Restore_Review),
+         when Overlay_Review => Audit (Invalidation_Review));
    function Prior_Call (K : Review) return String is
      (case K is
          when Backup_Review => "INV-000030", when Dependency_Review => "INV-000022",
          when Publication_Review => "INV-000031", when Graph_Review => "INV-000032",
          when Schedule_Review => "INV-000033", when Algorithms_Review => "INV-000034",
          when Restore_Review => "INV-000033",
-         when Invalidation_Review => "INV-000036");
+         when Invalidation_Review => "INV-000036",
+         when Drill_Review => "INV-000037",
+         when Overlay_Review => "INV-000038");
    function Binding (K : Review) return String is
      (Id (K) & " " & Key (K) & " " & Prior (K) & " " & Prior_Call (K)
       & " production_credit=false activation_authorized=false");
@@ -98,6 +108,11 @@ package body Inventory_Audits is
       Bytes : constant String := Read_Text (Proof);
       Summary : constant String := Read_Text ("docs/phase12/" & Label (K) & "-inventory-coverage.txt");
       function Field (Name : String) return String is (Doc.As_String (Doc.Member (Doc.Root, Name)));
+      procedure Producer (Name : String) is
+      begin
+         Check_Source ("/home/bent/Projekte/Ada/" & Name, Field (Name & "_revision"), Field (Name & "_sha256"),
+                       Natural (Doc.As_Integer (Doc.Member (Doc.Root, Name & "_count"))));
+      end Producer;
       function Image (Value : Natural) return String is (Ada.Strings.Fixed.Trim (Value'Image, Ada.Strings.Both));
    begin
       Check (Ada.Directories.Full_Name (Proof) = Ada.Directories.Full_Name (Proof_Path (K))
@@ -108,6 +123,16 @@ package body Inventory_Audits is
              and then Field ("native_id") = Key (K)
              and then Field ("prior_sha256") = GNAT.SHA256.Digest (Read_Text (Prior_Audit (K)))
              and then Field ("coverage_sha256") = GNAT.SHA256.Digest (Summary), "changed qualification evidence");
+      if K in Drill_Review | Overlay_Review then Producer ("ada_quality"); end if;
+      if K = Drill_Review then
+         Producer ("improve");
+         Producer ("ada_quality_summary");
+         Producer ("model_runner");
+         Check (Field ("service_sha256") = GNAT.SHA256.Digest (Read_Text (Service_Document))
+                and then Field ("onboarding_sha256") = GNAT.SHA256.Digest (Read_Text (Onboarding_Document))
+                and then Field ("schedule_sha256") = GNAT.SHA256.Digest (Read_Text (Audit (Schedule_Review))),
+                "changed recovery drill prerequisite");
+      end if;
       declare
          Counts : constant Phase12_Baseline.Coverage_Counts := Phase12_Baseline.Read_Coverage
            (Summary, Field ("source_fingerprint"), Field ("toolchain_fingerprint"));
@@ -135,13 +160,16 @@ package body Inventory_Audits is
             for Word of F.Name_Lists.Vector'
               (["sha-256", "production", "evidence",
                 (case K is
+                    when Drill_Review => "discov", when Overlay_Review => "candidate",
                     when Restore_Review => "restore", when Invalidation_Review => "mutable",
                     when Schedule_Review => "retention", when Algorithms_Review => "closure", when others => "git"),
                 (case K is
+                    when Drill_Review => "assessment", when Overlay_Review => "local",
                     when Restore_Review => "staging", when Invalidation_Review => "archive",
                     when Schedule_Review => "prun", when Algorithms_Review => "cycle",
                     when Backup_Review => "uuid", when Publication_Review => "manifest", when others => "mutable"),
                 (case K is
+                    when Drill_Review => "replay", when Overlay_Review => "manifest",
                     when Restore_Review => "identity", when Invalidation_Review => "evidence",
                     when Schedule_Review => "preview", when Algorithms_Review => "reverse",
                     when Backup_Review => "candidate", when Publication_Review => "atomic", when others => "archive")])
@@ -277,14 +305,18 @@ package body Inventory_Audits is
             when Publication_Review => Kind (Backup_Review), when Graph_Review => Kind (Dependency_Review),
             when Schedule_Review => Kind (Publication_Review), when Algorithms_Review => Kind (Graph_Review),
             when Restore_Review => Kind (Publication_Review),
-            when Invalidation_Review => Kind (Algorithms_Review));
+            when Invalidation_Review => Kind (Algorithms_Review),
+            when Drill_Review => Kind (Restore_Review),
+            when Overlay_Review => Kind (Invalidation_Review));
       Required_Key : constant String :=
         (case K is
             when Backup_Review => "TASK-027", when Dependency_Review => "TASK-019",
             when Publication_Review => Key (Backup_Review), when Graph_Review => Key (Dependency_Review),
             when Schedule_Review => Key (Publication_Review), when Algorithms_Review => Key (Graph_Review),
             when Restore_Review => Key (Publication_Review),
-            when Invalidation_Review => Key (Algorithms_Review));
+            when Invalidation_Review => Key (Algorithms_Review),
+            when Drill_Review => Key (Restore_Review),
+            when Overlay_Review => Key (Invalidation_Review));
       procedure Prerequisites is
          Task_Definition : F.Records.Item;
          Seen : Sets.Set;
@@ -300,32 +332,50 @@ package body Inventory_Audits is
                Selected := To_Unbounded_String (Task_Key);
                Check (F.Records.Get (Task_Definition, "kind") in "phase12_program" | Kind (K),
                       "inventory admission cannot replace an unrelated task kind");
-               Check (F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")).Length = 1,
+               Check (F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")).Length =
+                        (if K = Drill_Review then 4 else 1),
                       "inventory audit must retain the completed native owner prerequisite");
                for Dependency of F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")) loop
                   Check (F.Tasks.State_Of (Native, Dependency) = "complete",
                          "inventory audit waits for an incomplete native owner audit");
                   declare
                      Definition : F.Records.Item;
+                     Service : constant Boolean := K = Drill_Review and then Dependency = "TASK-023";
+                     Onboarding : constant Boolean := K = Drill_Review and then Dependency = "TASK-026";
+                     Schedule : constant Boolean := K = Drill_Review and then Dependency = Key (Schedule_Review);
+                     Expected_Key : constant String :=
+                       (if Service or Onboarding or Schedule then Dependency else Required_Key);
+                     Expected_Id : constant String :=
+                       (if Service then Service_Id elsif Onboarding then Onboarding_Id
+                        elsif Schedule then Id (Schedule_Review) else Prior (K));
+                     Expected_Kind : constant String :=
+                       (if Service then Service_Kind elsif Onboarding then Onboarding_Kind
+                        elsif Schedule then Kind (Schedule_Review) else Required_Kind);
+                     Expected_Audit : constant String :=
+                       (if Service then Service_Document elsif Onboarding then Onboarding_Document
+                        elsif Schedule then Audit (Schedule_Review) else Prior_Audit (K));
+                     Expected_Call : constant String :=
+                       (if Service then "INV-000026" elsif Onboarding then "INV-000029"
+                        elsif Schedule then "INV-000035" else Prior_Call (K));
                   begin
                      F.Tasks.Definition (Native, Dependency, Definition, Status);
                      Must ("read exact inventory prerequisite component");
-                     Check (Task_Field (Definition, "phase12_id") = Prior (K)
+                     Check (Task_Field (Definition, "phase12_id") = Expected_Id
                             and then not Seen.Contains (Task_Field (Definition, "phase12_id")),
                             "inventory prerequisite is not the unique native owner audit");
-                     Check (Dependency = Required_Key
-                            and then F.Records.Get (Definition, "kind") = Required_Kind
-                            and then F.Tasks.Gate_Names (Native, Required_Kind).Length = 7,
+                     Check (Dependency = Expected_Key
+                            and then F.Records.Get (Definition, "kind") = Expected_Kind
+                            and then F.Tasks.Gate_Names (Native, Expected_Kind).Length = 7,
                             "inventory prerequisite requires the exact seven-gate native owner audit");
                      declare
                         Runtime, Invocation : F.Records.Item;
                      begin
                         F.Stores.Read (Native, F.Tasks_Area, Dependency & ".state", Runtime, Status);
                         Must ("read exact completed owner generation");
-                        F.Stores.Read (Native, F.Invocations_Area, Prior_Call (K), Invocation, Status);
+                        F.Stores.Read (Native, F.Invocations_Area, Expected_Call, Invocation, Status);
                         Must ("read actual prerequisite model invocation");
                         Check (F.Records.Get (Runtime, "generation") = "1"
-                               and then F.Records.Get (Runtime, "changed_files") = Prior_Audit (K)
+                               and then F.Records.Get (Runtime, "changed_files") = Expected_Audit
                                and then F.Records.Get (Invocation, "schema_id") = "model.invocation"
                                and then F.Records.Get (Invocation, "task") = Dependency
                                and then F.Records.Get (Invocation, "generation") = "1"
@@ -482,6 +532,8 @@ package body Inventory_Audits is
          & (if K = Backup_Review then "Explain cooperative holds, drive UUID, Git, candidate evidence and SHA-256. "
             elsif K = Publication_Review then "Explain manifest checks, Git evidence, SHA-256 and atomic rename. "
             elsif K = Graph_Review then "Explain mutable Git, archive identities, SHA-256 and generation evidence. "
+            elsif K = Drill_Review then "Explain discovery, assessment, restore replay and SHA-256 evidence. "
+            elsif K = Overlay_Review then "Explain candidate isolation, local pins, manifest and SHA-256 evidence. "
             elsif K = Restore_Review then "Explain restore staging, identity checks and SHA-256 evidence. "
             elsif K = Invalidation_Review then "Explain mutable pins, archive isolation and SHA-256 evidence. "
             elsif K = Schedule_Review then "Explain retention, prune preview, SHA-256 evidence and lease recovery. "
