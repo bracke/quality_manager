@@ -95,6 +95,23 @@ package QM_Backup_Inventory is
       Durability_Unknown : exception;
       --  Rename succeeded but parent sync failed. Reconcile the visible leaf before retrying.
 
+      package Restoration is
+         function Stage
+           (Backup, Expected_SHA256, Runner, Destination : String; Sources : Bindings;
+            Registered : Projects) return Inventory;
+         --  Copy a verified recovery point to a fresh leaf in a separate private staging parent.
+         --  Supply trusted original database bindings and project identities in registry order.
+         --  No activation authority. Retain the original manifest digest and leaf for Recheck.
+         function Configured
+           (Config_Path, Deployment, UUID_Path, Leaf, Expected_SHA256, Destination : String;
+            Sources : Bindings; Registered : Projects) return Inventory;
+         --  Require the pinned backup volume and matching deployment bindings. Stage off that volume.
+         function Recheck
+           (Destination, Leaf, Expected_SHA256, Runner : String; Sources : Bindings;
+            Registered : Projects) return Inventory;
+         --  Reopen a rehearsal without relying on the original databases or source trees.
+      end Restoration;
+
       package Schedule is
          subtype Timestamp is Long_Long_Integer range 1 .. Long_Long_Integer'Last;
          type Action is (Preview, Tick, Prune);

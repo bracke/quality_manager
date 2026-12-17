@@ -34,4 +34,11 @@ package Quality_Manager.Storage.Portfolio is
    --  Load historical evidence without consulting mutable source trees.
    function Mutable (Edge : AQ.Dependency) return Boolean is (Edge.Origin /= AQ.Release_Archive);
    --  Detached Git checkouts still have mutable working trees.
+private
+   --  The upstream source reader opens evidence with exclusive Ada stream
+   --  handles. Serialize in-process captures before the first owner read.
+   Capture_Gate : GNAT.Semaphores.Binary_Semaphore (True, GNAT.Semaphores.Default_Ceiling);
+   type Capture_Lock is new Ada.Finalization.Limited_Controlled with null record;
+   overriding procedure Initialize (Lock : in out Capture_Lock);
+   overriding procedure Finalize (Lock : in out Capture_Lock);
 end Quality_Manager.Storage.Portfolio;

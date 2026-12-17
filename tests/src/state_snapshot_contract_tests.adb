@@ -1,3 +1,4 @@
+with Quality_Manager.Qualification;
 with Quality_Manager.Storage.Portfolio.Algorithms;
 with Quality_Manager.Storage.Portfolio;
 with Ada.Calendar.Conversions;
@@ -493,6 +494,50 @@ procedure State_Snapshot_Contract_Tests is
       begin
          Result := Pub.Verify (Base, Hash);
          Assert (Result.Evidence_Checked and then not D.Exists (Target & "/pending-point"), "unpublished point");
+         declare
+            package Restore renames Pub.Restoration;
+            Home : constant String := Root & "/rehearsal";
+            Copy : constant String := Home & "/copy";
+            Owners : B.Projects (1 .. 1) := [(U (Project), Identities (Execution))];
+            function Stage_Copy (Path : String) return B.Inventory is
+              (Restore.Stage (Base, Hash, "/usr/bin/false", Path, Inputs, Owners));
+            procedure Deny (Path : String) is
+            begin
+               Result := Stage_Copy (Path);
+               Assert (False, "unsafe restore succeeded");
+            exception
+               when B.Refused => null;
+            end Deny;
+         begin
+            D.Create_Directory (Home);
+            Assert (Hostkit.Fs.Make_Private (Home), "restore privacy");
+            Deny (Target & "/copy");
+            Owners (1).Path := U (Root & "/other");
+            Deny (Copy);
+            Owners (1).Path := U (Project);
+            Owners (1).Identity := U ("wrong");
+            Deny (Copy);
+            Owners (1).Identity := Identities (Execution);
+            Inputs (B.Assessment).Identity := U ("wrong");
+            Deny (Copy);
+            Inputs (B.Assessment).Identity := Identities (Assessment);
+            Assert (not D.Exists (Copy) and then not D.Exists (Home & "/pending-restore-copy"), "restore leak");
+            D.Create_Directory (Home & "/pending-restore-copy");
+            Deny (Copy);
+            D.Delete_Directory (Home & "/pending-restore-copy");
+            Result := Stage_Copy (Copy);
+            Assert (Result.Items.Contains ("projects/1/.git/HEAD") and then
+                    Result.Items.Contains ("projects/1/.model_runner/format.rec"), "missing restore layout");
+            Deny (Copy);
+            D.Delete_File (Copy & "/projects/1/.git/HEAD");
+            begin
+               Result := Restore.Recheck (Copy, "point", Hash, "/usr/bin/false", Inputs, Owners);
+               Assert (False, "accepted damaged restore");
+            exception
+               when B.Refused => null;
+            end;
+            Assert (Project_Tools.Files.Read_Raw_File (Head) = Original, "backup changed during restore");
+         end;
          Invalid (Base, "bad");
          Invalid (Target & "/first", Hash);
          begin
@@ -673,6 +718,24 @@ procedure State_Snapshot_Contract_Tests is
       Value, Saved : G.Graph;
       Extra : constant String := Project & "/tests";
       use type G.Graph;
+      package Checks renames G.Algorithms.Invalidation;
+      package Qual renames Quality_Manager.Qualification;
+      use type Qual.Gate_State;
+      Original, Archive : Checks.Receipt;
+      Hash : constant Unbounded_String := To_Unbounded_String (GNAT.SHA256.Digest ("test"));
+      Evidence : constant Qual.Witness :=
+        (1, Qual.Dependency_Qualifier, Qual.Satisfied, Hash, Hash, To_Unbounded_String ("proof"), Hash, 1, 100);
+      function Bind (Gen : Positive) return Checks.Receipt is
+        (Checks.Bind (DB, Gen, To_String (Identities (Assessment)), G.Algorithms.Key (Saved.Nodes.First_Element),
+                      Evidence));
+      function Current (Receipt : Checks.Receipt; Gen : Positive; Changed : Boolean := False) return Boolean is
+         Copy : Qual.Witness := Evidence;
+      begin
+         if Changed then Append (Copy.Evidence_Id, "2"); end if;
+         Checks.Revalidate (DB, Gen, To_String (Identities (Assessment)), G.Algorithms.Key (Saved.Nodes.First_Element),
+                            Receipt, Copy);
+         return Copy.State = Qual.Satisfied;
+      end Current;
       procedure Concurrent_Replay is
          task type Writer is
             entry Outcome (OK : out Boolean);
@@ -726,9 +789,13 @@ procedure State_Snapshot_Contract_Tests is
               and then G.Mutable (Saved.Nodes.First_Element.Source.Dependencies.First_Element)
               and then Capture (1) = Saved, "wrong local resolution or replay");
       Concurrent_Replay;
+      Original := Bind (1);
+      Assert (Current (Original, 1) and then not Current (Original, 1, True), "witness substitution");
       Write (Lib & "/src/body.adb", "second");
+      Assert (not Current (Original, 1), "mutable drift before capture");
       Reject (1);
       Value := Capture (2);
+      Assert (not Current (Original, 2), "historical pin change");
       Assert (Value.Nodes.First_Element.Source.Dependencies.First_Element.Source_Identity /=
               Saved.Nodes.First_Element.Source.Dependencies.First_Element.Source_Identity, "source drift missed");
       Write (Project & "/alire.toml", Manifest);
@@ -736,11 +803,14 @@ procedure State_Snapshot_Contract_Tests is
              & "name = ""library""" & LF & "version = ""1.0.0""" & LF & "[solution.state.release.origin]" & LF
              & "url = ""https://example.invalid/library.tar""" & LF
              & "hashes = [""sha256:" & String'[1 .. 64 => 'a'] & """]" & LF);
-      Value := Capture (3);
-      Assert (not G.Mutable (Value.Nodes.First_Element.Source.Dependencies.First_Element), "archive mutable");
       D.Create_Path (Extra & "/alire");
       Write (Extra & "/alire.toml", Manifest);
       D.Copy_File (Project & "/alire/alire.lock", Extra & "/alire/alire.lock");
+      Value := Capture (3);
+      Archive := Bind (3);
+      Write (Lib & "/src/body.adb", "unrelated");
+      Assert (Current (Archive, 3), "unrelated change invalidated immutable archive");
+      Assert (not G.Mutable (Value.Nodes.First_Element.Source.Dependencies.First_Element), "archive mutable");
       declare
          One : constant G.Context := (Id, To_Unbounded_String (Extra), G.AQ.Test);
          function Extend (Contexts : G.Contexts) return G.Graph is
@@ -764,6 +834,7 @@ procedure State_Snapshot_Contract_Tests is
       end;
       C.Close (DB, Status);
       C.Open (DB, To_String (Paths (Coordinator)), False, Status);
+      Assert (not Current (Archive, 3) and then Current (Archive, 4), "head or archive replay");
       Assert (G.Read (DB, 1, To_String (Identities (Assessment))) = Saved
               and then G.Read (DB, 3, To_String (Identities (Assessment))) = Value, "history changed");
       begin

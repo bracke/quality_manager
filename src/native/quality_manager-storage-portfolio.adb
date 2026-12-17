@@ -8,12 +8,6 @@ package body Quality_Manager.Storage.Portfolio is
    package S renames R.Snapshots;
    use type Results.Result_Kind;
    use type AQ.Scope;
-   --  The upstream source reader opens evidence with exclusive Ada stream
-   --  handles. Serialize in-process captures before the first owner read.
-   Capture_Gate : GNAT.Semaphores.Binary_Semaphore (True, GNAT.Semaphores.Default_Ceiling);
-   type Capture_Lock is new Ada.Finalization.Limited_Controlled with null record;
-   overriding procedure Initialize (Lock : in out Capture_Lock);
-   overriding procedure Finalize (Lock : in out Capture_Lock);
    overriding procedure Initialize (Lock : in out Capture_Lock) is
    begin
       Capture_Gate.Seize;

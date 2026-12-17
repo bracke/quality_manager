@@ -145,7 +145,49 @@ package body Publication is
       Require (M.Set_Exact_Permissions (Path, 8#600#), "cannot protect manifest");
    end Write;
 
-   function Load (Root, Leaf, Expected : String; Sync : Boolean) return Inventory is
+   function Restored_Name (Name : String; Value : Member; Count : Positive) return String is
+      function Starts (Prefix : String) return Boolean is
+        (Ada.Strings.Fixed.Index (Name, Prefix & "/") = Name'First);
+      function Tree (Prefix : String) return Boolean is (Name = Prefix or else Starts (Prefix));
+   begin
+      case Value.Kind is
+         when Configuration | Policy =>
+            declare
+               Prefix : constant String := Value.Kind'Image & "/";
+               Index : constant Positive := Positive'Value (Name (Name'First + Prefix'Length .. Name'Last));
+            begin
+               Require (Name = Prefix & Number (Index), "invalid configuration member");
+            end;
+         when Coordinator_DB => Require (Name = "databases/coordinator", "wrong coordinator role");
+         when Assessment_DB => Require (Name = "databases/assessment", "wrong assessment role");
+         when Improvement_DB => Require (Name = "databases/improvement", "wrong improvement role");
+         when Native_State | Git_Objects =>
+            for J in 1 .. Count loop
+               declare
+                  Prefix : constant String := (if Value.Kind = Native_State then "workflows/" else "git/") & Number (J);
+                  Root : constant String := "projects/" & Number (J) & "/";
+               begin
+                  if Tree (Prefix) then
+                     if Value.Kind = Native_State then
+                        return Root & F.State_Directory & Name (Name'First + Prefix'Length .. Name'Last);
+                     end if;
+                     Require ((Name = Prefix & "/HEAD" or else Name = Prefix & "/index"
+                               or else Name = Prefix & "/packed-refs" or else Tree (Prefix & "/objects")
+                               or else Tree (Prefix & "/refs") or else Tree (Prefix & "/logs")
+                               or else Tree (Prefix & "/worktrees"))
+                              and then not Tree (Prefix & "/objects/info/alternates")
+                              and then not Tree (Prefix & "/objects/info/http-alternates"), "unsafe Git member");
+                     return Root & ".git" & Name (Name'First + Prefix'Length .. Name'Last);
+                  end if;
+               end;
+            end loop;
+            raise Refused with "foreign project member";
+         when Candidate_Evidence => raise Refused with "unbound candidate data";
+      end case;
+      return Name;
+   end Restored_Name;
+
+   function Load (Root, Leaf, Expected : String; Sync : Boolean; Staged : Boolean := False) return Inventory is
       Path : constant String := Root & "/" & File_Name;
       Data : Inventory;
       Seen, Parents : Paths.Set;
@@ -176,7 +218,9 @@ package body Publication is
                   begin
                      Seen.Insert (Key);
                      if Value.Directory then
-                        Require (Child.Kind = L.Directory, "expected directory");
+                        Require (Child.Kind = L.Directory
+                                 and then (not Staged or else Permissions (Target) = Value.Mode),
+                                 "expected directory");
                      else
                         Require (Child.Kind = L.Regular_File and then Inspect (Target, Value.Kind, Value.Bytes) = Value,
                                  "changed backup member: " & Key);
@@ -218,6 +262,17 @@ package body Publication is
          IO.Close (File);
          Require (GNAT.SHA256.Digest (To_String (Buffer)) = Expected, "manifest checksum mismatch");
          Data := Decode (Leaf, To_String (Buffer));
+         if Staged then
+            declare
+               Layout : Members.Map;
+            begin
+               for Cursor in Data.Items.Iterate loop
+                  Layout.Insert (Restored_Name (Members.Key (Cursor), Members.Element (Cursor), Data.Native.Last_Index),
+                                 Members.Element (Cursor));
+               end loop;
+               Data.Items.Move (Layout);
+            end;
+         end if;
       end;
       for Cursor in Data.Items.Iterate loop
          declare
@@ -302,5 +357,6 @@ package body Publication is
       Require (Status.Kind = R.Success, "invalid publication configuration");
       return Publish (To_String (Settings.Production.Backup_Directory), Leaf, Stage'Access);
    end Publish_Configured;
+   package body Restoration is separate;
    package body Schedule is separate;
 end Publication;

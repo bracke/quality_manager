@@ -289,4 +289,5 @@ package body Quality_Manager.Storage.Portfolio.Algorithms is
       end loop;
       return Result;
    end Compare;
+   package body Invalidation is separate;
 end Quality_Manager.Storage.Portfolio.Algorithms;

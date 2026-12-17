@@ -64,7 +64,7 @@ procedure Check_Evidence
       Entries : Listing.Entry_Vectors.Vector;
       Rec : Records.Item;
    begin
-      Onboarding.Read (Store, (Sources (Assessment).Identity, Rows (Index).Id, Project.Path), Saved, Status);
+      Onboarding.Read (Store, (Sources (Assessment).Identity, Rows (Index).Id, Rows (Index).Path), Saved, Status);
       Require (Status.Kind = R.Not_Found or else (Status.Kind = R.Success and then Onboarding.Ready (Saved)
                and then Onboarding.Native_Identity (Saved) = Project.Identity), "native onboarding mismatch");
       NS.Open_To_Read (Native, Root, Error);

@@ -140,6 +140,16 @@ package body QM_Backup_Inventory is
                "incomplete or unsupported staged Git repository");
    end Check_Git;
 
+   procedure Check_Contracts is
+      type Positive_List is array (Positive range <>) of Positive;
+   begin
+      for Version of Positive_List'([C.Contract_Version, A.Contract_Version, I.Contract_Version,
+                                      N.Contract_Version, S.Contract_Version])
+      loop
+         Require (Version = 1, "unsupported snapshot contract");
+      end loop;
+   end Check_Contracts;
+
    function Gather
      (Sources : Bindings; Provided : Projects; Runner, Destination : String; Required : Requirements;
       Stage : not null access procedure (Path, Name : String; Expected : Member);
@@ -151,7 +161,6 @@ package body QM_Backup_Inventory is
       function Id (Who : Owner) return String is (To_String (Sources (Who).Identity));
       function State (Project : Binding) return String is
         (To_String (Project.Path) & "/" & Model_Runner.Framework.State_Directory);
-      type Positive_List is array (Positive range <>) of Positive;
       Projects_Seen : Paths.Set;
       Seen : array (External_Role) of Boolean := [others => False];
       Supplied : Paths.Set;
@@ -320,11 +329,7 @@ package body QM_Backup_Inventory is
          Hold_Project (Registered'First);
       end Collect_Held;
    begin
-      for Version of Positive_List'([C.Contract_Version, A.Contract_Version, I.Contract_Version,
-                                      N.Contract_Version, S.Contract_Version])
-      loop
-         Require (Version = 1, "unsupported snapshot contract");
-      end loop;
+      Check_Contracts;
       Require (Required'Length <= Maximum_Items, "excessive backup requirements");
       for Who in Owner loop
          Check_Path (Path (Who));
@@ -365,36 +370,36 @@ package body QM_Backup_Inventory is
       return Gather (Sources, Registered, "", "", Required, Stage, Maximum_Items, Maximum_Bytes);
    end Collect;
 
+   procedure Transfer (Source, Target : String; Expected : Member) is
+      Input, Output : IO.File_Type;
+      Buffer : Ada.Streams.Stream_Element_Array (1 .. 65_536);
+      Last : Ada.Streams.Stream_Element_Offset;
+      Remaining : Byte_Count := Expected.Bytes;
+   begin
+      IO.Open (Input, IO.In_File, Source, Form => "shared=no");
+      IO.Create (Output, IO.Out_File, Target);
+      while not IO.End_Of_File (Input) loop
+         IO.Read (Input, Buffer, Last);
+         Require (Last > 0 and then Byte_Count (Last) <= Remaining, "source grew while copying");
+         IO.Write (Output, Buffer (1 .. Last));
+         Remaining := Remaining - Byte_Count (Last);
+      end loop;
+      IO.Close (Input);
+      IO.Close (Output);
+      Require (Remaining = 0 and then M.Set_Exact_Permissions (Target, Expected.Mode), "incomplete staged file");
+   exception
+      when others =>
+         if IO.Is_Open (Input) then IO.Close (Input); end if;
+         if IO.Is_Open (Output) then IO.Close (Output); end if;
+         raise;
+   end Transfer;
+
    function Stage_Private
      (Sources : Bindings; Inputs : Requirements; Runner, Destination : String;
       Maximum_Items : Positive; Maximum_Bytes : Byte_Count; Pinned : M.Entry_Identity) return Inventory is
       Parent : constant String := D.Containing_Directory (Destination);
       Created : M.Entry_Identity;
       use type M.Entry_Identity;
-
-      procedure Transfer (Source, Target : String; Expected : Member) is
-         Input, Output : IO.File_Type;
-         Buffer : Ada.Streams.Stream_Element_Array (1 .. 65_536);
-         Last : Ada.Streams.Stream_Element_Offset;
-         Remaining : Byte_Count := Expected.Bytes;
-      begin
-         IO.Open (Input, IO.In_File, Source, Form => "shared=no");
-         IO.Create (Output, IO.Out_File, Target);
-         while not IO.End_Of_File (Input) loop
-            IO.Read (Input, Buffer, Last);
-            Require (Last > 0 and then Byte_Count (Last) <= Remaining, "source grew while copying");
-            IO.Write (Output, Buffer (1 .. Last));
-            Remaining := Remaining - Byte_Count (Last);
-         end loop;
-         IO.Close (Input);
-         IO.Close (Output);
-         Require (Remaining = 0 and then M.Set_Exact_Permissions (Target, Expected.Mode), "incomplete staged file");
-      exception
-         when others =>
-            if IO.Is_Open (Input) then IO.Close (Input); end if;
-            if IO.Is_Open (Output) then IO.Close (Output); end if;
-            raise;
-      end Transfer;
 
       procedure Copy (Path, Name : String; Expected : Member) is
          Target : constant String := Destination & "/" & Name;

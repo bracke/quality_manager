@@ -1,3 +1,4 @@
+with Quality_Manager.Qualification;
 with Ada.Containers.Indefinite_Ordered_Maps;
 with Ada.Containers.Indefinite_Ordered_Sets;
 
@@ -26,6 +27,23 @@ package Quality_Manager.Storage.Portfolio.Algorithms is
    --  SHA-256 over sorted reachable evidence, including the root.
    function Compare (Before, After : Analysis) return Changes;
    --  Both generations must belong to the same coordinator and assessment registry.
+   package Invalidation is
+      type Receipt is private;
+      function Bind
+        (Item : in out Store; Generation : Positive; Assessment, Consumer : String;
+         Evidence : Qualification.Witness) return Receipt;
+      --  Retain with independent Impact evidence at observation time. Refuse stale inputs.
+      procedure Revalidate
+        (Item : in out Store; Latest : Positive; Assessment, Consumer : String;
+         Original : Receipt; Evidence : in out Qualification.Witness);
+      --  Clear a passing witness if its binding, history or reachable live inputs cannot be verified.
+      --  Never grants a pass. Requalify after 64 generations.
+   private
+      type Receipt is record
+         First : Natural := 0;
+         Owner, Registry, Root, Closure, Witness : Text;
+      end record;
+   end Invalidation;
 private
    package Relations is new Ada.Containers.Indefinite_Ordered_Maps (String, Keys.Set, "=" => Keys."=");
    package Digests is new Ada.Containers.Indefinite_Ordered_Maps (String, String);
