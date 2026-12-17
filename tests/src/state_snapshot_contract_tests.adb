@@ -945,12 +945,14 @@ procedure State_Snapshot_Contract_Tests is
               Natural (A.Lookup (Second, KX, True, False).Length) = 2, "external dependency missing");
    end Check_Algorithms;
 
+   procedure Check_Scheduling (Item : in out Fixture) is separate;
    procedure Check_Recovery (Item : in out Fixture) is separate;
 
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
       Result : constant AUnit.Test_Suites.Access_Test_Suite := new AUnit.Test_Suites.Test_Suite;
    begin
       Result.Add_Test (Caller.Create ("clean observation and disaster recovery replay", Check_Recovery'Access));
+      Result.Add_Test (Caller.Create ("fenced dependency scheduling", Check_Scheduling'Access));
       Result.Add_Test (Caller.Create ("bounded deterministic portfolio queries", Check_Algorithms'Access));
       Result.Add_Test (Caller.Create ("persistent portfolio generations", Check_Graph'Access));
       Result.Add_Test (Caller.Create ("all five committed snapshot contracts retain consistent holds",

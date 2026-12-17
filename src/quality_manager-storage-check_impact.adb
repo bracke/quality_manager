@@ -7,6 +7,39 @@ procedure Check_Impact
    Status : Database.Status.Result;
    Row, Graph : Stored_Entity;
    Bytes : Unbounded_String;
+
+   function Held (Report : String) return Boolean is
+      Start : Positive := Report'First;
+   begin
+      if Frames.Take (Report, Start) /= "portfolio-impact-v2" then return False; end if;
+      declare
+         Binding : constant String := Frames.Take (Report, Start);
+         Pos : Positive := Binding'First;
+         Version : constant String := Frames.Take (Binding, Pos);
+         Owner : constant String := Frames.Take (Binding, Pos);
+         Count : constant Positive := Positive'Value (Frames.Take (Binding, Pos));
+         Lease : Stored_Entity;
+         Now : constant Interfaces.Unsigned_64 := Lease_Time;
+      begin
+         if Version /= "portfolio-fences-v1" or else Count > 256 then return False; end if;
+         for Index in 1 .. Count loop
+            declare
+               Resource : constant String := Frames.Take (Binding, Pos);
+               Token : constant String := Frames.Take (Binding, Pos);
+               Fence : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64'Value (Token);
+            begin
+               Find_In_Transaction (Item, Tx, "lease:" & Resource, Lease, Status);
+               if not Database.Status.Is_Ok (Status) or else Lease.Kind /= Lease_Record or else Lease.Terminal
+                 or else Lease.State /= Owner or else Lease.Generation /= Fence
+                 or else Interfaces.Unsigned_64'Value (To_String (Lease.Payload)) <= Now
+               then return False; end if;
+            end;
+         end loop;
+         return Pos > Binding'Last;
+      end;
+   exception
+      when Frames.Invalid | Constraint_Error => return False;
+   end Held;
 begin
    --  Legacy stores without a portfolio retain the original independent Impact contract.
    Find_In_Transaction (Item, Tx, "portfolio-graph:1", Graph, Status);
@@ -40,6 +73,8 @@ begin
       if Result.Kind /= Success then return; end if;
       if Evidence.Evidence_Digest /= GNAT.SHA256.Digest (To_String (Bytes)) then
          Result := Make_Result (Integrity_Error, "corrupt consumer report", "qm.impact.corrupt");
+      elsif not Held (To_String (Bytes)) then
+         Result := Make_Result (Stale_Evidence, "consumer reservation lost", "qm.impact.fenced");
       elsif Document /= null then
          Document.all := Bytes;
       end if;

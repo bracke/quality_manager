@@ -1,3 +1,4 @@
+with Quality_Manager.Frames;
 with GNAT.SHA256;
 with Ada.Directories;
 with Ada.Calendar;
@@ -398,6 +399,41 @@ package body Quality_Manager.Storage is
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;
       Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result;
       Maximum : Positive := 16_384);
+
+   function Lease_Time return Interfaces.Unsigned_64 is
+     (Interfaces.Unsigned_64 (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)));
+
+   function Fence_Binding (Owner : String; Keys : Fences.Map) return String is
+      Data : Unbounded_String;
+   begin
+      Frames.Put (Data, "portfolio-fences-v1");
+      Frames.Put (Data, Owner);
+      Frames.Put (Data, Keys.Length'Image);
+      for Cursor in Keys.Iterate loop
+         Frames.Put (Data, Fences.Key (Cursor));
+         Frames.Put (Data, Fences.Element (Cursor)'Image);
+      end loop;
+      return To_String (Data);
+   end Fence_Binding;
+
+   procedure Portfolio_Leases
+     (Item : in out Store; Action : Lease_Action; Graph : Positive; Owner : String;
+      Expires : Interfaces.Unsigned_64; Keys : in out Fences.Map; Result : out Results.Operation_Result) is separate;
+
+   procedure Check_Reservation
+     (Item : in out Store; Held : Portfolio_Reservation; Work, Resource, Owner : String;
+      Generation, Expires : Interfaces.Unsigned_64; Result : out Results.Operation_Result) is
+      Keys : Fences.Map := Held.Keys;
+   begin
+      if not Held.Dispatchable or else Held.Coordinator /= Identity (Item) or else Held.Job /= Work
+        or else Held.Primary /= Resource or else Held.Owner /= Owner or else not Keys.Contains (Resource)
+        or else Keys.Element (Resource) /= Generation
+      then
+         Result := Make_Result (Authorization_Required, "portfolio reservation mismatch");
+         return;
+      end if;
+      Portfolio_Leases (Item, Verify, Held.Generation, Owner, Expires, Keys, Result);
+   end Check_Reservation;
 
    function Impact_Key (Project : Identities.Project_Key; Evidence : Qualification.Witness) return String is
      ("portfolio-impact:" & Identities.Canonical_Digest

@@ -40,9 +40,10 @@ package body Quality_Manager.Scheduler is
         (Scheduler_Id     : Positive;
          Assessment_Limit : Positive;
          Agent_Limit      : Positive;
+         Skip             : Work_Ids.Set;
          Value            : out Queue_Entry;
          Found            : out Boolean);
-      procedure Release (Scheduler_Id : Positive; Work_Id : String);
+      procedure Release (Scheduler_Id : Positive; Work_Id : String; Retry : Boolean := False);
       procedure Stop (Scheduler_Id : Positive);
       procedure Resume (Scheduler_Id : Positive);
       function Stopping (Scheduler_Id : Positive) return Boolean;
@@ -171,6 +172,7 @@ package body Quality_Manager.Scheduler is
         (Scheduler_Id     : Positive;
          Assessment_Limit : Positive;
          Agent_Limit      : Positive;
+         Skip             : Work_Ids.Set;
          Value            : out Queue_Entry;
          Found            : out Boolean) is
          Best : Positive := 1;
@@ -184,7 +186,8 @@ package body Quality_Manager.Scheduler is
          for Index in States (State_Index).Pending_Items.First_Index
            .. States (State_Index).Pending_Items.Last_Index
          loop
-            if Resource_Available
+            if not Skip.Contains (To_String (States (State_Index).Pending_Items (Index).Candidate.Work_Id))
+              and then Resource_Available
               (State_Index, States (State_Index).Pending_Items (Index), Assessment_Limit, Agent_Limit)
               and then
                 (not Have_Best
@@ -204,7 +207,7 @@ package body Quality_Manager.Scheduler is
          end if;
       end Take;
 
-      procedure Release (Scheduler_Id : Positive; Work_Id : String) is
+      procedure Release (Scheduler_Id : Positive; Work_Id : String; Retry : Boolean := False) is
          State_Index : constant Natural := Find (Scheduler_Id);
       begin
          if State_Index = 0 then
@@ -214,6 +217,9 @@ package body Quality_Manager.Scheduler is
            .. States (State_Index).Active_Items.Last_Index
          loop
             if To_String (States (State_Index).Active_Items (Index).Candidate.Work_Id) = Work_Id then
+               if Retry then
+                  States (State_Index).Pending_Items.Append (States (State_Index).Active_Items.Element (Index));
+               end if;
                States (State_Index).Active_Items.Delete (Index);
                return;
             end if;
@@ -490,6 +496,16 @@ package body Quality_Manager.Scheduler is
       Work_Id  : out Unbounded_String;
       Resource : out Work_Resource;
       Found    : out Boolean) is
+   begin
+      Take_Next (Item, Work_Id, Resource, Found, Work_Ids.Empty_Set);
+   end Take_Next;
+
+   procedure Take_Next
+     (Item     : in out Scheduler_Type;
+      Work_Id  : out Ada.Strings.Unbounded.Unbounded_String;
+      Resource : out Work_Resource;
+      Found    : out Boolean;
+      Skip     : Work_Ids.Set) is
       Value : Queue_Entry;
    begin
       Work_Id := Null_Unbounded_String;
@@ -499,12 +515,19 @@ package body Quality_Manager.Scheduler is
          return;
       end if;
       Queue_State.Take
-        (Positive (Item.Scheduler_Id), Item.Assessment_Workers, Item.Agent_Workers, Value, Found);
+        (Positive (Item.Scheduler_Id), Item.Assessment_Workers, Item.Agent_Workers, Skip, Value, Found);
       if Found then
          Work_Id := Value.Candidate.Work_Id;
          Resource := Value.Resource;
       end if;
    end Take_Next;
+
+   procedure Defer_Work (Item : in out Scheduler_Type; Work_Id : String) is
+   begin
+      if Item.Scheduler_Id > 0 then
+         Queue_State.Release (Positive (Item.Scheduler_Id), Work_Id, Retry => True);
+      end if;
+   end Defer_Work;
 
    procedure Complete (Item : in out Scheduler_Type; Work_Id : String) is
    begin

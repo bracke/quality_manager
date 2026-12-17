@@ -1,3 +1,4 @@
+with Ada.Containers.Indefinite_Ordered_Maps;
 with Quality_Manager.Qualification;
 with Ada.Finalization;
 with Ada.Containers.Vectors;
@@ -523,12 +524,33 @@ package Quality_Manager.Storage is
    --  @param Maximum Maximum.
    --  @param Result Result.
 
+   type Portfolio_Reservation is private;
+   --  Only the portfolio scheduler can issue a reservation.
+   procedure Check_Reservation
+     (Item : in out Store; Held : Portfolio_Reservation; Work, Resource, Owner : String;
+      Generation, Expires : Interfaces.Unsigned_64; Result : out Results.Operation_Result);
+   --  Match queued work and all live lease generations before dispatch.
+
    procedure Read_Impact
      (Item : in out Store; Project : Identities.Project_Key; Evidence : Qualification.Witness;
       Document : out Ada.Strings.Unbounded.Unbounded_String; Result : out Results.Operation_Result);
    --  Read the independently retained consumer report for a current portfolio witness.
 
 private
+   package Fences is new Ada.Containers.Indefinite_Ordered_Maps
+     (String, Interfaces.Unsigned_64, "=" => Interfaces."=");
+   type Portfolio_Reservation is record
+      Coordinator, Job, Owner, Primary : Ada.Strings.Unbounded.Unbounded_String;
+      Generation : Positive := 1;
+      Dispatchable : Boolean := False;
+      Keys : Fences.Map;
+   end record;
+   type Lease_Action is (Claim, Verify, Relinquish);
+   procedure Portfolio_Leases
+     (Item : in out Store; Action : Lease_Action; Graph : Positive; Owner : String;
+      Expires : Interfaces.Unsigned_64; Keys : in out Fences.Map; Result : out Results.Operation_Result);
+   function Fence_Binding (Owner : String; Keys : Fences.Map) return String;
+
    procedure Save_Impact
      (Item : in out Store; Project : Identities.Project_Key; Evidence : Qualification.Witness;
       Generation : Positive; Document : String; Result : out Results.Operation_Result);

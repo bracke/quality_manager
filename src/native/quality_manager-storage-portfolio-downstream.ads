@@ -1,3 +1,4 @@
+with Quality_Manager.Storage.Portfolio.Scheduling;
 with Ada_Quality.Candidate_Sources;
 with Quality_Manager.Storage.Portfolio.Algorithms;
 
@@ -20,6 +21,7 @@ package Quality_Manager.Storage.Portfolio.Downstream is
    procedure Qualify
      (Item : in out Store; Generation : Positive; Database_Path : String;
       Producer : Identities.Project_Key; Subject : Ada_Quality.Candidate_Sources.View;
+      Held : Scheduling.Reservation;
       Check : not null access procedure (Consumer : Vertex; Root, Binding : String; Value : out Observation);
       Packet : in out Qualification.Request; Result : out Results.Operation_Result);
    --  Derive the mandatory set from the persisted head. Run Check once per consumer

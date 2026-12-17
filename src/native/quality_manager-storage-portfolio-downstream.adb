@@ -41,6 +41,7 @@ package body Quality_Manager.Storage.Portfolio.Downstream is
    procedure Qualify
      (Item : in out Store; Generation : Positive; Database_Path : String;
       Producer : Identities.Project_Key; Subject : Native.View;
+      Held : Scheduling.Reservation;
       Check : not null access procedure (Consumer : Vertex; Root, Binding : String; Value : out Observation);
       Packet : in out Q.Request; Result : out Results.Operation_Result) is
       Candidate : Candidates.Evidence renames Packet.Candidate;
@@ -120,7 +121,8 @@ package body Quality_Manager.Storage.Portfolio.Downstream is
       Witness := (1, Q.Dependency_Qualifier, Q.Satisfied, U (Candidates.Qualification_Binding (Candidate)),
                   Packet.Policy_Digest, Null_Unbounded_String, Null_Unbounded_String,
                   Packet.Checked_At, Packet.Valid_Until);
-      Frames.Put (Header, "portfolio-impact-v1");
+      Frames.Put (Header, "portfolio-impact-v2");
+      Frames.Put (Header, Scheduling.Binding (Item, Held, Generation, Producer, Packet));
       Frames.Put (Header, S (Head.Coordinator));
       Frames.Put (Header, Registry);
       Frames.Put (Header, Generation'Image);

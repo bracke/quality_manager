@@ -1,9 +1,12 @@
+with Quality_Manager.Storage.Portfolio.Scheduling;
 with Quality_Manager.Storage.Portfolio.Downstream;
 with GNAT.OS_Lib;
 
 separate (QM_Owner_Candidate_Checks_Tests.Check_Owners)
 procedure Check_Downstream (Accepted : C.Evidence; Original_Fence : Interfaces.Unsigned_64) is
    package G renames Quality_Manager.Storage.Portfolio;
+   package Jobs renames G.Scheduling;
+   Held : Jobs.Reservation;
    package D renames G.Downstream;
    package Files renames Project_Tools.Files;
    package I renames Quality_Manager.Identities;
@@ -93,6 +96,12 @@ begin
    Packet.Lease_Resource := U ("project-execution:" & I.Canonical_Digest
      ([I.Text_Value (To_String (Quality_Identity)), I.Number_Value (Interfaces.Unsigned_64 (Project_Id)),
        I.Text_Value (Project)]));
+   S.Release_Lease (Store, To_String (Packet.Lease_Resource), "owner-fixture", Original_Fence, Result);
+   Must ("release single project fence");
+   Jobs.Reserve (Store, 1, Quality, To_String (Work.Work_Id), "owner-fixture", Now + 3_600, Held, Result);
+   Must ("reserve downstream closure");
+   Packet.Lease_Generation := Jobs.Fence (Held);
+   pragma Assert (Packet.Lease_Generation > Original_Fence);
    Packet.Checked_At := Now;
    Packet.Valid_Until := Now + 1_800;
    --  Fixture witnesses isolate the Impact receipt requirement.
@@ -107,7 +116,7 @@ begin
       Mode := Case_Id;
       Ada.Text_IO.Put_Line ("downstream scenario " & Mode'Image);
       Count := 0;
-      D.Qualify (Store, 1, Quality, Work.Project, Subject, Inspect'Access, Packet, Result);
+      D.Qualify (Store, 1, Quality, Work.Project, Subject, Held, Inspect'Access, Packet, Result);
       pragma Assert (Count = 2 and then Packet.Gates (Q.Native).State = Q.Satisfied, Mode'Image & Count'Image);
       if Mode /= Passing then
          pragma Assert (Result.Kind /= Quality_Manager.Results.Success
@@ -125,14 +134,24 @@ begin
    pragma Assert (GNAT.SHA256.Digest (To_String (Document)) = Packet.Gates (Q.Impact).Evidence_Digest);
    S.Record_Qualification (Store, Q.Encode (Packet), Now, Digest, Result);
    Must ("record downstream qualification");
+   Jobs.Release (Store, Held, Result);
+   Must ("release downstream closure");
+   S.Read_Impact (Store, Work.Project, Packet.Gates (Q.Impact), Document, Result);
+   pragma Assert (Result.Kind = Quality_Manager.Results.Stale_Evidence and then Length (Document) = 0);
+   Jobs.Reserve (Store, 1, Quality, To_String (Work.Work_Id), "owner-fixture", Now + 3_600, Held, Result);
+   Must ("reacquire downstream closure");
+   S.Read_Impact (Store, Work.Project, Packet.Gates (Q.Impact), Document, Result);
+   pragma Assert (Result.Kind = Quality_Manager.Results.Stale_Evidence and then Length (Document) = 0);
    Graph := G.Capture (Store, 2, Quality, To_String (Quality_Identity));
    pragma Assert (Graph.Generation = 2);
    S.Read_Impact (Store, Work.Project, Packet.Gates (Q.Impact), Document, Result);
    pragma Assert (Result.Kind = Quality_Manager.Results.Stale_Evidence and then Length (Document) = 0);
    Value.Qualification_Digest := Digest;
    S.Advance_Candidate (Store, Value, Candidate_Verifying, Candidate_Qualified, Generation,
-                        "owner-fixture", Original_Fence, Now, "superseded graph", Result);
+                        "owner-fixture", Jobs.Fence (Held), Now, "superseded graph", Result);
    pragma Assert (Result.Kind = Quality_Manager.Results.Stale_Evidence, Quality_Manager.Results.Message (Result));
+   Jobs.Release (Store, Held, Result);
+   Must ("release after graph change");
    S.Close (Store, Result);
    Must ("close downstream");
    Ada.Text_IO.Put_Line ("mandatory downstream builds, refusal, restart and supersession PASS");

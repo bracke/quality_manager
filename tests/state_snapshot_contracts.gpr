@@ -8,8 +8,13 @@ with "aunit";
 with "project_tools";
 project State_Snapshot_Contracts is
    for Source_Dirs use ("src");
-   for Source_Files use ("state_snapshot_contract_tests.adb", "state_snapshot_contract_tests-check_recovery.adb");
-   for Main use ("state_snapshot_contract_tests.adb");
+   for Source_Files use ("qm_adapter_fixture.adb", "state_snapshot_contract_tests.adb",
+                         "qm_assessment_operation_fixture.adb", "qm_qualified_adapter_fixture.adb",
+                         "qm_qualified_adapter_fixture.ads", "qm_qualified_adapter_fixture-handle.adb",
+                         "qm_qualified_integration_fixture.ads", "qm_qualified_integration_fixture.adb",
+                         "state_snapshot_contract_tests-check_recovery.adb",
+                         "state_snapshot_contract_tests-check_scheduling.adb");
+   for Main use ("state_snapshot_contract_tests.adb", "qm_adapter_fixture.adb");
    for Object_Dir use "obj/state-snapshot-contracts";
    for Exec_Dir use "bin";
    for Create_Missing_Dirs use "True";

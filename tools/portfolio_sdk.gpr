@@ -12,6 +12,7 @@ project Portfolio_SDK is
       "qm_backup_inventory-publication-schedule.adb", "qm_backup_inventory-publication-restoration.adb",
       "quality_manager-storage-portfolio-algorithms-invalidation.adb",
       "quality_manager-storage-portfolio-overlays.ads", "quality_manager-storage-portfolio-overlays.adb",
+      "quality_manager-storage-portfolio-scheduling.ads", "quality_manager-storage-portfolio-scheduling.adb",
       "quality_manager-storage-portfolio-downstream.ads", "quality_manager-storage-portfolio-downstream.adb",
       "quality_manager-storage-portfolio.ads", "quality_manager-storage-portfolio.adb",
       "quality_manager-storage-portfolio-algorithms.ads", "quality_manager-storage-portfolio-algorithms.adb");

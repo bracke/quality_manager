@@ -79,8 +79,12 @@ package Quality_Manager.Dispatch is
       Lease_Expires_At          : Interfaces.Unsigned_64;
       Request                   : Quality_Manager.Integrations.Runner.Execution_Request;
       Snapshot                  : out Quality_Manager.Integrations.Runner.Task_Snapshot;
-      Result                    : out Quality_Manager.Results.Operation_Result);
+      Result                    : out Quality_Manager.Results.Operation_Result;
+      Reserved : access constant Quality_Manager.Storage.Portfolio_Reservation := null;
+      Reserved_Work : String := "");
    --  Perform Execute Or Reconcile.
+   --  @param Reserved Optional existing portfolio lease group.
+   --  @param Reserved_Work Exact durable work identity for that group.
    --  @param Store Store.
    --  @param Runner Runner.
    --  @param Operation Operation.
@@ -104,8 +108,10 @@ package Quality_Manager.Dispatch is
       Timeout_Seconds  : Positive;
       Snapshot         : out Quality_Manager.Integrations.Runner.Task_Snapshot;
       Result           : out Quality_Manager.Results.Operation_Result;
-      Maximum_Attempts : Positive := 1);
+      Maximum_Attempts : Positive := 1;
+      Reserved : access constant Quality_Manager.Storage.Portfolio_Reservation := null);
    --  Perform Execute Persisted.
+   --  @param Reserved Optional exact portfolio reservation. Keep its generation through dispatch.
    --  @param Store Store.
    --  @param Runner Runner.
    --  @param Work_Id Work Id.

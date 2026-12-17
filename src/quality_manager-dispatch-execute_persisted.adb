@@ -9,7 +9,8 @@ procedure Execute_Persisted
    Timeout_Seconds  : Positive;
    Snapshot         : out Quality_Manager.Integrations.Runner.Task_Snapshot;
    Result           : out Operation_Result;
-   Maximum_Attempts : Positive := 1) is
+   Maximum_Attempts : Positive := 1;
+   Reserved : access constant Quality_Manager.Storage.Portfolio_Reservation := null) is
    Work       : Quality_Manager.Storage.Schema.Work_Item;
    Binding    : Quality_Manager.Source_Bindings.Binding;
    Mapping    : Quality_Manager.Storage.Schema.Dispatch;
@@ -51,7 +52,13 @@ procedure Execute_Persisted
    begin
       Quality_Manager.Storage.Read
         (Store, "lease:" & To_String (Resource), Lease, Result);
-      if Result.Kind = Not_Found then
+      if Reserved /= null then
+         if Result.Kind /= Success then return False; end if;
+         Expected := Lease.Generation;
+         Quality_Manager.Storage.Check_Reservation
+           (Store, Reserved.all, Work_Id, To_String (Resource), Lease_Owner, Expected, Lease_Expires_At, Result);
+         return Result.Kind = Success;
+      elsif Result.Kind = Not_Found then
          Result := Make_Result (Success);
          Expected := 0;
          return True;
@@ -232,7 +239,8 @@ procedure Execute_Persisted
       if Result.Kind = Success then
          Execute_Or_Reconcile
            (Store, Runner, Operation, To_String (Mapping.Dispatch_Id), To_String (Resource), Lease_Owner,
-            Expected, Expected + 1, Lease_Expires_At, Request, Snapshot, Result);
+            Expected, (if Reserved = null then Expected + 1 else Expected), Lease_Expires_At,
+            Request, Snapshot, Result, Reserved, Work_Id);
       end if;
    end Start_Execution;
 

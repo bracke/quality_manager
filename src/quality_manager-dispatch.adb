@@ -788,7 +788,9 @@ package body Quality_Manager.Dispatch is
       Lease_Expires_At          : Interfaces.Unsigned_64;
       Request                   : Quality_Manager.Integrations.Runner.Execution_Request;
       Snapshot                  : out Quality_Manager.Integrations.Runner.Task_Snapshot;
-      Result                    : out Operation_Result) is separate;
+      Result                    : out Operation_Result;
+      Reserved : access constant Quality_Manager.Storage.Portfolio_Reservation := null;
+      Reserved_Work : String := "") is separate;
 
    procedure Queue_Persisted
      (Store   : in out Quality_Manager.Storage.Store;
@@ -806,7 +808,8 @@ package body Quality_Manager.Dispatch is
       Timeout_Seconds  : Positive;
       Snapshot         : out Quality_Manager.Integrations.Runner.Task_Snapshot;
       Result           : out Operation_Result;
-      Maximum_Attempts : Positive := 1) is separate;
+      Maximum_Attempts : Positive := 1;
+      Reserved : access constant Quality_Manager.Storage.Portfolio_Reservation := null) is separate;
 
    procedure Integrate_Or_Reconcile
      (Store                     : in out Quality_Manager.Storage.Store;

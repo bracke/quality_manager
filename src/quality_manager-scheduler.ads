@@ -1,3 +1,4 @@
+with Ada.Containers.Indefinite_Ordered_Sets;
 with Ada.Strings.Unbounded;
 with Interfaces;
 with Quality_Manager.Priorities;
@@ -115,6 +116,18 @@ package Quality_Manager.Scheduler is
    --  @param Work_Id Work Id.
    --  @param Resource Resource.
    --  @param Found Found.
+
+   package Work_Ids is new Ada.Containers.Indefinite_Ordered_Sets (String);
+   procedure Take_Next
+     (Item     : in out Scheduler_Type;
+      Work_Id  : out Ada.Strings.Unbounded.Unbounded_String;
+      Resource : out Work_Resource;
+      Found    : out Boolean;
+      Skip     : Work_Ids.Set);
+   --  Keep temporarily blocked work pending while selecting the best available priority.
+
+   procedure Defer_Work (Item : in out Scheduler_Type; Work_Id : String);
+   --  Return an active selection to its original queue with unchanged priority and age.
 
    procedure Complete
      (Item    : in out Scheduler_Type;

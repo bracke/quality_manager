@@ -11,7 +11,9 @@ procedure Execute_Or_Reconcile
    Lease_Expires_At          : Interfaces.Unsigned_64;
    Request                   : Quality_Manager.Integrations.Runner.Execution_Request;
    Snapshot                  : out Quality_Manager.Integrations.Runner.Task_Snapshot;
-   Result                    : out Operation_Result) is
+   Result                    : out Operation_Result;
+   Reserved : access constant Quality_Manager.Storage.Portfolio_Reservation := null;
+   Reserved_Work : String := "") is
    Journal_Item : Quality_Manager.Storage.Stored_Entity;
    State       : Quality_Manager.Journal.Journal_State := Quality_Manager.Journal.Prepared;
    Response    : Quality_Manager.Integrations.JSON_CLI.Response;
@@ -41,6 +43,19 @@ procedure Execute_Or_Reconcile
       end if;
    end Validate_Request;
 
+   procedure Verify_Reservation is
+   begin
+      if Reserved /= null then
+         if Expected_Lease_Generation /= New_Lease_Generation then
+            Result := Make_Result (Invalid_Request, "portfolio lease cannot advance during dispatch");
+            return;
+         end if;
+         Quality_Manager.Storage.Check_Reservation
+           (Store, Reserved.all, Reserved_Work, Project_Resource, Lease_Owner, Expected_Lease_Generation,
+            Lease_Expires_At, Result);
+      end if;
+   end Verify_Reservation;
+
    procedure Prepare_Journal is
    begin
       Read_Journal (Store, Operation, Journal_Item, State, Result);
@@ -51,9 +66,13 @@ procedure Execute_Or_Reconcile
                "qm.dispatch.intent");
          end if;
       elsif Result.Kind = Not_Found then
-         Quality_Manager.Storage.Acquire_Lease
-           (Store, Project_Resource, Lease_Owner, Expected_Lease_Generation,
-            New_Lease_Generation, Lease_Expires_At, Result);
+         if Reserved = null then
+            Quality_Manager.Storage.Acquire_Lease
+              (Store, Project_Resource, Lease_Owner, Expected_Lease_Generation,
+               New_Lease_Generation, Lease_Expires_At, Result);
+         else
+            Verify_Reservation;
+         end if;
          if Result.Kind = Success then
             Quality_Manager.Storage.Prepare_Operation
               (Store, Operation, "model-runner-execution", Intent, External_Id, Result);
@@ -159,6 +178,8 @@ begin
    if Result.Kind /= Success then
       return;
    end if;
+   Verify_Reservation;
+   if Result.Kind /= Success then return; end if;
    Invoke_Operation;
    if Result.Kind /= Success then
       return;
