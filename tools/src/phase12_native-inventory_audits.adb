@@ -7,25 +7,31 @@ package body Inventory_Audits is
    function Key (K : Review) return String is
      (case K is
          when Backup_Review => "TASK-028", when Dependency_Review => "TASK-033",
-         when Publication_Review => "TASK-029", when Graph_Review => "TASK-034");
+         when Publication_Review => "TASK-029", when Graph_Review => "TASK-034",
+         when Schedule_Review => "TASK-030", when Algorithms_Review => "TASK-035");
    function Proof_Path (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-proof.json");
    function Frozen (K : Review) return String is
-     (if K = Publication_Review then "4d3dfc333e48bb20083f453cd818a261ac248145c30911fd35e1e57226df54fe"
+     (if K = Schedule_Review then "1877eb4b089f262307ba201447433915e3f6c147dec32c17b200a2662c445e69"
+      elsif K = Algorithms_Review then "764ed27e02ee98195f3683fc94be3e29645b2aa846c7d0a5e66d40cf3e4e927d"
+      elsif K = Publication_Review then "4d3dfc333e48bb20083f453cd818a261ac248145c30911fd35e1e57226df54fe"
       elsif K = Graph_Review then "cc205eaacb1f7cc26a939b0959d34675a3adf450bf4914b3f247a5f72adaf551"
       elsif K = Backup_Review then "500289bf06a5b3d3ed033fd83e93154d9ba4dd23891180987f52aa5e3f428ea7"
       else "65051ad20d5fa86ca36e8b10a0949c68a564636e661e3a7ff5e14a796baca404");
    function Prior (K : Review) return String is
      (case K is
          when Backup_Review => Snapshot_Id, when Dependency_Review => Safety_Id,
-         when Publication_Review => Id (Backup_Review), when Graph_Review => Id (Dependency_Review));
+         when Publication_Review => Id (Backup_Review), when Graph_Review => Id (Dependency_Review),
+         when Schedule_Review => Id (Publication_Review), when Algorithms_Review => Id (Graph_Review));
    function Prior_Audit (K : Review) return String is
      (case K is
          when Backup_Review => Snapshot_Document, when Dependency_Review => Safety_Document,
-         when Publication_Review => Audit (Backup_Review), when Graph_Review => Audit (Dependency_Review));
+         when Publication_Review => Audit (Backup_Review), when Graph_Review => Audit (Dependency_Review),
+         when Schedule_Review => Audit (Publication_Review), when Algorithms_Review => Audit (Graph_Review));
    function Prior_Call (K : Review) return String is
      (case K is
          when Backup_Review => "INV-000030", when Dependency_Review => "INV-000022",
-         when Publication_Review => "INV-000031", when Graph_Review => "INV-000032");
+         when Publication_Review => "INV-000031", when Graph_Review => "INV-000032",
+         when Schedule_Review => "INV-000033", when Algorithms_Review => "INV-000034");
    function Binding (K : Review) return String is
      (Id (K) & " " & Key (K) & " " & Prior (K) & " " & Prior_Call (K)
       & " production_credit=false activation_authorized=false");
@@ -117,10 +123,14 @@ package body Inventory_Audits is
                Contains (Field (Name));
             end loop;
             for Word of F.Name_Lists.Vector'
-              (["git", "sha-256", "production", "evidence",
+              (["sha-256", "production", "evidence",
                 (case K is
+                    when Schedule_Review => "retention", when Algorithms_Review => "closure", when others => "git"),
+                (case K is
+                    when Schedule_Review => "prun", when Algorithms_Review => "cycle",
                     when Backup_Review => "uuid", when Publication_Review => "manifest", when others => "mutable"),
                 (case K is
+                    when Schedule_Review => "preview", when Algorithms_Review => "reverse",
                     when Backup_Review => "candidate", when Publication_Review => "atomic", when others => "archive")])
             loop
                Contains (Word);
@@ -251,11 +261,13 @@ package body Inventory_Audits is
       Required_Kind : constant String :=
         (case K is
             when Backup_Review => Snapshot_Kind, when Dependency_Review => Safety_Kind,
-            when Publication_Review => Kind (Backup_Review), when Graph_Review => Kind (Dependency_Review));
+            when Publication_Review => Kind (Backup_Review), when Graph_Review => Kind (Dependency_Review),
+            when Schedule_Review => Kind (Publication_Review), when Algorithms_Review => Kind (Graph_Review));
       Required_Key : constant String :=
         (case K is
             when Backup_Review => "TASK-027", when Dependency_Review => "TASK-019",
-            when Publication_Review => Key (Backup_Review), when Graph_Review => Key (Dependency_Review));
+            when Publication_Review => Key (Backup_Review), when Graph_Review => Key (Dependency_Review),
+            when Schedule_Review => Key (Publication_Review), when Algorithms_Review => Key (Graph_Review));
       procedure Prerequisites is
          Task_Definition : F.Records.Item;
          Seen : Sets.Set;
@@ -453,6 +465,8 @@ package body Inventory_Audits is
          & (if K = Backup_Review then "Explain cooperative holds, drive UUID, Git, candidate evidence and SHA-256. "
             elsif K = Publication_Review then "Explain manifest checks, Git evidence, SHA-256 and atomic rename. "
             elsif K = Graph_Review then "Explain mutable Git, archive identities, SHA-256 and generation evidence. "
+            elsif K = Schedule_Review then "Explain retention, prune preview, SHA-256 evidence and lease recovery. "
+            elsif K = Algorithms_Review then "Explain reverse lookup, cycles, bounds and SHA-256 closure evidence. "
             else "Explain mutable source identities, Git pins, archive digests, SHA-256 and stale evidence. ")
          & "Use only facts in the proof. Report production line coverage. Do not infer extra guarantees. "
          & "The measurements give no production or activation credit. Do not execute commands or change other files. "
