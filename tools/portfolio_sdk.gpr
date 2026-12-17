@@ -9,7 +9,9 @@ project Portfolio_SDK is
    for Source_Files use
      ("qm_backup_inventory.ads", "qm_backup_inventory.adb",
       "qm_backup_inventory-check_evidence.adb", "qm_backup_inventory-publication.adb",
-      "quality_manager-storage-portfolio.ads", "quality_manager-storage-portfolio.adb");
+      "qm_backup_inventory-publication-schedule.adb",
+      "quality_manager-storage-portfolio.ads", "quality_manager-storage-portfolio.adb",
+      "quality_manager-storage-portfolio-algorithms.ads", "quality_manager-storage-portfolio-algorithms.adb");
    for Object_Dir use "obj/portfolio_sdk";
    for Create_Missing_Dirs use "True";
    package Compiler is

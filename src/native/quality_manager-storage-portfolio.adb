@@ -8,6 +8,21 @@ package body Quality_Manager.Storage.Portfolio is
    package S renames R.Snapshots;
    use type Results.Result_Kind;
    use type AQ.Scope;
+   --  The upstream source reader opens evidence with exclusive Ada stream
+   --  handles. Serialize in-process captures before the first owner read.
+   Capture_Gate : GNAT.Semaphores.Binary_Semaphore (True, GNAT.Semaphores.Default_Ceiling);
+   type Capture_Lock is new Ada.Finalization.Limited_Controlled with null record;
+   overriding procedure Initialize (Lock : in out Capture_Lock);
+   overriding procedure Finalize (Lock : in out Capture_Lock);
+   overriding procedure Initialize (Lock : in out Capture_Lock) is
+   begin
+      Capture_Gate.Seize;
+   end Initialize;
+   overriding procedure Finalize (Lock : in out Capture_Lock) is
+   begin
+      Capture_Gate.Release;
+   end Finalize;
+
    Magic : constant String := "portfolio-graph-v1";
    function U (Value : String) return Text renames To_Unbounded_String;
 
@@ -135,6 +150,8 @@ package body Quality_Manager.Storage.Portfolio is
    function Capture
      (Item : in out Store; Generation : Positive; Database_Path, Expected_Id : String;
       Extra : Contexts := []) return Graph is
+      Lock : Capture_Lock;
+      pragma Unreferenced (Lock);
       Guard : constant S.Guard := S.Hold (Database_Path, Expected_Id);
       Session : R.Session;
       Value : Graph;

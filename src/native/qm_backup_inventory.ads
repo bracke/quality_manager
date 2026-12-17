@@ -94,5 +94,27 @@ package QM_Backup_Inventory is
       --  @exception Refused Incomplete, substituted, extra or damaged input.
       Durability_Unknown : exception;
       --  Rename succeeded but parent sync failed. Reconcile the visible leaf before retrying.
+
+      package Schedule is
+         subtype Timestamp is Long_Long_Integer range 1 .. Long_Long_Integer'Last;
+         type Action is (Preview, Tick, Prune);
+         type Outcome is (Idle, Due, Published, Proposed, Pruned, Reconciled);
+         type Report is record
+            State : Outcome := Idle;
+            Leaf, SHA256, Approval : Text;
+            Retained : Natural := 0;
+         end record;
+         function Configured
+           (Config_Path, Deployment, UUID_Path : String; Sources : Bindings;
+            Now : Timestamp; Mode : Action := Preview; Approval : String := "";
+            Protected_SHA256 : String := "") return Report;
+         --  Invoke Tick from the coordinator clock. Prune requires the exact preview token.
+         --  Protect a separately validated restore point with Protected_SHA256.
+         function Portfolio
+           (Sources : Bindings; Inputs : Requirements; Runner, Parent, State : String;
+            Now : Timestamp; Interval, Keep : Positive; Mode : Action := Preview;
+            Approval : String := ""; Protected_SHA256 : String := "") return Report;
+         --  Isolated portfolio variant with an independent, private journal directory.
+      end Schedule;
    end Publication;
 end QM_Backup_Inventory;

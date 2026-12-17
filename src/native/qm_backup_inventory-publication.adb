@@ -149,6 +149,7 @@ package body Publication is
       Path : constant String := Root & "/" & File_Name;
       Data : Inventory;
       Seen, Parents : Paths.Set;
+      Device : constant M.Entry_Identity := M.Entry_Identity_Of (Root);
       Total : Byte_Count := 0;
       procedure Visit (Name : String; Depth : Natural) is
          Dir : constant String := (if Name = "" then Root else Root & "/" & Name);
@@ -161,6 +162,12 @@ package body Publication is
                Target : constant String := Root & "/" & Key;
             begin
                Check_Path (Target);
+               declare
+                  Actual : constant M.Entry_Identity := M.Entry_Identity_Of (Target);
+               begin
+                  Require (Device.Available and then Actual.Available and then Actual.Volume = Device.Volume,
+                           "unexpected mounted backup member");
+               end;
                if Key = File_Name then
                   Require (Child.Kind = L.Regular_File, "invalid manifest carrier");
                elsif Data.Items.Contains (Key) then
@@ -237,12 +244,19 @@ package body Publication is
       return Load (Path, Leaf, Expected_SHA256, False);
    end Verify;
 
-   function Publish
-     (Parent, Leaf : String; Stage : not null access function (Pending : String) return Inventory) return String is
+   procedure Move (Source, Target : String) is
       function Rename_Exclusive
         (Old_Dir : Interfaces.C.int; Old_Path : Interfaces.C.char_array;
          New_Dir : Interfaces.C.int; New_Path : Interfaces.C.char_array; Flags : Interfaces.C.unsigned)
          return Interfaces.C.int with Import, Convention => C, External_Name => "renameat2";
+   begin
+      Require (Rename_Exclusive (-100, Interfaces.C.To_C (Source), -100, Interfaces.C.To_C (Target), 1) = 0,
+               "atomic no-replace rename failed");
+   end Move;
+
+   function Publish
+     (Parent, Leaf : String; Stage : not null access function (Pending : String) return Inventory;
+      Seal : access procedure (Digest : String) := null) return String is
       Pending : constant String := "pending-" & Leaf;
       Root : constant String := Parent & "/" & Pending;
       Final : constant String := Parent & "/" & Leaf;
@@ -262,8 +276,8 @@ package body Publication is
          Write (Root & "/" & File_Name, Bytes);
          Require (Load (Root, Leaf, Hash, True) = Data and then Base = M.Entry_Identity_Of (Parent)
                   and then Created = M.Entry_Identity_Of (Root), "backup changed during publication");
-         Require (Rename_Exclusive (-100, Interfaces.C.To_C (Root), -100, Interfaces.C.To_C (Final), 1) = 0,
-                  "atomic no-replace rename failed");
+         if Seal /= null then Seal (Hash); end if;
+         Move (Root, Final);
          if H.Sync_Directory (Parent) /= H.Synced then raise Durability_Unknown with Hash; end if;
          return Hash;
       end;
@@ -288,4 +302,5 @@ package body Publication is
       Require (Status.Kind = R.Success, "invalid publication configuration");
       return Publish (To_String (Settings.Production.Backup_Directory), Leaf, Stage'Access);
    end Publish_Configured;
+   package body Schedule is separate;
 end Publication;

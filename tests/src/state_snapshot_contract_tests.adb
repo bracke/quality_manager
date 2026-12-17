@@ -1,6 +1,8 @@
+with Quality_Manager.Storage.Portfolio.Algorithms;
 with Quality_Manager.Storage.Portfolio;
 with Ada.Calendar.Conversions;
 with Ada.Exceptions;
+with Ada.Strings.Fixed;
 with Interfaces;
 with Quality_Manager.Candidates;
 with Quality_Manager.Identities;
@@ -26,6 +28,7 @@ with GNAT.SHA256;
 with Hostkit;
 with Hostkit.Process;
 with Hostkit.Fs;
+with Hostkit.Lease_Files;
 with Improve.Storage.Snapshots;
 with Model_Runner.Errors;
 with Model_Runner.Framework.State_Snapshots;
@@ -526,6 +529,109 @@ procedure State_Snapshot_Contract_Tests is
          Invalid (Base, Hash);
       end;
       declare
+         package Sch renames B.Publication.Schedule;
+         use type Sch.Outcome;
+         State : constant String := Root & "/journal";
+         Journal : constant String := State & "/backup-schedule.v1";
+         Report : Sch.Report;
+         function Tick (Time : Sch.Timestamp; Mode : Sch.Action := Sch.Tick; Token, Protected_Id : String := "";
+                        Retain : Positive := 1) return Sch.Report is
+           (Sch.Portfolio (Inputs, Files, "/usr/bin/false", Target, State, Time, 10, Retain, Mode,
+                           Token, Protected_Id));
+         procedure Deny (Time : Sch.Timestamp; Mode : Sch.Action; Token : String := "") is
+         begin
+            Report := Tick (Time, Mode, Token);
+            Assert (False, "unsafe backup schedule operation");
+         exception
+            when B.Refused => null;
+         end Deny;
+      begin
+         D.Create_Directory (State);
+         Assert (Hostkit.Fs.Make_Private (State), "private journal");
+         Assert (Tick (100, Sch.Preview).State = Sch.Due and then not D.Exists (Journal), "preview wrote state");
+         Deny (100, Sch.Prune);
+         Report := Tick (100);
+         Assert (Report.State = Sch.Published and then Report.Retained = 1, "first scheduled backup");
+         declare
+            First : constant String := To_String (Report.SHA256);
+            Initial : constant String := Project_Tools.Files.Read_Raw_File (Journal);
+            Latest : constant String := Target & "/scheduled-110";
+         begin
+            Assert (Tick (109).State = Sch.Idle and then Tick (109, Sch.Preview).State = Sch.Idle, "early backup");
+            Deny (99, Sch.Tick);
+            Deny (109, Sch.Prune);
+            Assert (Tick (110, Sch.Preview).State = Sch.Due, "interval boundary");
+            Assert (Tick (110).Retained = 2, "second publication");
+            declare
+               Full : constant String := Project_Tools.Files.Read_Raw_File (Journal);
+               End_Of_Seal : constant Natural := Ada.Strings.Fixed.Index (Full, "9:COMMITTED", Ada.Strings.Backward);
+               Before : constant String := Digest (Target);
+            begin
+               Assert (End_Of_Seal > Initial'Length, "missing commit event");
+               Project_Tools.Files.Write_Raw_File (Journal, Full (1 .. End_Of_Seal - 1));
+               Deny (111, Sch.Prune);
+               Assert (Tick (111).State = Sch.Reconciled and then Digest (Target) = Before,
+                       "failed to adopt a fully published point");
+               Assert (Tick (111, Sch.Preview, Protected_Id => First).State = Sch.Idle, "protected point retired");
+               Assert (Tick (111, Sch.Preview, Retain => 2).State = Sch.Idle, "retention count ignored");
+               Report := Tick (111, Sch.Preview);
+               Assert (Report.State = Sch.Proposed and then Report.SHA256 = First and then Report.Retained = 2
+                       and then Digest (Target) = Before and then Project_Tools.Files.Read_Raw_File (Journal) = Full,
+                       "retention preview changed evidence");
+               declare
+                  Token : constant String := To_String (Report.Approval);
+               begin
+                  Deny (111, Sch.Prune, "stale");
+                  T.Write_Text_File (Latest & "/unknown", "do not remove");
+                  Deny (111, Sch.Prune, Token);
+                  Assert (D.Exists (Target & "/scheduled-100"), "last healthy backup lost");
+                  D.Delete_File (Latest & "/unknown");
+                  Report := Tick (111, Sch.Prune, Token);
+                  Assert (Report.State = Sch.Pruned and then Report.Retained = 1 and then D.Exists (Latest)
+                          and then not D.Exists (Target & "/scheduled-100") and then D.Exists (Target & "/first"),
+                          "wrong backup retired");
+                  Deny (111, Sch.Prune, Token);
+                  declare
+                     History : constant String := Project_Tools.Files.Read_Raw_File (Journal);
+                     Mark : constant Natural := Ada.Strings.Fixed.Index (History, "7:REMOVED", Ada.Strings.Backward);
+                  begin
+                     Assert (Mark > Full'Length, "missing retirement commit");
+                     Project_Tools.Files.Write_Raw_File (Journal, History (1 .. Mark - 1));
+                     Assert (Tick (112).State = Sch.Reconciled, "completed removal not reconciled");
+                     Assert (Project_Tools.Files.Read_Raw_File (Journal) = History, "unexpected replay history");
+                  end;
+               end;
+            end;
+            declare
+               Full : constant String := Project_Tools.Files.Read_Raw_File (Journal);
+            begin
+               Project_Tools.Files.Write_Raw_File (Journal, Full (1 .. Full'Last - 3));
+               Deny (120, Sch.Tick);
+               Project_Tools.Files.Write_Raw_File (Journal, Full);
+               Assert (Tick (112).State = Sch.Idle, "journal replay after pruning");
+               declare
+                  Backup : constant B.Requirement := Files (1);
+               begin
+                  Files (1).SHA256 := U ("wrong");
+                  Deny (120, Sch.Tick);
+                  Files (1) := Backup;
+                  Assert (Tick (121).State = Sch.Reconciled, "failed attempt not reconciled");
+                  Assert (Tick (121).State = Sch.Published, "recovery did not permit next backup");
+               end;
+               declare
+                  package Lock renames Hostkit.Lease_Files;
+                  Busy : Lock.Lease;
+                  use type Lock.Open_Outcome;
+               begin
+                  Assert (Lock.Open (Journal, Lock.Exclusive, True, Busy) = Lock.Opened, "fixture lease");
+                  Deny (131, Sch.Tick);
+                  Lock.Release (Busy);
+                  Assert (Tick (122).State = Sch.Idle, "lease refusal changed schedule");
+               end;
+            end;
+         end;
+      end;
+      declare
          Before : constant String := Digest (Target);
       begin
          Reject ("first");
@@ -650,6 +756,8 @@ procedure State_Snapshot_Contract_Tests is
          declare
             Expanded : constant G.Graph := Extend ([One]);
          begin
+            Assert (G.Algorithms.Components (G.Algorithms.Analyze (Expanded)).Last_Index = 3,
+                    "archive endpoint not shared by scope");
             Assert (Expanded.Nodes.Last_Index = 2 and then
                     Expanded.Nodes.Last_Element.Source.Dependencies.First_Element.Kind = G.AQ.Test, "scope lost");
          end;
@@ -669,9 +777,85 @@ procedure State_Snapshot_Contract_Tests is
       T.Cleanup (Root);
    end Check_Graph;
 
+   procedure Check_Algorithms (Item : in out Fixture) is
+      pragma Unreferenced (Item);
+      package G renames Quality_Manager.Storage.Portfolio;
+      package A renames G.Algorithms;
+      use type A.Groups.Vector;
+      use type A.Keys.Set;
+      function U (Raw : String) return Unbounded_String renames To_Unbounded_String;
+      function Hash (Name : String) return Unbounded_String is (U (GNAT.SHA256.Digest (Name)));
+      function Node (Id : Positive; Name : String) return G.Vertex is
+         Path : constant Unbounded_String := U ("/project/" & Name);
+      begin
+         return ((U ("registry"), Id, Path),
+                 (Path, U (Name), "sha256:" & Hash (Name), Hash ("lock"), Hash ("manifest"),
+                  G.AQ.Production, G.AQ.Entries.Empty_Vector));
+      end Node;
+      function Link (To_Node : G.Vertex; Direct : Boolean := True) return G.AQ.Dependency is
+        ((To_Node.Source.Crate, U ("*"), U ("1"), G.AQ.Production, Direct, G.AQ.Local_Link,
+          To_Node.Source.Root, To_Node.Source.Source_Identity, others => <>));
+      X : G.Vertex := Node (1, "x");
+      Y : G.Vertex := Node (2, "y");
+      Z : G.Vertex := Node (3, "z");
+      KX : constant String := A.Key (X);
+      KY : constant String := A.Key (Y);
+      KZ : constant String := A.Key (Z);
+      Value : G.Graph := (1, U ("coordinator"), U ("registry"), U ("snapshot"), G.Vertices.Empty_Vector);
+      First, Second : A.Analysis;
+      Diff : A.Changes;
+      procedure Refuse (Nodes : Positive := 512; Edges : Positive := 8192; Steps : Positive := 8_000_000) is
+      begin
+         Second := A.Analyze (Value, Nodes, Edges, Steps);
+         Assert (False, "accepted invalid graph or exhausted budget");
+      exception
+         when G.Unavailable => null;
+      end Refuse;
+   begin
+      Refuse;
+      X.Source.Dependencies.Append (Link (Y));
+      X.Source.Dependencies.Append (Link (Z, False));
+      Y.Source.Dependencies.Append (Link (Z));
+      Value.Nodes := [X, Y, Z];
+      First := A.Analyze (Value);
+      Assert (A.Lookup (First, KX, False, False) = [KY] and then
+              A.Lookup (First, KX, True, False) = [KY, KZ] and then
+              A.Lookup (First, KZ, False, True) = [KY] and then
+              A.Lookup (First, KZ, True, True) = [KX, KY], "wrong direct or transitive graph");
+      Assert (A.Components (First) = [[KZ], [KY], [KX]], "wrong dependency order");
+      X.Source.Dependencies.Reverse_Elements;
+      Value.Nodes := [Z, X, Y];
+      Second := A.Analyze (Value);
+      Assert (A.Components (First) = A.Components (Second) and then
+              A.Compare (First, Second).Affected.Is_Empty, "graph order changed evidence");
+      Refuse (Nodes => 2);
+      Refuse (Edges => 2);
+      Refuse (Steps => 1);
+      Z.Source.Dependencies.Append (Link (Y));
+      Value.Nodes := [Z, X, Y];
+      Second := A.Analyze (Value);
+      Diff := A.Compare (First, Second);
+      Assert (A.Components (Second) = [[KY, KZ], [KX]] and then Diff.Changed = [KZ]
+              and then Diff.Affected = [KX, KY, KZ], "cycle or downstream changes missed");
+      Value.Nodes := [Z, Y];
+      Assert (A.Compare (Second, A.Analyze (Value)).Removed = [KX] and then
+              A.Compare (A.Analyze (Value), Second).Added = [KX], "addition or removal lost");
+      Y.Source.Source_Identity := "sha256:" & Hash ("drift");
+      Value.Nodes := [Z, Y];
+      Refuse;
+      Value.Nodes := [X, X];
+      Refuse;
+      Value.Nodes := [X];
+      Second := A.Analyze (Value);
+      Assert (A.Lookup (Second, KX, False, False).Contains
+                (A.Target (Second, X.Source.Dependencies.Last_Element)) and then
+              Natural (A.Lookup (Second, KX, True, False).Length) = 2, "external dependency missing");
+   end Check_Algorithms;
+
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
       Result : constant AUnit.Test_Suites.Access_Test_Suite := new AUnit.Test_Suites.Test_Suite;
    begin
+      Result.Add_Test (Caller.Create ("bounded deterministic portfolio queries", Check_Algorithms'Access));
       Result.Add_Test (Caller.Create ("persistent portfolio generations", Check_Graph'Access));
       Result.Add_Test (Caller.Create ("all five committed snapshot contracts retain consistent holds",
                                      Check_Consistent_Contracts'Access));
