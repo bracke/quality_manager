@@ -23,6 +23,12 @@ package Phase12_Snapshot is
    --  @param Expected_SHA256 Frozen proof digest, required by an admitted verification profile.
    --  @return Independently checked document-audit binding.
 
+   procedure Verify_Producer (Owner, Revision, Coverage : String);
+   --  Reconcile a producer measurement against the frozen B08 inventory and current source closure.
+   --  @param Owner One of the three retained dependency producers.
+   --  @param Revision Qualified owner commit.
+   --  @param Coverage Exact covered and total statement counts.
+
    procedure Verify_Audit (Proof, Expected_SHA256 : String);
    --  Check the captured document's qualified source references and explicit operational limitations.
    --  @param Proof Fixed protected qualified owner reference.

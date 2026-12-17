@@ -113,7 +113,7 @@ package body Phase12_Snapshot is
       Require (Digest (Path) = Expected, "B08 evidence bytes changed: " & Path);
    end Bound;
 
-   procedure Check_Manifest (Root, Manifest : String; History : Boolean := False) is
+   procedure Check_Manifest (Root, Manifest : String; History : Boolean := False; Compact : Boolean := False) is
       Seen : Sets.Set;
    begin
       Bound (Root & "/MANIFEST.sha256", Manifest);
@@ -128,12 +128,15 @@ package body Phase12_Snapshot is
                      and then Name (Name'First) /= '/'
                      and then Ada.Strings.Fixed.Index ("/" & Name & "/", "/../") = 0
                      and then not Seen.Contains (Name), "unsafe or repeated B08 artifact name");
-            Bound (Root & "/" & Name, Line (Line'First .. Line'First + 63));
+            if not Compact or else Name in "receipt.json" | "coverage.json" | "production-sources.json" then
+               Bound (Root & "/" & Name, Line (Line'First .. Line'First + 63));
+            end if;
             Seen.Insert (Name);
          end;
       end loop;
       Require (Seen.Contains ("receipt.json") and then (History or else Seen.Contains ("qualified-source.tar.gz")),
                "mandatory B08 evidence is absent");
+      Require (not Compact or else Seen.Contains ("coverage.json"), "missing producer coverage");
       if not History then
          Require (Seen.Contains ("production-sources.json"), "missing B08 source closure");
       end if;
@@ -189,14 +192,15 @@ package body Phase12_Snapshot is
       Require (Count = Expected_Count, "current B08 production source closure differs from qualification");
    end Check_Sources;
 
-   procedure Check_Owner (Doc : D.Document; Owner : String; Entry_Node : D.Node; Coordinator : D.Document) is
+   procedure Check_Owner (Doc : D.Document; Owner : String; Entry_Node : D.Node; Coordinator : D.Document;
+                          Compact : Boolean := False) is
       Root : constant String := Artifacts & Text (Doc, Entry_Node, "directory");
       Manifest : constant String := Text (Doc, Entry_Node, "manifest_sha256");
       Revision : constant String := Text (Doc, Entry_Node, "revision");
       Receipt, Coverage : D.Document;
       C : D.Node;
    begin
-      Check_Manifest (Root, Manifest);
+      Check_Manifest (Root, Manifest, Compact => Compact);
       Parse (Root & "/receipt.json", Receipt);
       Require (Text (Receipt, Receipt.Root, "task") = "TASK-12B-08"
                and then Text (Receipt, Receipt.Root, "owner") = Owner
@@ -242,6 +246,23 @@ package body Phase12_Snapshot is
          Parse_Text (Bytes, Doc);
       end;
    end Read_Proof;
+
+   procedure Verify_Producer (Owner, Revision, Coverage : String) is
+      Doc, Coordinator : D.Document;
+      Owners, QM, Node : D.Node;
+   begin
+      Require (Owner in "improve" | "ada_quality_summary" | "model_runner", "unsupported retained owner");
+      Read_Proof (Proof_Path, "", Doc);
+      Owners := Value (Doc, Doc.Root, "owners", D.Object_Value);
+      QM := Value (Doc, Owners, "quality_manager", D.Object_Value);
+      Node := Value (Doc, Owners, Owner, D.Object_Value);
+      Parse (Artifacts & Text (Doc, QM, "directory") & "/receipt.json", Coordinator);
+      Require (Revision = Text (Doc, Node, "revision") and then Coverage =
+                 Ada.Strings.Fixed.Trim (Number (Doc, Node, "covered")'Image, Ada.Strings.Both)
+                 & "/" & Ada.Strings.Fixed.Trim (Number (Doc, Node, "total")'Image, Ada.Strings.Both),
+               "unexpected retained producer measurement");
+      Check_Owner (Doc, Owner, Node, Coordinator, Compact => True);
+   end Verify_Producer;
 
    function Verify (Proof : String; Expected_SHA256 : String := "") return Binding is
       Doc, Coordinator, History : D.Document;

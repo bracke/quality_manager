@@ -15,10 +15,35 @@ package body Inventory_Audits is
          when Overlay_Review => "TASK-037",
          when Downstream_Review => "TASK-038",
          when Scheduling_Review => "TASK-039",
-         when Reports_Review => "TASK-040");
+         when Reports_Review => "TASK-040",
+         when Orchestration_Review => "TASK-041");
+   type Review_List is array (Positive range <>) of Review;
+   Chain : constant Review_List :=
+     [Dependency_Review, Graph_Review, Algorithms_Review, Invalidation_Review,
+      Overlay_Review, Downstream_Review, Scheduling_Review, Reports_Review];
+
+   function Member (Dependency : String) return Review is
+   begin
+      for Part of Chain loop
+         if Key (Part) = Dependency then
+            return Part;
+         end if;
+      end loop;
+      raise Program_Error with "unexpected orchestration prerequisite";
+   end Member;
+
+   function Completed_Call (Part : Review) return String is
+     (case Part is
+         when Dependency_Review => "INV-000032", when Graph_Review => "INV-000034",
+         when Algorithms_Review => "INV-000036", when Invalidation_Review => "INV-000038",
+         when Overlay_Review => "INV-000041", when Downstream_Review => "INV-000042",
+         when Scheduling_Review => "INV-000043", when Reports_Review => "INV-000044",
+         when others => raise Program_Error);
+
    function Proof_Path (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-proof.json");
    function Frozen (K : Review) return String is
      (if K = Drill_Review then "b933679c0a4466a974a99aa524d14c4c2acbb82c787059720ffcf7b01f7cecfb"
+      elsif K = Orchestration_Review then "4c0e859bf480654350b58c22cd5b04bb25bba4c079d12d7e6df82e98ec202b05"
       elsif K = Reports_Review then "7c47947fce9d21e71f34f7d8c40fdc221c699d9c807b731148a58c336b3745a6"
       elsif K = Scheduling_Review then "0405b1631251d7c18ff16f7d9620e9c70cd77095978a80216aedd31b1657835e"
       elsif K = Downstream_Review then "9a49d98220d347f3d03bab422710aed65b413f4ea716c96d9d7cf0a2c802556d"
@@ -42,7 +67,8 @@ package body Inventory_Audits is
          when Overlay_Review => Id (Invalidation_Review),
          when Downstream_Review => Id (Overlay_Review),
          when Scheduling_Review => Id (Downstream_Review),
-         when Reports_Review => Id (Scheduling_Review));
+         when Reports_Review => Id (Scheduling_Review),
+         when Orchestration_Review => Id (Reports_Review));
    function Prior_Audit (K : Review) return String is
      (case K is
          when Backup_Review => Snapshot_Document, when Dependency_Review => Safety_Document,
@@ -54,7 +80,8 @@ package body Inventory_Audits is
          when Overlay_Review => Audit (Invalidation_Review),
          when Downstream_Review => Audit (Overlay_Review),
          when Scheduling_Review => Audit (Downstream_Review),
-         when Reports_Review => Audit (Scheduling_Review));
+         when Reports_Review => Audit (Scheduling_Review),
+         when Orchestration_Review => Audit (Reports_Review));
    function Prior_Call (K : Review) return String is
      (case K is
          when Backup_Review => "INV-000030", when Dependency_Review => "INV-000022",
@@ -66,7 +93,8 @@ package body Inventory_Audits is
          when Overlay_Review => "INV-000038",
          when Downstream_Review => "INV-000041",
          when Scheduling_Review => "INV-000042",
-         when Reports_Review => "INV-000043");
+         when Reports_Review => "INV-000043",
+         when Orchestration_Review => "INV-000044");
    function Binding (K : Review) return String is
      (Id (K) & " " & Key (K) & " " & Prior (K) & " " & Prior_Call (K)
       & " production_credit=false activation_authorized=false");
@@ -141,6 +169,17 @@ package body Inventory_Audits is
       if K in Drill_Review | Overlay_Review | Downstream_Review | Scheduling_Review | Reports_Review then
          Producer ("ada_quality");
       end if;
+      if K = Orchestration_Review then
+         for Part of Chain loop
+            Check (Field (Label (Part) & "_audit_sha256") = GNAT.SHA256.Digest (Read_Text (Audit (Part))),
+                   "changed orchestration prerequisite " & Id (Part));
+         end loop;
+         Evidence (Dependency_Review, Proof_Path (Dependency_Review), Frozen (Dependency_Review), False);
+         for Name of F.Name_Lists.Vector'(["improve", "model_runner", "ada_quality_summary"]) loop
+            Producer (Name);
+            Phase12_Snapshot.Verify_Producer (Name, Field (Name & "_revision"), Field (Name & "_coverage"));
+         end loop;
+      end if;
       if K = Drill_Review then
          Producer ("improve");
          Producer ("ada_quality_summary");
@@ -180,14 +219,14 @@ package body Inventory_Audits is
                     when Drill_Review => "discov", when Overlay_Review => "candidate",
                     when Downstream_Review => "mandatory",
                     when Scheduling_Review => "priorit",
-                    when Reports_Review => "candidate",
+                    when Reports_Review => "candidate", when Orchestration_Review => "cycle",
                     when Restore_Review => "restore", when Invalidation_Review => "mutable",
                     when Schedule_Review => "retention", when Algorithms_Review => "closure", when others => "git"),
                 (case K is
                     when Drill_Review => "assessment", when Overlay_Review => "local",
                     when Downstream_Review => "consumer",
                     when Scheduling_Review => "lease",
-                    when Reports_Review => "impact",
+                    when Reports_Review => "impact", when Orchestration_Review => "lease",
                     when Restore_Review => "staging", when Invalidation_Review => "archive",
                     when Schedule_Review => "prun", when Algorithms_Review => "cycle",
                     when Backup_Review => "uuid", when Publication_Review => "manifest", when others => "mutable"),
@@ -195,7 +234,7 @@ package body Inventory_Audits is
                     when Drill_Review => "replay", when Overlay_Review => "manifest",
                     when Downstream_Review => "integration",
                     when Scheduling_Review => "graph",
-                    when Reports_Review => "graph",
+                    when Reports_Review => "graph", when Orchestration_Review => "restart",
                     when Restore_Review => "identity", when Invalidation_Review => "evidence",
                     when Schedule_Review => "preview", when Algorithms_Review => "reverse",
                     when Backup_Review => "candidate", when Publication_Review => "atomic", when others => "archive")])
@@ -336,7 +375,8 @@ package body Inventory_Audits is
             when Overlay_Review => Kind (Invalidation_Review),
             when Downstream_Review => Kind (Overlay_Review),
             when Scheduling_Review => Kind (Downstream_Review),
-            when Reports_Review => Kind (Scheduling_Review));
+            when Reports_Review => Kind (Scheduling_Review),
+            when Orchestration_Review => Kind (Reports_Review));
       Required_Key : constant String :=
         (case K is
             when Backup_Review => "TASK-027", when Dependency_Review => "TASK-019",
@@ -348,9 +388,10 @@ package body Inventory_Audits is
             when Overlay_Review => Key (Invalidation_Review),
             when Downstream_Review => Key (Overlay_Review),
             when Scheduling_Review => Key (Downstream_Review),
-            when Reports_Review => Key (Scheduling_Review));
+            when Reports_Review => Key (Scheduling_Review),
+            when Orchestration_Review => Key (Reports_Review));
       procedure Prerequisites is
-         Expected_Generation : constant String := (if K = Downstream_Review then "2" else "1");
+
          Task_Definition : F.Records.Item;
          Seen : Sets.Set;
       begin
@@ -366,7 +407,7 @@ package body Inventory_Audits is
                Check (F.Records.Get (Task_Definition, "kind") in "phase12_program" | Kind (K),
                       "inventory admission cannot replace an unrelated task kind");
                Check (F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")).Length =
-                        (if K = Drill_Review then 4 else 1),
+                        (if K = Drill_Review then 4 elsif K = Orchestration_Review then Chain'Length else 1),
                       "inventory audit must retain the completed native owner prerequisite");
                for Dependency of F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")) loop
                   Check (F.Tasks.State_Of (Native, Dependency) = "complete",
@@ -376,19 +417,28 @@ package body Inventory_Audits is
                      Service : constant Boolean := K = Drill_Review and then Dependency = "TASK-023";
                      Onboarding : constant Boolean := K = Drill_Review and then Dependency = "TASK-026";
                      Schedule : constant Boolean := K = Drill_Review and then Dependency = Key (Schedule_Review);
+                     Part : constant Review := (if K = Orchestration_Review then Member (Dependency)
+                                                else Reports_Review);
+                     Expected_Generation : constant String :=
+                       (if K = Downstream_Review or else Part = Overlay_Review then "2" else "1");
                      Expected_Key : constant String :=
-                       (if Service or Onboarding or Schedule then Dependency else Required_Key);
+                       (if K = Orchestration_Review then Key (Part)
+                        elsif Service or Onboarding or Schedule then Dependency else Required_Key);
                      Expected_Id : constant String :=
-                       (if Service then Service_Id elsif Onboarding then Onboarding_Id
+                       (if K = Orchestration_Review then Id (Part)
+                        elsif Service then Service_Id elsif Onboarding then Onboarding_Id
                         elsif Schedule then Id (Schedule_Review) else Prior (K));
                      Expected_Kind : constant String :=
-                       (if Service then Service_Kind elsif Onboarding then Onboarding_Kind
+                       (if K = Orchestration_Review then Kind (Part)
+                        elsif Service then Service_Kind elsif Onboarding then Onboarding_Kind
                         elsif Schedule then Kind (Schedule_Review) else Required_Kind);
                      Expected_Audit : constant String :=
-                       (if Service then Service_Document elsif Onboarding then Onboarding_Document
+                       (if K = Orchestration_Review then Audit (Part)
+                        elsif Service then Service_Document elsif Onboarding then Onboarding_Document
                         elsif Schedule then Audit (Schedule_Review) else Prior_Audit (K));
                      Expected_Call : constant String :=
-                       (if Service then "INV-000026" elsif Onboarding then "INV-000029"
+                       (if K = Orchestration_Review then Completed_Call (Part)
+                        elsif Service then "INV-000026" elsif Onboarding then "INV-000029"
                         elsif Schedule then "INV-000035" else Prior_Call (K));
                   begin
                      F.Tasks.Definition (Native, Dependency, Definition, Status);
@@ -566,6 +616,8 @@ package body Inventory_Audits is
             elsif K = Publication_Review then "Explain manifest checks, Git evidence, SHA-256 and atomic rename. "
             elsif K = Graph_Review then "Explain mutable Git, archive identities, SHA-256 and generation evidence. "
             elsif K = Drill_Review then "Explain discovery, assessment, restore replay and SHA-256 evidence. "
+            elsif K = Orchestration_Review then
+              "Use the literal words cycle, lease, restart, production, evidence and SHA-256. Explain the checks. "
             elsif K = Reports_Review then "Explain graph, candidate and impact checks. Include SHA-256 evidence. "
             elsif K = Scheduling_Review then "Explain priority, lease and graph checks. Include SHA-256 evidence. "
             elsif K = Downstream_Review then "Include the words mandatory consumer integration and SHA-256 evidence. "

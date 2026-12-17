@@ -38,8 +38,14 @@ requires TASK-038 generation 1 and INV-000042.
 The [dependency report audit](dependency-reports.md) (TASK-12C-08,
 TASK-040) requires TASK-039 generation 1 and INV-000043.
 
+The [orchestration audit](dependency-orchestration.md) (TASK-12C-09,
+TASK-041) requires all eight 12C receipts above, including the second
+generation of TASK-037. Each prerequisite must occur exactly once. Keep
+the eight captured audits, safety audit, dependency proof and coverage,
+and the protected B08 snapshot proof alongside the orchestration evidence.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
-`algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling` or `reports` for NAME.
+`algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports` or `orchestration` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
