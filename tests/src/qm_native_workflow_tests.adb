@@ -582,6 +582,8 @@ procedure QM_Native_Workflow_Tests is
               "changed independent policy invalidates exported authority");
    end Check_Coordinator_Authority;
 
+   procedure Check_Resources (Item : in out Fixture) is separate;
+
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
       Tests : constant AUnit.Test_Suites.Access_Test_Suite := new AUnit.Test_Suites.Test_Suite;
    begin
@@ -591,6 +593,7 @@ procedure QM_Native_Workflow_Tests is
                                      Check_Evidence_And_Partials'Access));
       Tests.Add_Test (Caller.Create ("independent native initialization authority and durable replay",
                                      Check_Coordinator_Authority'Access));
+      Tests.Add_Test (Caller.Create ("resource capabilities and checked model plans", Check_Resources'Access));
       return Tests;
    end Suite;
    function Execute is new AUnit.Run.Test_Runner_With_Status (Suite);
