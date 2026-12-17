@@ -40,6 +40,7 @@ with Phase12_Deployment;
 with Phase12_Installation;
 with Phase12_Service;
 with Phase12_Discovery;
+with Phase12_Initialization;
 
 --  Registers programme definitions and runs producer-owned checks through public native APIs.
 procedure Phase12_Native is
@@ -86,6 +87,10 @@ procedure Phase12_Native is
    Discovery_Kind : constant String := "phase12_discovery_audit";
    Discovery_Document : constant String := "docs/phase12/authoritative-discovery-audit.md";
    Discovery_Proof : constant String := "docs/phase12/authoritative-discovery-proof.json";
+   Initialization_Id : constant String := "TASK-12B-06";
+   Initialization_Kind : constant String := "phase12_initialization_audit";
+   Initialization_Document : constant String := "docs/phase12/native-initialization-audit.md";
+   Initialization_Proof : constant String := "docs/phase12/native-initialization-proof.json";
    Safety_Id : constant String := "TASK-12A-16";
    Safety_Kind : constant String := "phase12_safety_audit";
    Safety_Document : constant String := "docs/phase12/safety-audit.md";
@@ -1149,6 +1154,115 @@ procedure Phase12_Native is
       Check (Found = 1, "discovery completion requires one exact current-generation model invocation");
    end Check_Captured_Discovery_Work;
 
+   function Initialization_Profile_Definition (Owner_Only : Boolean := False) return String is
+     ("receipts[timeout=600, keep=whole]: tools/bin/phase12_native "
+      & (if Owner_Only then "check-initialization-owner" else "check-initialization-audit") & " "
+      & Initialization_Proof & " "
+      & GNAT.SHA256.Digest (Read_Text (Initialization_Proof)));
+
+   procedure Check_Initialization_Authority (Settings : F.Records.Item) is
+      Prefix : constant String := "map.permission.kind." & Initialization_Kind & ".";
+   begin
+      Check (F.Records.Get (Settings, "profile." & Initialization_Kind) = Initialization_Profile_Definition
+             and then F.Records.Get (Settings, "profile.phase12_initialization_owner_frozen")
+               = Initialization_Profile_Definition (Owner_Only => True)
+             and then F.Records.Get (Settings, "scalar.task.profile." & Initialization_Kind) = Initialization_Kind
+             and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Initialization_Kind))
+               = Canonical_Set (Programme_Gates), "initialization audit requires its frozen owner and seven gates");
+      Check (F.Records.Get (Settings, Prefix & "write_source") = "roots=" & Initialization_Document
+             and then F.Records.Get (Settings, Prefix & "read_source")
+               = "roots=" & Initialization_Document & "|" & Initialization_Proof
+             and then F.Records.Get (Settings, Prefix & "write_specs") = "off"
+             and then F.Records.Get (Settings, Prefix & "run_tests") = "profiles=" & Initialization_Kind,
+             "initialization audit file or independent verification authority changed");
+      for Capability of F.Name_Lists.Vector'
+        (["read_specs", "run_build", "run_static_analysis", "execute_external_process", "create_children",
+          "request_integration", "use_network"])
+      loop
+         Check (F.Records.Get (Settings, Prefix & Capability) = "off", "initialization audit capability changed");
+      end loop;
+      Check (F.Records.Get (Settings, "scalar.task.isolation." & Initialization_Kind) = "project"
+             and then F.Records.Get (Settings, "scalar.task.max_seconds." & Initialization_Kind) = "1200"
+             and then Canonical_Set (F.Records.Get (Settings, "map.model." & Initialization_Kind))
+               = Canonical_Set ("context=16384,reserve=8192,overhead=4096,tools=true"),
+             "initialization audit isolation, execution cap or model policy changed");
+   end Check_Initialization_Authority;
+
+   procedure Initialization_Input (Fields : in out F.Tasks.Field_Map) is
+   begin
+      Fields.Include ("kind", Initialization_Kind);
+      Fields.Include ("title", Initialization_Id & ": Audit qualified production initialization");
+      Fields.Include ("repository", "[""quality_manager""]");
+      Fields.Include ("entry_files", "[{""repository"":""quality_manager"",""path"":""" & Initialization_Proof
+                      & """},{""repository"":""quality_manager"",""path"":""" & Initialization_Document & """}]");
+      Fields.Include ("verification", "[""independent exact owner qualification and captured initialization audit""]");
+      Fields.Include ("evidence", "Record the qualified owner revision, measured complete coverage, evidence manifest "
+                      & "and preceding native B01 audit. Configuration validation provides "
+                      & "no operational authority.");
+   end Initialization_Input;
+
+   function Is_Initialization_Audit (Id : String) return Boolean is
+      Existing, Settings : F.Records.Item;
+   begin
+      if Id /= Initialization_Id or else not Task_Ids.Contains (Id) then return False; end if;
+      F.Tasks.Definition (Native, Task_Ids (Id), Existing, Status);
+      Must ("read initialization audit registration binding");
+      if Task_Field (Existing, "kind") /= Initialization_Kind then return False; end if;
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read initialization audit registration authority");
+      Check_Initialization_Authority (Settings);
+      return True;
+   end Is_Initialization_Audit;
+
+   procedure Check_Captured_Initialization_Work is
+      Selected : Unbounded_String;
+      Definition, Runtime, Settings, Invocation : F.Records.Item;
+      Found : Natural := 0;
+   begin
+      for Id of F.Tasks.List (Native) loop
+         F.Tasks.Definition (Native, Id, Definition, Status);
+         Must ("read captured initialization task identity");
+         if Task_Field (Definition, "phase12_id") = Initialization_Id
+           and then F.Tasks.State_Of (Native, Id) not in "rejected" | "cancelled"
+         then
+            Check (Length (Selected) = 0, "initialization task identity is ambiguous");
+            Check (Task_Field (Definition, "kind") = Initialization_Kind, "initialization audit has not been admitted");
+            Selected := To_Unbounded_String (Id);
+         end if;
+      end loop;
+      Check (Length (Selected) > 0, "initialization programme task is absent");
+      Check (F.Tasks.State_Of (Native, To_String (Selected)) in "verification" | "complete",
+             "initialization completion requires successful captured native work");
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read captured initialization authority");
+      Check_Initialization_Authority (Settings);
+      F.Stores.Read (Native, F.Tasks_Area, To_String (Selected) & ".state", Runtime, Status);
+      Must ("read captured initialization generation");
+      Check (F.Records.Get (Runtime, "generation") /= "0"
+             and then F.Records.Get (Runtime, "changed_files") = Initialization_Document
+             and then Ada.Directories.Exists (Initialization_Document),
+             "initialization audit was not captured by native work");
+      for Name of F.Stores.Names (Native, F.Invocations_Area) loop
+         F.Stores.Read (Native, F.Invocations_Area, Name, Invocation, Status);
+         Must ("read captured model invocation binding");
+         if F.Records.Get (Invocation, "schema_id") = "model.invocation"
+           and then F.Records.Get (Invocation, "task") = To_String (Selected)
+           and then F.Records.Get (Invocation, "generation") = F.Records.Get (Runtime, "generation")
+         then
+            Check (F.Records.Get (Invocation, "state") = "completed"
+                   and then F.Records.Get (Invocation, "result") = F.Records.Get (Runtime, "last_result")
+                   and then F.Records.Get (Invocation, "agent") = F.Records.Get (Runtime, "active_agent")
+                   and then F.Records.Get (Invocation, "result_contract") = "work_claim"
+                   and then F.Records.Get (Invocation, "resolved.max_steps") = "24"
+                   and then F.Records.Get (Invocation, "resolved.max_seconds") = "1200"
+                   and then F.Records.Get (Invocation, "resolved.verification_profile") = Initialization_Kind,
+                   "initialization completion requires the successful bounded model invocation");
+            Found := Found + 1;
+         end if;
+      end loop;
+      Check (Found = 1, "initialization completion requires one exact current-generation model invocation");
+   end Check_Captured_Initialization_Work;
+
    procedure Register is
       Change : F.Stores.Transaction;
       New_Id : Unbounded_String;
@@ -1285,6 +1399,7 @@ procedure Phase12_Native is
             if Is_Installation_Audit (Id) then Installation_Input (Fields); end if;
             if Is_Service_Audit (Id) then Service_Input (Fields); end if;
             if Is_Discovery_Audit (Id) then Discovery_Input (Fields); end if;
+            if Is_Initialization_Audit (Id) then Initialization_Input (Fields); end if;
             if Task_Ids.Contains (Id) then
                declare
                   Value : F.Records.Item;
@@ -3206,6 +3321,250 @@ procedure Phase12_Native is
       F.Stores.Close (Native);
    end Prepare_Discovery_Audit;
 
+   procedure Prepare_Initialization_Audit is
+      Root : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (3));
+      Proof : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (5));
+      Model : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (6));
+      Definition : constant String := Initialization_Profile_Definition;
+      Owner_Definition : constant String := Initialization_Profile_Definition (Owner_Only => True);
+      Checked : Phase12_Initialization.Binding;
+      Current : F.Records.Item;
+      Values, Changes : F.Configurations.Value_Maps.Map;
+      Planned : F.Configurations.Change_Plan;
+      Revision : Natural;
+      Change : F.Stores.Transaction;
+      Fields : F.Tasks.Field_Map;
+      Selected : Unbounded_String;
+
+      procedure Prerequisites is
+         Task_Definition : F.Records.Item;
+         Seen : Sets.Set;
+      begin
+         Selected := Null_Unbounded_String;
+         for Id of F.Tasks.List (Native) loop
+            F.Tasks.Definition (Native, Id, Task_Definition, Status);
+            Must ("read initialization prerequisite identity");
+            if Task_Field (Task_Definition, "phase12_id") = Initialization_Id
+              and then F.Tasks.State_Of (Native, Id) not in "rejected" | "cancelled"
+            then
+               Check (Length (Selected) = 0, "initialization task identity is ambiguous");
+               Selected := To_Unbounded_String (Id);
+               Check (F.Records.Get (Task_Definition, "kind") in "phase12_program" | Initialization_Kind,
+                      "initialization admission cannot replace an unrelated task kind");
+               Check (F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")).Length = 1,
+                      "initialization audit must retain the completed native B05 prerequisite");
+               for Dependency of F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")) loop
+                  Check (F.Tasks.State_Of (Native, Dependency) = "complete",
+                         "initialization audit waits for an incomplete native B05 audit");
+                  declare
+                     Definition : F.Records.Item;
+                  begin
+                     F.Tasks.Definition (Native, Dependency, Definition, Status);
+                     Must ("read exact initialization prerequisite component");
+                     Check (Task_Field (Definition, "phase12_id") = Discovery_Id
+                            and then not Seen.Contains (Task_Field (Definition, "phase12_id")),
+                            "initialization prerequisite is not the unique native B05 audit");
+                     Check (Dependency = "TASK-024"
+                            and then F.Records.Get (Definition, "kind") = Discovery_Kind
+                            and then F.Tasks.Gate_Names (Native, Discovery_Kind).Length = 7,
+                            "initialization prerequisite requires the exact seven-gate native B05 audit");
+                     declare
+                        Runtime, Invocation : F.Records.Item;
+                     begin
+                        F.Stores.Read (Native, F.Tasks_Area, Dependency & ".state", Runtime, Status);
+                        Must ("read exact completed B05 generation");
+                        F.Stores.Read (Native, F.Invocations_Area, "INV-000027", Invocation, Status);
+                        Must ("read actual prerequisite model invocation");
+                        Check (F.Records.Get (Runtime, "generation") = "1"
+                               and then F.Records.Get (Runtime, "changed_files") = Discovery_Document
+                               and then F.Records.Get (Invocation, "schema_id") = "model.invocation"
+                               and then F.Records.Get (Invocation, "task") = Dependency
+                               and then F.Records.Get (Invocation, "generation") = "1"
+                               and then F.Records.Get (Invocation, "state") = "completed"
+                               and then F.Records.Get (Invocation, "result") = F.Records.Get (Runtime, "last_result"),
+                               "initialization prerequisite differs from retained actual native B05 work");
+                     end;
+                     Seen.Insert (Task_Field (Definition, "phase12_id"));
+                  end;
+               end loop;
+            end if;
+         end loop;
+         Check (Length (Selected) > 0, "initialization programme task is not registered");
+         Check (F.Tasks.State_Of (Native, To_String (Selected)) in "candidate" | "accepted",
+                "initialization admission requires an idle unexecuted task");
+         F.Stores.Read (Native, F.Tasks_Area, To_String (Selected) & ".state", Task_Definition, Status);
+         Must ("read unexecuted initialization generation");
+         Check (F.Records.Get (Task_Definition, "generation") = "0",
+                "initialization admission cannot reset an execution generation");
+      end Prerequisites;
+
+      procedure Existing_Authority is
+      begin
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read existing initialization admission authority");
+         Check_Config_Authority (Current);
+         Check (F.Records.Get (Current, "map.permission.kind.phase12_program.write_source") = "off"
+                and then F.Records.Get (Current, "scalar.work.model") = Model,
+                "initialization admission requires unchanged generic write denial and the qualified model");
+         Check (Initialization_Profile_Definition = Definition,
+                "initialization admission differs from the prequalified producer binding");
+         for Cursor in Values.Iterate loop
+            declare
+               Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+               Value : constant String := F.Configurations.Value_Maps.Element (Cursor);
+            begin
+               Check (not F.Records.Has (Current, Name)
+                      or else Canonical_Set (F.Records.Get (Current, Name)) = Canonical_Set (Value),
+                      "initialization audit initialization conflict: " & Name);
+            end;
+         end loop;
+      end Existing_Authority;
+
+      procedure Apply is
+      begin
+         if Changes.Is_Empty then return; end if;
+         F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+         Must ("plan bounded initialization initialization");
+         F.Configurations.Reconfigure (Native, Planned, Revision, Status);
+         Must ("record bounded initialization initialization");
+         Changes.Clear;
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read prepared initialization initialization");
+      end Apply;
+   begin
+      Check (Root = Ada.Directories.Current_Directory, "initialization preparation must run in its programme root");
+      Check (Proof = Root & "/" & Initialization_Proof, "initialization proof must use its protected programme path");
+      Check (Ada.Directories.Exists (Model), "qualified initialization audit model is absent");
+      Validate (Ada.Command_Line.Argument (2));
+      F.Stores.Open_To_Read (Native, Root, Status);
+      Must ("open read-only initialization admission preflight");
+      Prerequisites;
+      F.Configurations.Read (Native, Current, Status);
+      Must ("read initialization admission kind contract");
+      Values.Include ("task_kind." & Initialization_Kind, F.Records.Get (Current, "task_kind.phase12_program"));
+      Values.Include ("profile." & Initialization_Kind, Definition);
+      Values.Include ("profile.phase12_initialization_owner_frozen", Owner_Definition);
+      Values.Include ("scalar.task.profile." & Initialization_Kind, Initialization_Kind);
+      Values.Include ("scalar.task.max_seconds." & Initialization_Kind, "1200");
+      Values.Include ("map.model." & Initialization_Kind, "context=16384,reserve=8192,overhead=4096,tools=true");
+      Values.Include ("set.task.gates." & Initialization_Kind, Programme_Gates);
+      Values.Include ("scalar.task.isolation." & Initialization_Kind, "project");
+      Values.Include ("map.permission.kind." & Initialization_Kind & ".write_source",
+                      "roots=" & Initialization_Document);
+      Values.Include ("map.permission.kind." & Initialization_Kind & ".read_source",
+                      "roots=" & Initialization_Document & "|" & Initialization_Proof);
+      Values.Include ("map.permission.kind." & Initialization_Kind & ".run_tests", "profiles=" & Initialization_Kind);
+      for Capability of F.Name_Lists.Vector'
+        (["read_specs", "write_specs", "run_build", "run_static_analysis", "execute_external_process",
+          "create_children",
+          "request_integration", "use_network"])
+      loop
+         Values.Include ("map.permission.kind." & Initialization_Kind & "." & Capability, "off");
+      end loop;
+      Existing_Authority;
+      F.Stores.Close (Native);
+      Checked := Phase12_Initialization.Verify (Proof);
+      Check (Length (Checked.Revision) = 40, "qualified initialization owner revision is absent");
+      declare
+         Recovery : F.Stores.Recovery_Report;
+         Evidence : Unbounded_String;
+         Passed : Boolean;
+      begin
+         F.Stores.Open (Native, Root, Recovery, Status);
+         Must ("open independently checked initialization owner context");
+         Prerequisites;
+         Existing_Authority;
+         if not F.Records.Has (Current, "profile.phase12_initialization_owner_frozen") then
+            Changes.Include ("profile.phase12_initialization_owner_frozen", Owner_Definition);
+            if not F.Lines_Of (F.Records.Get (Current, "list.verification.full"))
+              .Contains ("phase12_initialization_owner_frozen")
+            then
+               Changes.Include ("list.verification.full",
+                                F.Records.Get (Current, "list.verification.full")
+                                & ASCII.LF & "phase12_initialization_owner_frozen");
+            end if;
+            Apply;
+         end if;
+         Change := F.Stores.No_Changes;
+         F.Verification.Run_Profile
+           (Native, Change, "phase12_initialization_owner_frozen", "", Evidence, Passed, Status);
+         Must ("independently verify qualified initialization owner receipt");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("retain independent initialization owner verification");
+         Check (Passed, "qualified initialization owner verification failed: " & To_String (Evidence));
+         F.Stores.Close (Native);
+      end;
+      Open_Project (Root, Ada.Command_Line.Argument (4));
+      Register;
+      Prerequisites;
+      Existing_Authority;
+      if not F.Records.Has (Current, "task_kind." & Initialization_Kind) then
+         Changes.Include ("task_kind." & Initialization_Kind, Values ("task_kind." & Initialization_Kind));
+         Apply;
+      end if;
+      if not F.Records.Has (Current, "profile." & Initialization_Kind) then
+         Changes.Include ("profile." & Initialization_Kind, Definition);
+      end if;
+      if not F.Lines_Of (F.Records.Get (Current, "list.verification.full")).Contains (Initialization_Kind) then
+         Changes.Include ("list.verification.full",
+                          F.Records.Get (Current, "list.verification.full") & ASCII.LF & Initialization_Kind);
+      end if;
+      Apply;
+      for Cursor in Values.Iterate loop
+         declare
+            Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+         begin
+            if not F.Records.Has (Current, Name) then
+               Changes.Include (Name, F.Configurations.Value_Maps.Element (Cursor));
+            end if;
+         end;
+      end loop;
+      Apply;
+      Check_Initialization_Authority (Current);
+      Initialization_Input (Fields);
+      Fields.Include
+        ("notes", "Read only the proof once. Create the missing audit directly with write_file. "
+         & "Do not inspect source, binaries, earlier audits or directories. Create the expected missing audit "
+         & "without trying to read it first. Write only " & Initialization_Document & ". Read "
+         & Initialization_Proof & " directly. Begin with this exact standalone binding line: "
+         & "TASK-12B-06 TASK-12B-05 INV-000027 16541/18085 SHA-256 UUID 209 "
+         & "production_credit=false activation_authorized=false native_state_only=true created_here=owner-sdk "
+         & "no_source_scaffold=true native_identity_source=existing-owner-store "
+         & "initialization_requires=independent-signed-grant. Include qualified owner revision "
+         & To_String (Checked.Revision) & ", evidence manifest " & To_String (Checked.Manifest)
+         & " and source fingerprint " & To_String (Checked.Source_Fingerprint) & ". Include SDK revision "
+         & "5d6137576611350327a96837c9630f16f87ffe1b and SDK manifest "
+         & "e44f9d6020f6f5dbb314f2e0204b64faec2a6fcc48f84f51a39a6b6126d4dd46. "
+         & "Explain inspection first, preservation of existing native tasks and project sources, partial-state "
+         & "refusal, exact reviewed templates, owner-created initialization state, signed exact-plan grants, "
+         & "lease fencing, durable intent, cancellation and read-only reconciliation of the same operation. "
+         & "Native project identity comes from the existing owner store. Explain that UUIDs and source digests "
+         & "serve distinct roles. Distinguish real supported SDK/store, signature and recovery tests from "
+         & "simulated operator authority and production operation. This is a read-only document audit; tests "
+         & "supply no production project, remediation or scheduled-day credit. Do not start models, native tasks "
+         & "or services. Do not edit proof, source, tests, configuration or native state, run manual verification, "
+         & "send notifications or request integration. The independent harness captures the actual document work "
+         & "and retains all seven native completion gates. After write_file succeeds, send a separate final answer "
+         & "with these three fields, each on its own line: status: done; summary: one line on the audit; "
+         & "changed_files: docs/phase12/native-initialization-audit.md. Use exactly one status field in that "
+         & "final answer. Keep the final answer separate from the audit file contents.");
+      Change := F.Stores.No_Changes;
+      F.Tasks.Revise (Native, Change, To_String (Selected), Fields, Status);
+      Must ("bind initialization audit to independently qualified evidence");
+      if F.Tasks.State_Of (Native, To_String (Selected)) = "candidate" then
+         F.Tasks.Move (Native, Change, To_String (Selected), "accepted",
+                       "qualified bounded initialization receipt audit",
+                       Status => Status, Actor => F.Transitions.User);
+         Must ("accept independently qualified initialization audit");
+      end if;
+      F.Stores.Commit (Native, Change, Status);
+      Must ("commit initialization audit definition and acceptance together");
+      Check (F.Tasks.Ready (Native, To_String (Selected)).Ready, "bounded initialization audit is not natively ready");
+      Check_Consistency;
+      Ada.Text_IO.Put_Line ("initialization audit ready: " & To_String (Selected) & "; seven native gates retained");
+      F.Stores.Close (Native);
+   end Prepare_Initialization_Audit;
+
    procedure Prepare_Baseline_Audit is
       Root : constant String := Ada.Command_Line.Argument (3);
       Repair : constant Boolean := Ada.Command_Line.Argument (1) = "repair-component";
@@ -3670,41 +4029,47 @@ procedure Phase12_Native is
    end Prepare_Producer;
 
    function Is_Proof_Audit
-     (Safety, Config_Audit, Deployment_Audit, Installation_Audit, Service_Audit, Discovery_Audit : Boolean)
+     (Safety, Config_Audit, Deployment_Audit, Installation_Audit,
+      Service_Audit, Discovery_Audit, Initialization_Audit : Boolean)
       return Boolean is
      (Safety or else Config_Audit or else Deployment_Audit or else Installation_Audit
-      or else Service_Audit or else Discovery_Audit);
+      or else Service_Audit or else Discovery_Audit or else Initialization_Audit);
 
    function Proof_Kind
-     (Config_Audit, Deployment_Audit, Installation_Audit, Service_Audit, Discovery_Audit : Boolean)
+     (Config_Audit, Deployment_Audit, Installation_Audit,
+      Service_Audit, Discovery_Audit, Initialization_Audit : Boolean)
       return String is
-     (if Discovery_Audit then Discovery_Kind elsif Service_Audit then Service_Kind
+     (if Initialization_Audit then Initialization_Kind elsif Discovery_Audit then Discovery_Kind
+      elsif Service_Audit then Service_Kind
       elsif Installation_Audit then Installation_Kind
       elsif Deployment_Audit then Deployment_Kind
       elsif Config_Audit then Config_Kind else Safety_Kind);
 
    function Proof_Document
-     (Config_Audit, Deployment_Audit, Installation_Audit, Service_Audit, Discovery_Audit : Boolean)
+     (Config_Audit, Deployment_Audit, Installation_Audit,
+      Service_Audit, Discovery_Audit, Initialization_Audit : Boolean)
       return String is
-     (if Discovery_Audit then Discovery_Document elsif Service_Audit then Service_Document
+     (if Initialization_Audit then Initialization_Document elsif Discovery_Audit then Discovery_Document
+      elsif Service_Audit then Service_Document
       elsif Installation_Audit then Installation_Document
       elsif Deployment_Audit then Deployment_Document
       elsif Config_Audit then Config_Document else Safety_Document);
 
    function Allowed_Verification_Id
      (Id : String; Component, Safety, Config_Audit, Deployment_Audit, Installation_Audit,
-      Service_Audit, Discovery_Audit : Boolean) return Boolean is
+      Service_Audit, Discovery_Audit, Initialization_Audit : Boolean) return Boolean is
      (Id in "TASK-1200-01" | "TASK-1200-02" | "TASK-1200-03" or else Component
       or else (Safety and then Id = Safety_Id) or else (Config_Audit and then Id = Config_Id)
       or else (Deployment_Audit and then Id = Deployment_Id)
       or else (Installation_Audit and then Id = Installation_Id)
       or else (Service_Audit and then Id = Service_Id)
-      or else (Discovery_Audit and then Id = Discovery_Id));
+      or else (Discovery_Audit and then Id = Discovery_Id)
+      or else (Initialization_Audit and then Id = Initialization_Id));
 
    procedure Verify
      (Id : String; Safety : Boolean := False; Config_Audit : Boolean := False;
       Deployment_Audit : Boolean := False; Installation_Audit : Boolean := False;
-      Service_Audit : Boolean := False; Discovery_Audit : Boolean := False) is
+      Service_Audit : Boolean := False; Discovery_Audit : Boolean := False; Initialization_Audit : Boolean := False) is
       Change : F.Stores.Transaction;
       Evidence : Unbounded_String;
       Passed : Boolean;
@@ -3712,15 +4077,18 @@ procedure Phase12_Native is
       Component : constant Boolean := Is_Component_Id (Id);
       Proof_Audit : constant Boolean :=
         Is_Proof_Audit
-          (Safety, Config_Audit, Deployment_Audit, Installation_Audit, Service_Audit, Discovery_Audit);
+          (Safety, Config_Audit, Deployment_Audit, Installation_Audit,
+      Service_Audit, Discovery_Audit, Initialization_Audit);
       Audit_Work : constant Boolean := Id = "TASK-1200-03" or else Component or else Proof_Audit;
       Kind : constant String :=
         (if Proof_Audit then
-           Proof_Kind (Config_Audit, Deployment_Audit, Installation_Audit, Service_Audit, Discovery_Audit)
+           Proof_Kind (Config_Audit, Deployment_Audit, Installation_Audit,
+      Service_Audit, Discovery_Audit, Initialization_Audit)
          elsif Component then Component_Kind (Id) else Baseline_Kind);
       Audit : constant String :=
         (if Proof_Audit then
-           Proof_Document (Config_Audit, Deployment_Audit, Installation_Audit, Service_Audit, Discovery_Audit)
+           Proof_Document (Config_Audit, Deployment_Audit, Installation_Audit,
+      Service_Audit, Discovery_Audit, Initialization_Audit)
          elsif Component then Component_Document (Id) else "docs/phase12/baseline-audit.md");
       Profile : constant String :=
         (if Component or else Proof_Audit then Kind
@@ -3728,7 +4096,7 @@ procedure Phase12_Native is
    begin
       Check (Allowed_Verification_Id
                (Id, Component, Safety, Config_Audit, Deployment_Audit, Installation_Audit,
-                Service_Audit, Discovery_Audit),
+                Service_Audit, Discovery_Audit, Initialization_Audit),
              "registration verification cannot certify other implementation tasks");
       if Audit_Work then
          declare
@@ -3751,6 +4119,7 @@ procedure Phase12_Native is
             if Installation_Audit then Check_Captured_Installation_Work; end if;
             if Service_Audit then Check_Captured_Service_Work; end if;
             if Discovery_Audit then Check_Captured_Discovery_Work; end if;
+            if Initialization_Audit then Check_Captured_Initialization_Work; end if;
             Check (F.Records.Get (Definition, "kind") = Kind
                    and then F.Records.Get (Settings, "scalar.task.profile." & Kind) = Profile
                    and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Kind))
@@ -3928,6 +4297,45 @@ procedure Phase12_Native is
       return True;
    end Run_Discovery_Command;
 
+   function Run_Initialization_Command return Boolean is
+   begin
+      if Ada.Command_Line.Argument_Count = 6
+        and then Ada.Command_Line.Argument (1) = "prepare-initialization"
+      then
+         Prepare_Initialization_Audit;
+      elsif Ada.Command_Line.Argument_Count = 4
+        and then Ada.Command_Line.Argument (1) = "verify-initialization"
+      then
+         Validate (Ada.Command_Line.Argument (2));
+         F.Stores.Open_To_Read (Native, Ada.Command_Line.Argument (3), Status);
+         Must ("open read-only captured initialization preflight");
+         Check_Captured_Initialization_Work;
+         F.Stores.Close (Native);
+         Open_Project (Ada.Command_Line.Argument (3), Ada.Command_Line.Argument (4));
+         Register;
+         Check_Consistency;
+         Verify (Initialization_Id, Initialization_Audit => True);
+         F.Stores.Close (Native);
+      elsif Ada.Command_Line.Argument_Count = 3
+        and then Ada.Command_Line.Argument (1) in "check-initialization-owner" | "check-initialization-audit"
+      then
+         if Ada.Command_Line.Argument (1) = "check-initialization-owner" then
+            declare
+               Checked : constant Phase12_Initialization.Binding :=
+                 Phase12_Initialization.Verify (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+            begin
+               Ada.Text_IO.Put_Line ("qualified initialization owner checked: " & To_String (Checked.Revision));
+            end;
+         else
+            Phase12_Initialization.Verify_Audit (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
+            Ada.Text_IO.Put_Line ("qualified initialization audit independently checked; no production credit");
+         end if;
+      else
+         return False;
+      end if;
+      return True;
+   end Run_Initialization_Command;
+
    procedure Run_Receipt_Command (Handled : out Boolean) is
    begin
       Handled := True;
@@ -3997,6 +4405,8 @@ procedure Phase12_Native is
             Phase12_Deployment.Verify_Audit (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
             Ada.Text_IO.Put_Line ("qualified deployment audit independently checked; no production credit");
          end if;
+      elsif Run_Initialization_Command then
+         null;
       elsif Run_Discovery_Command then
          null;
       elsif Run_Service_Command then
