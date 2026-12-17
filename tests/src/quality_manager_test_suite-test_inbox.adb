@@ -1,5 +1,5 @@
 with Quality_Manager.Notifications;
-with Quality_Manager.Storage.Inbox.Delivery;
+with Quality_Manager.Storage.Inbox.Delivery.Transports;
 
 separate (Quality_Manager_Test_Suite)
 procedure Test_Inbox (Item : in out Fixture) is
@@ -194,6 +194,57 @@ begin
    B.Pending (DB, Ids, 13, Result);
    Must;
    Assert (Natural (Ids.Length) = 13, "immediate notification classes");
+   declare
+      package T renames D.Transports;
+      Options : Quality_Manager.Config.Production_Options;
+      Driver : constant String := Ada.Directories.Current_Directory & "/bin/qm_adapter_fixture";
+      Target : T.Route := (D.Desktop, To_Unbounded_String (Driver), To_Unbounded_String ("fixture"));
+      Checks : Natural := 0;
+      Allow : Natural := 0;
+      function Authorized
+        (Reference, Deployment, Coordinator, Occurrence, Evidence : String; Target : T.Route) return Boolean is
+      begin
+         Checks := Checks + 1;
+         return Checks <= Allow and then Reference = "test-only" and then Deployment = "isolated"
+           and then Coordinator = S.Identity (DB) and then Occurrence = Value.Notice.Id
+           and then Evidence = Value.Notice.Evidence_Id and then Target.Driver = Driver;
+      end Authorized;
+      procedure Try (Expected : R.Result_Kind) is
+      begin
+         T.Dispatch (DB, Options, Value.Notice.Id, Target, Authorized'Access, Result);
+         Assert (Result.Kind = Expected, "transport " & Result.Kind'Image & " " & R.Message (Result));
+      end Try;
+   begin
+      Value := Make (Integrity_Failure, "INTEGRITY_FAILURE", "observed");
+      Try (R.Authorization_Required);
+      Assert (Checks = 0, "local policy attempted external authority");
+      Options.Validated := True;
+      Options.Transport := Quality_Manager.Config.External;
+      Options.Deployment_Identity := To_Unbounded_String ("isolated");
+      Options.Transport_Authority_Reference := To_Unbounded_String ("test-only");
+      Try (R.Authorization_Required);
+      Allow := 100;
+      for Via in T.External_Channel loop
+         Target.Via := Via;
+         Try (R.Success);
+         Try (R.Not_Ready);
+      end loop;
+      Value := First;
+      Target.Via := D.SMTP;
+      Target.Destination := To_Unbounded_String ("reject");
+      Try (R.Temporarily_Unavailable);
+      Try (R.Not_Ready);
+      Target.Via := D.HTTPS;
+      Target.Destination := To_Unbounded_String ("wrong");
+      Try (R.Interrupted);
+      Try (R.Not_Ready);
+      Value := Second;
+      Allow := Checks + 1;
+      Try (R.Authorization_Required);
+      B.Inspect (DB, First.Notice.Id, Value, Result);
+      Must;
+      Assert (Value = First, "transport failure damaged inbox");
+   end;
    S.Close (DB, Result);
    Must;
    Ada.Directories.Delete_Tree (Root);

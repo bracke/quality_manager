@@ -1141,6 +1141,23 @@ begin
       end;
       return;
    end if;
+   if Ada.Command_Line.Argument_Count = 7 and then Ada.Command_Line.Argument (1) = "notify-v1" then
+      declare
+         use Ada.Command_Line;
+      begin
+         if Argument (3) = "wrong" then
+            Ada.Text_IO.Put_Line ("notify-v1 HTTPS wrong delivered");
+         elsif Argument (3) = "reject" then
+            Ada.Text_IO.Put_Line ("notify-v1 " & Argument (2) & " " & Argument (4) & " rejected");
+         elsif Argument (3) = "fixture" and then Argument (2) in "DESKTOP" | "SMTP" | "HTTPS"
+           and then Argument (5)'Length = 64 and then Argument (6) = "CRITICAL"
+           and then Argument (7) = "INTEGRITY_FAILURE"
+         then
+            Ada.Text_IO.Put_Line ("notify-v1 " & Argument (2) & " " & Argument (4) & " delivered");
+         end if;
+      end;
+      return;
+   end if;
    Run_Crash_Fixture;
    Read_Numeric_Mode;
    if Numeric_Mode then
