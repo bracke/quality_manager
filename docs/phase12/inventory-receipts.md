@@ -35,8 +35,11 @@ that exact generation and the captured audit before admission. See
 The [scheduling audit](portfolio-scheduling.md) (TASK-12C-07, TASK-039)
 requires TASK-038 generation 1 and INV-000042.
 
+The [dependency report audit](dependency-reports.md) (TASK-12C-08,
+TASK-040) requires TASK-039 generation 1 and INV-000043.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
-`algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream` or `scheduling` for NAME.
+`algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling` or `reports` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
