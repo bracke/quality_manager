@@ -1,7 +1,7 @@
 separate (Quality_Manager.Storage)
 procedure Put
   (Item : in out Store; Value : Stored_Entity; Result : out Operation_Result;
-   Source_Binding : String := "") is
+   Source_Binding : String := ""; Insert_Only : Boolean := False) is
    Guard : Serialization (Item.Gate'Access);
    pragma Unreferenced (Guard);
    Tx : Database.Transactions.Transaction;
@@ -55,7 +55,9 @@ begin
    if Result.Kind /= Success then return; end if;
    Find_In_Transaction (Item, Tx, To_String (Value.Entity_Key), Existing, Status);
    if Database.Status.Is_Ok (Status) then
-      if Same (Existing, Value) then
+      if Insert_Only then
+         Result := Make_Result (Not_Ready, "immutable key already claimed");
+      elsif Same (Existing, Value) then
          Bind_Source (Allow_Create => False);
          Result := (if Database.Status.Is_Ok (Status) then Make_Result (Success)
                     else Database_Failure (Status, "check immutable work source binding"));

@@ -893,7 +893,7 @@ package body Quality_Manager.Storage is
      (Item   : in out Store;
       Value  : Stored_Entity;
       Result : out Operation_Result;
-      Source_Binding : String := "") is separate;
+      Source_Binding : String := ""; Insert_Only : Boolean := False) is separate;
 
    procedure Read_Source_Binding
      (Item : in out Store; Reference : String; Payload : out Unbounded_String;

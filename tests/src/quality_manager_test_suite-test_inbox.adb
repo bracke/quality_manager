@@ -1,5 +1,5 @@
 with Quality_Manager.Notifications;
-with Quality_Manager.Storage.Inbox;
+with Quality_Manager.Storage.Inbox.Delivery;
 
 separate (Quality_Manager_Test_Suite)
 procedure Test_Inbox (Item : in out Fixture) is
@@ -9,6 +9,8 @@ procedure Test_Inbox (Item : in out Fixture) is
    package R renames Quality_Manager.Results;
    use Quality_Manager.Notifications;
    use type B.Message;
+   package D renames B.Delivery;
+   Attempt, Retry : D.Ticket;
    Root : constant String := "/tmp/qm-inbox-test";
    Path : constant String := Root & "/store.db";
    DB : S.Store;
@@ -77,6 +79,65 @@ begin
    Must;
    B.Enqueue (DB, Make (Backup_Failed, "a", "conflict"), Result);
    Assert (Result.Kind = R.Stale_Evidence, "conflicting retry");
+   declare
+      task type Worker is
+         entry Done (Won : out Boolean);
+      end Worker;
+      task body Worker is
+         T : D.Ticket;
+         Reply : R.Operation_Result;
+      begin
+         D.Claim (DB, First.Notice.Id, D.Desktop, 100, T, Reply);
+         accept Done (Won : out Boolean) do Won := Reply.Kind = R.Success; end Done;
+      end Worker;
+      Left, Right : Worker;
+      A, C : Boolean;
+   begin
+      Left.Done (A);
+      Right.Done (C);
+      Assert (A xor C, "concurrent workers shared a delivery intent");
+   end;
+   D.Claim (DB, Second.Notice.Id, D.SMTP, 100, Attempt, Result);
+   Must;
+   D.Claim (DB, Second.Notice.Id, D.SMTP, 101, Retry, Result);
+   Assert (Result.Kind = R.Not_Ready and then D.Number (Retry) = 0, "unresolved attempt retried");
+   D.Finish (DB, Attempt, False, 101, "", Result);
+   Assert (Result.Kind = R.Invalid_Request, "missing receipt");
+   D.Finish (DB, Attempt, False, 101, "offline", Result);
+   Must;
+   D.Finish (DB, Attempt, False, 101, "offline", Result);
+   Must;
+   D.Finish (DB, Attempt, True, 101, "online", Result);
+   Assert (Result.Kind = R.Integrity_Error, "contradictory outcome");
+   S.Close (DB, Result);
+   Must;
+   S.Open (DB, Path, True, Result, Require_Existing => True);
+   Must;
+   D.Claim (DB, First.Notice.Id, D.Desktop, 1000, Retry, Result);
+   Assert (Result.Kind = R.Not_Ready, "restart retried an unresolved attempt");
+   D.Claim (DB, Second.Notice.Id, D.SMTP, 160, Retry, Result);
+   Assert (Result.Kind = R.Not_Ready, "first retry too early");
+   D.Claim (DB, Second.Notice.Id, D.SMTP, 161, Retry, Result);
+   Must;
+   Assert (D.Number (Retry) = 2, "restart reset retry budget");
+   D.Finish (DB, Retry, False, 162, "offline", Result);
+   Must;
+   D.Claim (DB, Second.Notice.Id, D.SMTP, 461, Retry, Result);
+   Assert (Result.Kind = R.Not_Ready, "second retry too early");
+   D.Claim (DB, Second.Notice.Id, D.SMTP, 462, Retry, Result);
+   Must;
+   D.Finish (DB, Retry, False, 462, "offline", Result);
+   Must;
+   B.Enqueue (DB, Second, Result);
+   Must;
+   D.Claim (DB, Second.Notice.Id, D.SMTP, 1000, Retry, Result);
+   Assert (Result.Kind = R.Resource_Limit and then D.Number (Retry) = 0, "fourth delivery");
+   D.Claim (DB, Second.Notice.Id, D.Local_Journal, 1000, Attempt, Result);
+   Must;
+   D.Finish (DB, Attempt, True, 1000, "local", Result);
+   Must;
+   D.Claim (DB, Second.Notice.Id, D.Local_Journal, 2000, Retry, Result);
+   Assert (Result.Kind = R.Not_Ready, "delivered twice");
    B.Pending (DB, Ids, 1, Result);
    Assert (Result.Kind = R.Resource_Limit and then Ids.Is_Empty, "partial scan");
    S.Close (DB, Result);

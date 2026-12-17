@@ -115,7 +115,8 @@ package Quality_Manager.Storage is
      (Item   : in out Store;
       Value  : Stored_Entity;
       Result : out Quality_Manager.Results.Operation_Result;
-      Source_Binding : String := "");
+      Source_Binding : String := ""; Insert_Only : Boolean := False);
+   --  @param Insert_Only Refuse even identical replays when claiming a unique operation.
    --  Persist an immutable entity and optional source binding in the same transaction.
    --  @param Source_Binding Canonical retained owner and finding evidence for a work record, or empty.
    --  @param Item Item.
