@@ -45,7 +45,7 @@ package body Quality_Manager.Storage.Records is
          Terminal => False,
          Generation => 1);
    begin
-      Quality_Manager.Storage.Put_Current (Item, Entity, Result);
+      Quality_Manager.Storage.Put_Project_Observation (Item, Entity, Result);
    end Save;
 
    procedure Save

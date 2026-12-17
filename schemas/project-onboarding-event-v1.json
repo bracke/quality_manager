@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "project-onboarding-event-v1",
+  "title": "project-onboarding-event-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "project-onboarding-event-v1"
+    },
+    "project_key": {
+      "type": "string",
+      "pattern": "^project:[0-9a-f]{64}$"
+    },
+    "request_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "configuration_only": {
+      "const": true
+    },
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "project_key",
+    "request_sha256",
+    "configuration_only",
+    "snapshot"
+  ]
+}

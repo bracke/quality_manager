@@ -138,6 +138,34 @@ package Quality_Manager.Storage is
    --  @param Value Value.
    --  @param Result Result.
 
+   function Project_Record_Key (Project : Quality_Manager.Identities.Project_Key) return String;
+   --  Resolve the existing framed coordinator project key without allocating a new identity.
+   --  @param Project Authoritative AQ project identity and canonical path.
+   --  @return Existing project record key used by observation and onboarding persistence.
+
+   procedure Commit_Project_Onboarding
+     (Item : in out Store; Project : Quality_Manager.Identities.Project_Key;
+      Expected_Metadata_SHA256, Metadata_JSON, Event_Key, Event_JSON, Request_SHA256 : String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Atomically replace one fenced onboarding value and append its exact immutable event.
+   --  @param Item Existing writable coordinator store.
+   --  @param Project Exact project key; existing observations and unrelated metadata are preserved.
+   --  @param Expected_Metadata_SHA256 Previous canonical onboarding content hash, or empty for first registration.
+   --  @param Metadata_JSON Validated configuration-only onboarding object from the owning coordinator facade.
+   --  @param Event_Key Exact retained operation key, never a native record identifier.
+   --  @param Event_JSON Immutable configuration history event for this operation.
+   --  @param Request_SHA256 Exact request binding used to distinguish replay from operation substitution.
+   --  @param Result Stale metadata, changed replay and storage failures publish neither half of the operation.
+
+   procedure Read_Onboarding_Content
+     (Item : in out Store; Reference : String; Payload : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Resolve exact onboarding content through the existing bounded immutable blob storage.
+   --  @param Item Existing coordinator store.
+   --  @param Reference Full SHA-256 reference retained in project metadata or its history event.
+   --  @param Payload Original complete onboarding JSON, empty on missing or inconsistent data.
+   --  @param Result Every chunk and the complete content hash must validate.
+
    procedure Read
      (Item       : in out Store;
       Entity_Key : String;
@@ -495,6 +523,13 @@ package Quality_Manager.Storage is
    --  @param Result Result.
 
 private
+   procedure Put_Project_Observation
+     (Item : in out Store; Value : Stored_Entity; Result : out Quality_Manager.Results.Operation_Result);
+   --  Merge only owned observation fields in the current project transaction; preserve other project metadata.
+   --  @param Item Existing coordinator store.
+   --  @param Value Typed project observation encoded by the owning record facade.
+   --  @param Result Inconsistent identities or metadata are preserved and refused.
+
    type Store is new Ada.Finalization.Limited_Controlled with record
       Gate     : aliased GNAT.Semaphores.Binary_Semaphore (True, GNAT.Semaphores.Default_Ceiling);
       DB       : Database.Handle;

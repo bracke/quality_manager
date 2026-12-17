@@ -18,6 +18,11 @@ with GNAT.SHA256;
 with Interfaces;
 with Hostkit.Metadata;
 with Quality_Manager.Native_Workflows;
+with Quality_Manager.Project_Onboarding;
+with Quality_Manager.Policies;
+with Quality_Manager.Config;
+with Quality_Manager.Storage.Schema;
+with Quality_Manager.Storage.Records;
 with Quality_Manager.Identities;
 with Quality_Manager.Journal;
 with Quality_Manager.Release_Artifacts;
@@ -205,6 +210,9 @@ procedure QM_Native_Workflow_Tests is
       Assert (E.Is_Ok (Status), "owning SDK commits real retained task");
       S.Close (Store);
    end Populate_Task;
+
+   procedure Check_Project_Onboarding
+     (Database_Path, Root : String; Native : Quality_Manager.Native_Workflows.Plan) is separate;
 
    procedure Check_Create_And_Preserve (Item : in out Fixture) is
       pragma Unreferenced (Item);
@@ -495,6 +503,7 @@ procedure QM_Native_Workflow_Tests is
          Assert (Result.Kind = Q.Success and then Tree (Root) = Before
                  and then Hash (Operator_Root & "/coordinator.db") = Carrier,
                  "existing native state needs no creation grant and causes no project or coordinator writes");
+         Check_Project_Onboarding (Operator_Root & "/coordinator.db", Root, Value);
          Text (Doc, "expected_project_identity", "substituted-owner");
          Save (Request_Path, Doc);
          N.Prepare (Request_Path, Policy_Path, Value, Result);

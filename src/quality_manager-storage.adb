@@ -293,78 +293,30 @@ package body Quality_Manager.Storage is
       or else Ada.Strings.Fixed.Index (Key, "recovery-work:") = 1
       or else Ada.Strings.Fixed.Index (Key, "recovery-fence:") = 1);
 
+   function Project_Record_Key (Project : Quality_Manager.Identities.Project_Key) return String is
+     ("project:" & Quality_Manager.Identities.Canonical_Digest
+        ([Quality_Manager.Identities.Text_Value (To_String (Project.Quality_Database_Id)),
+          Quality_Manager.Identities.Number_Value (Interfaces.Unsigned_64 (Project.Quality_Project_Id)),
+          Quality_Manager.Identities.Text_Value (To_String (Project.Canonical_Path))]));
+
+   procedure Merge_Project_Observation
+     (Existing : Stored_Entity; Updated : in out Stored_Entity; Result : out Operation_Result) is separate;
+
+   procedure Put_Current_Record
+     (Item : in out Store; Value : Stored_Entity; Result : out Operation_Result;
+      Preserve_Metadata : Boolean) is separate;
+
    procedure Put_Current
-     (Item   : in out Store;
-      Value  : Stored_Entity;
-      Result : out Operation_Result) is
-      Guard : Serialization (Item.Gate'Access);
-      pragma Unreferenced (Guard);
-      Tx       : Database.Transactions.Transaction;
-      Existing : Stored_Entity;
-      Status   : Database.Status.Result;
-      Updated  : Stored_Entity := Value;
-      New_Row  : Boolean := False;
+     (Item : in out Store; Value : Stored_Entity; Result : out Operation_Result) is
    begin
-      if Qualification_Key (To_String (Value.Entity_Key)) then
-         Result := Make_Result
-           (Authorization_Required, "qualification evidence requires the complete predicate",
-            "qm.storage.qualification");
-         return;
-      end if;
-      if Value.Kind not in Cycle_Record | Project_Record | Campaign_Record | Campaign_Target_Record
-        | Release_Record
-      then
-         Result := Make_Result
-           (Authorization_Required, "record class is append-only", "qm.storage.current-kind");
-         return;
-      end if;
-      Result := Validate_Entity (Value);
-      if Result.Kind /= Success then
-         return;
-      end if;
-      Begin_Write (Item, Tx, Result);
-      if Result.Kind /= Success then
-         return;
-      end if;
-      Find_In_Transaction (Item, Tx, To_String (Value.Entity_Key), Existing, Status);
-      if Status.Code = Database.Status.Not_Found then
-         Updated.Internal_Id := Item.Next_Id;
-         New_Row := True;
-         Status := Entity_Tables.Insert (Tx, Item.DB, Item.Table, Updated);
-      elsif not Database.Status.Is_Ok (Status) then
-         Database.Transactions.Rollback (Tx);
-         Result := Database_Failure (Status, "read current coordinator entity");
-         return;
-      elsif Existing.Kind /= Value.Kind or else Existing.Terminal then
-         Database.Transactions.Rollback (Tx);
-         Result := Make_Result (Integrity_Error, "current entity kind mismatch", "qm.storage.current-conflict");
-         return;
-      elsif Same_Current_Content (Existing, Value) then
-         Database.Transactions.Rollback (Tx);
-         Result := Make_Result (Success);
-         return;
-      else
-         Updated.Internal_Id := Existing.Internal_Id;
-         Updated.Generation := Existing.Generation + 1;
-         Status := Entity_Tables.Update (Tx, Item.DB, Item.Table, Updated);
-      end if;
-      if Database.Status.Is_Ok (Status) then
-         Status := Database.Transactions.Commit (Tx);
-      else
-         Database.Transactions.Rollback (Tx);
-      end if;
-      if Database.Status.Is_Ok (Status) then
-         if New_Row then
-            Item.Next_Id := Item.Next_Id + 1;
-         end if;
-         Result := Make_Result (Success);
-      else
-         Result := Database_Failure (Status, "persist current coordinator entity");
-      end if;
-   exception
-      when Constraint_Error =>
-         Result := Make_Result (Integrity_Error, "coordinator generation exhausted", "qm.storage.generation");
+      Put_Current_Record (Item, Value, Result, Preserve_Metadata => False);
    end Put_Current;
+
+   procedure Put_Project_Observation
+     (Item : in out Store; Value : Stored_Entity; Result : out Operation_Result) is
+   begin
+      Put_Current_Record (Item, Value, Result, Preserve_Metadata => True);
+   end Put_Project_Observation;
 
    procedure Read
      (Item       : in out Store;
@@ -833,6 +785,15 @@ package body Quality_Manager.Storage is
 
    function Binding_Reference (Value : String; Kind : Operation_Binding_Kind) return String is
      (Blob_Reference (Value, Binding_Name (Kind)));
+
+   procedure Commit_Project_Onboarding
+     (Item : in out Store; Project : Quality_Manager.Identities.Project_Key;
+      Expected_Metadata_SHA256, Metadata_JSON, Event_Key, Event_JSON, Request_SHA256 : String;
+      Result : out Operation_Result) is separate;
+
+   procedure Read_Onboarding_Content
+     (Item : in out Store; Reference : String; Payload : out Unbounded_String;
+      Result : out Operation_Result) is separate;
 
    function Blob_Reference (Value, Domain : String) return String is
      (if Value = "" then "" else "journal-blob-v1:" & Quality_Manager.Identities.Canonical_Digest

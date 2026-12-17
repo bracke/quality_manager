@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "project-onboarding-v1",
+  "title": "project-onboarding-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "project-onboarding-v1"
+    },
+    "native_identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "disabled",
+        "observe",
+        "supervised",
+        "autonomous"
+      ]
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "READ_QUALITY_REPORTS": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "RUN_QUALITY_CHECK": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "USE_PLANNING_MODEL": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "APPROVE_IMPROVE_PLAN": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "PUBLISH_APPROVED_REMEDIATION": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "EXECUTE_ISOLATED_CHANGES": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "INTEGRATE_CONFLICT_FREE_CHANGES": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "RESOLVE_SEMANTIC_CONFLICT": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "MODIFY_QUALITY_POLICY": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "CREATE_QUALITY_WAIVER": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "MODIFY_PUBLIC_API": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "MODIFY_SECURITY_POLICY": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "PUSH_PROTECTED_BRANCH": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "PUBLISH_RELEASE": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "MODIFY_TEST_INTEGRITY": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "MODIFY_COVERAGE_CONTROLS": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "MODIFY_RELEASE_CHECKS": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "MODIFY_DEPENDENCY_MANIFEST": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "MODIFY_NATIVE_PERMISSIONS": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "MODIFY_QUALITY_INFRASTRUCTURE": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        },
+        "REVIEW_UNKNOWN_CHANGE": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "human_authorization",
+            "denied"
+          ]
+        }
+      },
+      "required": [
+        "READ_QUALITY_REPORTS",
+        "RUN_QUALITY_CHECK",
+        "USE_PLANNING_MODEL",
+        "APPROVE_IMPROVE_PLAN",
+        "PUBLISH_APPROVED_REMEDIATION",
+        "EXECUTE_ISOLATED_CHANGES",
+        "INTEGRATE_CONFLICT_FREE_CHANGES",
+        "RESOLVE_SEMANTIC_CONFLICT",
+        "MODIFY_QUALITY_POLICY",
+        "CREATE_QUALITY_WAIVER",
+        "MODIFY_PUBLIC_API",
+        "MODIFY_SECURITY_POLICY",
+        "PUSH_PROTECTED_BRANCH",
+        "PUBLISH_RELEASE",
+        "MODIFY_TEST_INTEGRITY",
+        "MODIFY_COVERAGE_CONTROLS",
+        "MODIFY_RELEASE_CHECKS",
+        "MODIFY_DEPENDENCY_MANIFEST",
+        "MODIFY_NATIVE_PERMISSIONS",
+        "MODIFY_QUALITY_INFRASTRUCTURE",
+        "REVIEW_UNKNOWN_CHANGE"
+      ]
+    },
+    "policy_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "evidence_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "configuration_only": {
+      "const": true
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036854775807
+    },
+    "previous_head": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{64})?$"
+    },
+    "history_head": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "request_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "operation_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "native_identity",
+    "mode",
+    "permissions",
+    "policy_sha256",
+    "evidence_sha256",
+    "configuration_only",
+    "revision",
+    "previous_head",
+    "history_head",
+    "request_sha256",
+    "operation_sha256"
+  ]
+}
