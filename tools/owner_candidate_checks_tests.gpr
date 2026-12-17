@@ -1,3 +1,4 @@
+with "portfolio_sdk";
 with "candidate_owner_sdk";
 
 project Owner_Candidate_Checks_Tests is

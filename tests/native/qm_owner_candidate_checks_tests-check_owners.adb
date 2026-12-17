@@ -1,3 +1,4 @@
+with Quality_Manager.Storage.Portfolio.Overlays;
 with Ada.Calendar;
 with Ada.Calendar.Conversions;
 with Ada.Environment_Variables;
@@ -144,6 +145,68 @@ procedure Check_Owners is
       Ada.Text_IO.Put_Line ("actual bound plan approved and published");
    end Prepare_Plan;
 
+   procedure Check_Overlay (Subject : Ada_Quality.Candidate_Sources.View) is
+      package G renames Quality_Manager.Storage.Portfolio;
+      package Overlay renames G.Overlays;
+      package Files renames Project_Tools.Files;
+      Consumer : constant String := Root & "/consumer";
+      Original : constant String := Files.Read_Raw_File (Project & "/src/hello.adb");
+      Manifest : constant String := Files.Read_Raw_File (Project & "/alire.toml");
+      Stage : Overlay.Workspace;
+      Input : G.AQ.Inventory;
+      Expected : constant String := To_String (Candidate.Candidate_Id);
+      Saved : Unbounded_String;
+      procedure Deny (Source, Id : String) is
+      begin
+         Overlay.Prepare (Stage, Input, "owner_fixture", Source, Id, Subject);
+         raise Program_Error with "accepted a foreign dependency binding";
+      exception
+         when G.Unavailable => pragma Assert (Overlay.Path (Stage) = "");
+      end Deny;
+   begin
+      Ada.Directories.Create_Path (Consumer & "/alire");
+      Files.Write_Raw_File
+        (Consumer & "/alire.toml", "name = ""consumer""" & LF & "version = ""0.1.0""" & LF
+         & "[[depends-on]]" & LF & "owner_fixture = ""*""" & LF & "[[pins]]" & LF
+         & "owner_fixture = { path = ""../project"" }" & LF);
+      Files.Write_Raw_File
+        (Consumer & "/alire/alire.lock", "[solution]" & LF & "[solution.context]" & LF & "solved = true" & LF
+         & "[[solution.state]]" & LF & "crate = ""owner_fixture""" & LF & "transitivity = ""direct""" & LF
+         & "versions = ""*""" & LF & "fulfilment = ""linked""" & LF & "[solution.state.link]" & LF
+         & "path = ""../project""" & LF);
+      Input := G.AQ.Inspect (Consumer, G.AQ.Production);
+      declare
+         Source : constant String := To_String (Input.Dependencies.First_Element.Source_Identity);
+      begin
+         Deny ("wrong", Expected);
+         Deny (Source, String'(1 .. 64 => '0'));
+         Overlay.Prepare (Stage, Input, "owner_fixture", Source, Expected, Subject);
+         Overlay.Verify (Stage);
+         Saved := To_Unbounded_String (Overlay.Path (Stage));
+         declare
+            File : constant String := To_String (Saved) & "/../project/src/hello.adb";
+         begin
+            pragma Assert (Files.Read_Raw_File (File) = Files.Read_Raw_File (Replacement));
+            pragma Assert (Files.Read_Raw_File (File) /= Original);
+            Files.Write_Raw_File (File, Original);
+            begin
+               Overlay.Verify (Stage);
+               raise Program_Error with "tampered overlay accepted";
+            exception
+               when G.Unavailable => null;
+            end;
+         end;
+         Overlay.Cleanup (Stage);
+         pragma Assert (not Ada.Directories.Exists (To_String (Saved)));
+         Files.Write_Raw_File (Consumer & "/changed", "drift");
+         Deny (Source, Expected);
+         Ada.Directories.Delete_File (Consumer & "/changed");
+      end;
+      pragma Assert (G.AQ.Current (Input) and then Files.Read_Raw_File (Project & "/src/hello.adb") = Original
+                     and then Files.Read_Raw_File (Project & "/alire.toml") = Manifest);
+      Ada.Text_IO.Put_Line ("verified native candidate overlay, isolation, drift and cleanup PASS");
+   end Check_Overlay;
+
    procedure Execute_Candidate is
       Arguments : P.String_Vectors.Vector;
       Subject : Ada_Quality.Candidate_Sources.View;
@@ -160,6 +223,7 @@ procedure Check_Owners is
       Must ("read actual exported scripted candidate");
       Subject := Ada_Quality.Candidate_Sources.Resolve
         (Project, To_String (Candidate.Candidate_Id), Ada.Command_Line.Argument (2));
+      Check_Overlay (Subject);
       pragma Assert (AO.Parse_Operation_Id ("owner-component:candidate", Request.Operation));
       pragma Assert (AO.Parse_Worker_Id ("owner-component", Worker));
       Ada_Quality.Storage.Open (Quality_Store, Quality, Create_If_Missing => False);

@@ -1,3 +1,5 @@
+with Quality_Manager.Storage.Portfolio.Overlays;
+with Ada_Quality.Candidate_Sources;
 with Quality_Manager.Qualification;
 with Quality_Manager.Storage.Portfolio.Algorithms;
 with Quality_Manager.Storage.Portfolio;
@@ -789,6 +791,17 @@ procedure State_Snapshot_Contract_Tests is
               and then G.Mutable (Saved.Nodes.First_Element.Source.Dependencies.First_Element)
               and then Capture (1) = Saved, "wrong local resolution or replay");
       Concurrent_Replay;
+      declare
+         Stage : G.Overlays.Workspace;
+      begin
+         G.Overlays.Prepare (Stage, Saved.Nodes.First_Element.Source, "library", "missing",
+                             String'(1 .. 64 => '0'), Ada_Quality.Candidate_Sources.No_Candidate);
+         Assert (False, "overlay without a candidate");
+      exception
+         when G.Unavailable =>
+            Assert (G.Overlays.Path (Stage) = "" and then G.AQ.Current (Saved.Nodes.First_Element.Source),
+                    "absent overlay disturbed registered input");
+      end;
       Original := Bind (1);
       Assert (Current (Original, 1) and then not Current (Original, 1, True), "witness substitution");
       Write (Lib & "/src/body.adb", "second");
@@ -923,9 +936,12 @@ procedure State_Snapshot_Contract_Tests is
               Natural (A.Lookup (Second, KX, True, False).Length) = 2, "external dependency missing");
    end Check_Algorithms;
 
+   procedure Check_Recovery (Item : in out Fixture) is separate;
+
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
       Result : constant AUnit.Test_Suites.Access_Test_Suite := new AUnit.Test_Suites.Test_Suite;
    begin
+      Result.Add_Test (Caller.Create ("clean observation and disaster recovery replay", Check_Recovery'Access));
       Result.Add_Test (Caller.Create ("bounded deterministic portfolio queries", Check_Algorithms'Access));
       Result.Add_Test (Caller.Create ("persistent portfolio generations", Check_Graph'Access));
       Result.Add_Test (Caller.Create ("all five committed snapshot contracts retain consistent holds",
