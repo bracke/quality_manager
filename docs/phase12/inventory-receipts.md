@@ -15,8 +15,13 @@ and INV-000033. The algorithms audit (TASK-12C-03, TASK-035) requires
 TASK-034 generation 1 and INV-000034. The [schedule and query contract](backup-schedule-and-graph-queries.md)
 describes the dry run and graph bounds.
 
-Substitute `backup`, `dependency`, `publication`, `graph`, `schedule` or
-`algorithms` for NAME.
+The restore audit (TASK-12B-12, TASK-031) requires TASK-029 generation 1
+and INV-000033. The invalidation audit (TASK-12C-04, TASK-036) requires
+TASK-035 generation 1 and INV-000036. See the [staging and evidence
+contract](restore-and-invalidation.md).
+
+Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
+`algorithms`, `restore` or `invalidation` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 

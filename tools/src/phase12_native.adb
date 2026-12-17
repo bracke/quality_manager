@@ -1492,18 +1492,20 @@ procedure Phase12_Native is
    end Check_Captured_Snapshot_Work;
 
    type Review is (Backup_Review, Dependency_Review, Publication_Review, Graph_Review,
-                   Schedule_Review, Algorithms_Review);
+                   Schedule_Review, Algorithms_Review, Restore_Review, Invalidation_Review);
    package Inventory_Audits is
       function Label (K : Review) return String is
         (case K is
             when Backup_Review => "backup", when Dependency_Review => "dependency",
             when Publication_Review => "publication", when Graph_Review => "graph",
-            when Schedule_Review => "schedule", when Algorithms_Review => "algorithms");
+            when Schedule_Review => "schedule", when Algorithms_Review => "algorithms",
+            when Restore_Review => "restore", when Invalidation_Review => "invalidation");
       function Id (K : Review) return String is
         (case K is
             when Backup_Review => "TASK-12B-09", when Dependency_Review => "TASK-12C-01",
             when Publication_Review => "TASK-12B-10", when Graph_Review => "TASK-12C-02",
-            when Schedule_Review => "TASK-12B-11", when Algorithms_Review => "TASK-12C-03");
+            when Schedule_Review => "TASK-12B-11", when Algorithms_Review => "TASK-12C-03",
+            when Restore_Review => "TASK-12B-12", when Invalidation_Review => "TASK-12C-04");
       function Kind (K : Review) return String is ("phase12_" & Label (K) & "_inventory");
       function Audit (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-audit.md");
       procedure Register_Fields (K : Review; Fields : in out F.Tasks.Field_Map);
