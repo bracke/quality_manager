@@ -61,9 +61,13 @@ requires TASK-044 generation 1 and INV-000048.
 The [transport audit](notification-transports.md) (TASK-12D-05, TASK-046)
 requires TASK-045 generation 1 and INV-000049.
 
+The [summary audit](notification-summaries.md) (TASK-12D-06, TASK-047)
+requires TASK-043 generation 1 and INV-000047. Periodic reporting depends
+on the inbox contract and can run without an external transport.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
 `algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration`,
-`notification`, `inbox`, `delivery`, `local` or `transport` for NAME.
+`notification`, `inbox`, `delivery`, `local`, `transport` or `summary` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
