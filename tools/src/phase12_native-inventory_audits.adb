@@ -1,0 +1,452 @@
+with Ada.Characters.Handling;
+with Version.History;
+with Version.Objects;
+
+separate (Phase12_Native)
+package body Inventory_Audits is
+   function Key (K : Review) return String is (if K = Backup_Review then "TASK-028" else "TASK-033");
+   function Proof_Path (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-proof.json");
+   function Frozen (K : Review) return String is
+     (if K = Backup_Review then "500289bf06a5b3d3ed033fd83e93154d9ba4dd23891180987f52aa5e3f428ea7"
+      else "65051ad20d5fa86ca36e8b10a0949c68a564636e661e3a7ff5e14a796baca404");
+   function Prior (K : Review) return String is (if K = Backup_Review then Snapshot_Id else Safety_Id);
+   function Prior_Audit (K : Review) return String is
+     (if K = Backup_Review then Snapshot_Document else Safety_Document);
+   function Prior_Call (K : Review) return String is (if K = Backup_Review then "INV-000030" else "INV-000022");
+   function Binding (K : Review) return String is
+     (Id (K) & " " & Key (K) & " " & Prior (K) & " " & Prior_Call (K)
+      & " production_credit=false activation_authorized=false");
+   function Profile (K : Review; Owner_Only : Boolean := False) return String is
+     ("receipts[timeout=600, keep=whole]: tools/bin/phase12_native check-" & Label (K)
+      & (if Owner_Only then "-owner " else "-audit ") & Proof_Path (K) & " " & Frozen (K));
+
+   procedure Check_Source (Root, Revision, Expected : String; Count : Natural) is
+      Repo : constant Version.Repository.Repository_Handle := Version.Repository.Open_Git_Dir
+        (Version.Repository.Resolve_Git_Dir (Root));
+      Paths : Sets.Set;
+      Hash : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
+      use type Ada.Directories.File_Kind;
+      procedure Visit (Path : String) is
+         Search : Ada.Directories.Search_Type;
+         Child : Ada.Directories.Directory_Entry_Type;
+      begin
+         Ada.Directories.Start_Search (Search, Root & "/" & Path, "*");
+         while Ada.Directories.More_Entries (Search) loop
+            Ada.Directories.Get_Next_Entry (Search, Child);
+            declare
+               Name : constant String := Ada.Directories.Simple_Name (Child);
+               Next : constant String := Path & "/" & Name;
+            begin
+               if Name not in "." | ".." then
+                  Check (not GNAT.OS_Lib.Is_Symbolic_Link (Root & "/" & Next), "unexpected source link");
+                  if Ada.Directories.Kind (Child) = Ada.Directories.Directory then
+                     Visit (Next);
+                  elsif Name'Length > 4 and then Name (Name'Last - 3 .. Name'Last) in ".adb" | ".ads" then
+                     Check (Ada.Directories.Kind (Child) = Ada.Directories.Ordinary_File, "unsafe source");
+                     Paths.Insert (Next);
+                  end if;
+               end if;
+            end;
+         end loop;
+         Ada.Directories.End_Search (Search);
+      end Visit;
+   begin
+      Check (Version.History.Is_Ancestor
+               (Repo, Version.Objects.To_Object_Id (Revision),
+                Version.Objects.To_Object_Id (Version.Refs.Current_Commit_Id (Repo))),
+             "qualified revision is not in the owner history");
+      Visit ("src");
+      Check (Natural (Paths.Length) = Count, "production source set changed");
+      for Name of Paths loop
+         GNAT.SHA256.Update (Hash, GNAT.SHA256.Digest (Read_Text (Root & "/" & Name)) & "  " & Name & ASCII.LF);
+      end loop;
+      Check (GNAT.SHA256.Digest (Hash) = Expected, "qualified production sources changed");
+   end Check_Source;
+
+   procedure Evidence (K : Review; Proof, Expected : String; With_Audit : Boolean) is
+      Doc : D.Document;
+      Problem : Jsonlib.Errors.Error_Info;
+      Bytes : constant String := Read_Text (Proof);
+      Summary : constant String := Read_Text ("docs/phase12/" & Label (K) & "-inventory-coverage.txt");
+      function Field (Name : String) return String is (Doc.As_String (Doc.Member (Doc.Root, Name)));
+      function Image (Value : Natural) return String is (Ada.Strings.Fixed.Trim (Value'Image, Ada.Strings.Both));
+   begin
+      Check (Ada.Directories.Full_Name (Proof) = Ada.Directories.Full_Name (Proof_Path (K))
+             and then Expected = Frozen (K) and then GNAT.SHA256.Digest (Bytes) = Frozen (K), "proof mismatch");
+      Jsonlib.Parsers.Parse
+        (Bytes, Doc, Problem, (Max_Depth => 8, Max_Length => 16_384, Duplicates => Jsonlib.Parsers.Refuse_Duplicates));
+      Check (not Jsonlib.Errors.Failed (Problem) and then Field ("task") = Id (K)
+             and then Field ("native_id") = Key (K)
+             and then Field ("prior_sha256") = GNAT.SHA256.Digest (Read_Text (Prior_Audit (K)))
+             and then Field ("coverage_sha256") = GNAT.SHA256.Digest (Summary), "changed qualification evidence");
+      declare
+         Counts : constant Phase12_Baseline.Coverage_Counts := Phase12_Baseline.Read_Coverage
+           (Summary, Field ("source_fingerprint"), Field ("toolchain_fingerprint"));
+      begin
+         Check (Field ("coverage") = Image (Counts.Covered) & "/" & Image (Counts.Total),
+                "qualification counts differ");
+      end;
+      Check_Source ("/home/bent/Projekte/Ada/" & Field ("owner"), Field ("revision"),
+                    Field ("source_manifest_sha256"), Natural (Doc.As_Integer (Doc.Member (Doc.Root, "source_count"))));
+      if With_Audit then
+         declare
+            Content : constant String := Read_Text (Audit (K));
+            Lower : constant String := Ada.Characters.Handling.To_Lower (Content);
+            procedure Contains (Value : String) is
+            begin
+               Check (Ada.Strings.Fixed.Index (Lower, Value) /= 0, "missing inventory audit value: " & Value);
+            end Contains;
+         begin
+            Check (F.Lines_Of (Content).Contains (Binding (K)), "missing inventory binding line");
+            for Name of F.Name_Lists.Vector'
+              (["owner", "revision", "coverage", "source_manifest_sha256", "coverage_sha256", "source_fingerprint"])
+            loop
+               Contains (Field (Name));
+            end loop;
+            for Word of F.Name_Lists.Vector'
+              (["git", "sha-256", "production", "evidence", (if K = Backup_Review then "uuid" else "mutable"),
+                (if K = Backup_Review then "candidate" else "archive")])
+            loop
+               Contains (Word);
+            end loop;
+         end;
+      end if;
+   end Evidence;
+
+   procedure Authority (K : Review; Settings : F.Records.Item) is
+      Prefix : constant String := "map.permission.kind." & Kind (K) & ".";
+   begin
+      Check (F.Records.Get (Settings, "profile." & Kind (K)) = Profile (K)
+             and then F.Records.Get (Settings, "profile." & Kind (K) & "_owner")
+               = Profile (K, Owner_Only => True)
+             and then F.Records.Get (Settings, "scalar.task.profile." & Kind (K)) = Kind (K)
+             and then Canonical_Set (F.Records.Get (Settings, "set.task.gates." & Kind (K)))
+               = Canonical_Set (Programme_Gates), "inventory audit requires its frozen owner and seven gates");
+      Check (F.Records.Get (Settings, Prefix & "write_source") = "roots=" & Audit (K)
+             and then F.Records.Get (Settings, Prefix & "read_source")
+               = "roots=" & Audit (K) & "|" & Proof_Path (K)
+             and then F.Records.Get (Settings, Prefix & "write_specs") = "off"
+             and then F.Records.Get (Settings, Prefix & "run_tests") = "profiles=" & Kind (K),
+             "inventory audit file or independent verification authority changed");
+      for Capability of F.Name_Lists.Vector'
+        (["read_specs", "run_build", "run_static_analysis", "execute_external_process", "create_children",
+          "request_integration", "use_network"])
+      loop
+         Check (F.Records.Get (Settings, Prefix & Capability) = "off", "inventory audit capability changed");
+      end loop;
+      Check (F.Records.Get (Settings, "scalar.task.isolation." & Kind (K)) = "project"
+             and then F.Records.Get (Settings, "scalar.task.max_seconds." & Kind (K)) = "1200"
+             and then Canonical_Set (F.Records.Get (Settings, "map.model." & Kind (K)))
+               = Canonical_Set ("context=16384,reserve=8192,overhead=4096,tools=true"),
+             "inventory audit isolation, execution cap or model policy changed");
+   end Authority;
+
+   procedure Input (K : Review; Fields : in out F.Tasks.Field_Map) is
+   begin
+      Fields.Include ("kind", Kind (K));
+      Fields.Include ("title", Id (K) & ": Audit qualified " & Label (K) & " inventory");
+      Fields.Include ("repository", "[""quality_manager""]");
+      Fields.Include ("entry_files", "[{""repository"":""quality_manager"",""path"":""" & Proof_Path (K)
+                      & """},{""repository"":""quality_manager"",""path"":""" & Audit (K) & """}]");
+      Fields.Include ("verification", "[""independent exact owner qualification and captured inventory audit""]");
+      Fields.Include ("evidence", "Record the qualified owner revision, measured complete coverage, evidence manifest "
+                      & "and preceding native work. This qualification provides "
+                      & "no operational authority.");
+   end Input;
+
+   procedure Register_Fields (K : Review; Fields : in out F.Tasks.Field_Map) is
+      Existing, Settings : F.Records.Item;
+   begin
+      if not Task_Ids.Contains (Id (K)) then return; end if;
+      F.Tasks.Definition (Native, Task_Ids (Id (K)), Existing, Status);
+      Must ("read inventory audit registration");
+      if Task_Field (Existing, "kind") /= Kind (K) then return; end if;
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read inventory audit authority");
+      Authority (K, Settings);
+      Input (K, Fields);
+   end Register_Fields;
+
+   procedure Captured (K : Review) is
+      Selected : Unbounded_String;
+      Definition, Runtime, Settings, Invocation : F.Records.Item;
+      Found : Natural := 0;
+   begin
+      for Task_Key of F.Tasks.List (Native) loop
+         F.Tasks.Definition (Native, Task_Key, Definition, Status);
+         Must ("read captured inventory task identity");
+         if Task_Field (Definition, "phase12_id") = Id (K)
+           and then F.Tasks.State_Of (Native, Task_Key) not in "rejected" | "cancelled"
+         then
+            Check (Length (Selected) = 0, "inventory task identity is ambiguous");
+            Check (Task_Field (Definition, "kind") = Kind (K), "inventory audit has not been admitted");
+            Selected := To_Unbounded_String (Task_Key);
+         end if;
+      end loop;
+      Check (To_String (Selected) = Key (K), "wrong native inventory task");
+      Check (F.Tasks.State_Of (Native, To_String (Selected)) in "verification" | "complete",
+             "inventory completion requires successful captured native work");
+      F.Configurations.Read (Native, Settings, Status);
+      Must ("read captured inventory authority");
+      Authority (K, Settings);
+      F.Stores.Read (Native, F.Tasks_Area, To_String (Selected) & ".state", Runtime, Status);
+      Must ("read captured inventory generation");
+      Check (F.Records.Get (Runtime, "generation") /= "0"
+             and then F.Records.Get (Runtime, "changed_files") = Audit (K)
+             and then Ada.Directories.Exists (Audit (K)),
+             "inventory audit was not captured by native work");
+      for Name of F.Stores.Names (Native, F.Invocations_Area) loop
+         F.Stores.Read (Native, F.Invocations_Area, Name, Invocation, Status);
+         Must ("read captured model invocation binding");
+         if F.Records.Get (Invocation, "schema_id") = "model.invocation"
+           and then F.Records.Get (Invocation, "task") = To_String (Selected)
+           and then F.Records.Get (Invocation, "generation") = F.Records.Get (Runtime, "generation")
+         then
+            Check (F.Records.Get (Invocation, "state") = "completed"
+                   and then F.Records.Get (Invocation, "result") = F.Records.Get (Runtime, "last_result")
+                   and then F.Records.Get (Invocation, "agent") = F.Records.Get (Runtime, "active_agent")
+                   and then F.Records.Get (Invocation, "result_contract") = "work_claim"
+                   and then F.Records.Get (Invocation, "resolved.max_steps") = "24"
+                   and then F.Records.Get (Invocation, "resolved.max_seconds") = "1200"
+                   and then F.Records.Get (Invocation, "resolved.verification_profile") = Kind (K),
+                   "inventory completion requires the successful bounded model invocation");
+            Found := Found + 1;
+         end if;
+      end loop;
+      Check (Found = 1, "inventory completion requires one exact current-generation model invocation");
+   end Captured;
+
+
+   procedure Prepare (K : Review) is
+      Owner_Profile : constant String := Kind (K) & "_owner";
+      Root : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (3));
+      Proof : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (5));
+      Model : constant String := Ada.Directories.Full_Name (Ada.Command_Line.Argument (6));
+      Definition : constant String := Profile (K);
+      Owner_Definition : constant String := Profile (K, Owner_Only => True);
+      Current : F.Records.Item;
+      Values, Changes : F.Configurations.Value_Maps.Map;
+      Planned : F.Configurations.Change_Plan;
+      Revision : Natural;
+      Change : F.Stores.Transaction;
+      Fields : F.Tasks.Field_Map;
+      Selected : Unbounded_String;
+
+      Required_Kind : constant String := (if K = Backup_Review then Snapshot_Kind else Safety_Kind);
+      procedure Prerequisites is
+         Task_Definition : F.Records.Item;
+         Seen : Sets.Set;
+      begin
+         Selected := Null_Unbounded_String;
+         for Task_Key of F.Tasks.List (Native) loop
+            F.Tasks.Definition (Native, Task_Key, Task_Definition, Status);
+            Must ("read inventory prerequisite identity");
+            if Task_Field (Task_Definition, "phase12_id") = Id (K)
+              and then F.Tasks.State_Of (Native, Task_Key) not in "rejected" | "cancelled"
+            then
+               Check (Length (Selected) = 0, "inventory task identity is ambiguous");
+               Selected := To_Unbounded_String (Task_Key);
+               Check (F.Records.Get (Task_Definition, "kind") in "phase12_program" | Kind (K),
+                      "inventory admission cannot replace an unrelated task kind");
+               Check (F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")).Length = 1,
+                      "inventory audit must retain the completed native owner prerequisite");
+               for Dependency of F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")) loop
+                  Check (F.Tasks.State_Of (Native, Dependency) = "complete",
+                         "inventory audit waits for an incomplete native owner audit");
+                  declare
+                     Definition : F.Records.Item;
+                  begin
+                     F.Tasks.Definition (Native, Dependency, Definition, Status);
+                     Must ("read exact inventory prerequisite component");
+                     Check (Task_Field (Definition, "phase12_id") = Prior (K)
+                            and then not Seen.Contains (Task_Field (Definition, "phase12_id")),
+                            "inventory prerequisite is not the unique native owner audit");
+                     Check (Dependency = (if K = Backup_Review then "TASK-027" else "TASK-019")
+                            and then F.Records.Get (Definition, "kind") = Required_Kind
+                            and then F.Tasks.Gate_Names (Native, Required_Kind).Length = 7,
+                            "inventory prerequisite requires the exact seven-gate native owner audit");
+                     declare
+                        Runtime, Invocation : F.Records.Item;
+                     begin
+                        F.Stores.Read (Native, F.Tasks_Area, Dependency & ".state", Runtime, Status);
+                        Must ("read exact completed owner generation");
+                        F.Stores.Read (Native, F.Invocations_Area, Prior_Call (K), Invocation, Status);
+                        Must ("read actual prerequisite model invocation");
+                        Check (F.Records.Get (Runtime, "generation") = "1"
+                               and then F.Records.Get (Runtime, "changed_files") = Prior_Audit (K)
+                               and then F.Records.Get (Invocation, "schema_id") = "model.invocation"
+                               and then F.Records.Get (Invocation, "task") = Dependency
+                               and then F.Records.Get (Invocation, "generation") = "1"
+                               and then F.Records.Get (Invocation, "state") = "completed"
+                               and then F.Records.Get (Invocation, "result") = F.Records.Get (Runtime, "last_result"),
+                               "inventory prerequisite differs from retained actual native owner work");
+                     end;
+                     Seen.Insert (Task_Field (Definition, "phase12_id"));
+                  end;
+               end loop;
+            end if;
+         end loop;
+         Check (To_String (Selected) = Key (K), "wrong native inventory task");
+         Check (F.Tasks.State_Of (Native, To_String (Selected)) in "candidate" | "accepted",
+                "inventory admission requires an idle unexecuted task");
+         F.Stores.Read (Native, F.Tasks_Area, To_String (Selected) & ".state", Task_Definition, Status);
+         Must ("read unexecuted inventory generation");
+         Check (F.Records.Get (Task_Definition, "generation") = "0",
+                "inventory admission cannot reset an execution generation");
+      end Prerequisites;
+
+      procedure Existing_Authority is
+      begin
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read existing inventory admission authority");
+         Check_Config_Authority (Current);
+         Check (F.Records.Get (Current, "map.permission.kind.phase12_program.write_source") = "off"
+                and then F.Records.Get (Current, "scalar.work.model") = Model,
+                "inventory admission requires unchanged generic write denial and the qualified model");
+         Check (Profile (K) = Definition,
+                "inventory admission differs from the prequalified producer binding");
+         for Cursor in Values.Iterate loop
+            declare
+               Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+               Value : constant String := F.Configurations.Value_Maps.Element (Cursor);
+            begin
+               Check (not F.Records.Has (Current, Name)
+                      or else Canonical_Set (F.Records.Get (Current, Name)) = Canonical_Set (Value),
+                      "inventory audit configuration conflict: " & Name);
+            end;
+         end loop;
+      end Existing_Authority;
+
+      procedure Apply is
+      begin
+         if Changes.Is_Empty then return; end if;
+         F.Configurations.Plan_Change (Native, Changes, Planned, Status);
+         Must ("plan bounded inventory configuration");
+         F.Configurations.Reconfigure (Native, Planned, Revision, Status);
+         Must ("record bounded inventory configuration");
+         Changes.Clear;
+         F.Configurations.Read (Native, Current, Status);
+         Must ("read prepared inventory configuration");
+      end Apply;
+   begin
+      Check (Root = Ada.Directories.Current_Directory, "inventory preparation must run in its programme root");
+      Check (Proof = Root & "/" & Proof_Path (K), "inventory proof must use its protected programme path");
+      Check (Ada.Directories.Exists (Model), "qualified inventory audit model is absent");
+      Validate (Ada.Command_Line.Argument (2));
+      Check (not Ada.Directories.Exists (Audit (K)), "inventory audit document already exists");
+      F.Stores.Open_To_Read (Native, Root, Status);
+      Must ("open read-only inventory admission preflight");
+      Prerequisites;
+      F.Configurations.Read (Native, Current, Status);
+      Must ("read inventory admission kind contract");
+      Values.Include ("task_kind." & Kind (K), F.Records.Get (Current, "task_kind.phase12_program"));
+      Values.Include ("profile." & Kind (K), Definition);
+      Values.Include ("profile." & Kind (K) & "_owner", Owner_Definition);
+      Values.Include ("scalar.task.profile." & Kind (K), Kind (K));
+      Values.Include ("scalar.task.max_seconds." & Kind (K), "1200");
+      Values.Include ("map.model." & Kind (K), "context=16384,reserve=8192,overhead=4096,tools=true");
+      Values.Include ("set.task.gates." & Kind (K), Programme_Gates);
+      Values.Include ("scalar.task.isolation." & Kind (K), "project");
+      Values.Include ("map.permission.kind." & Kind (K) & ".write_source",
+                      "roots=" & Audit (K));
+      Values.Include ("map.permission.kind." & Kind (K) & ".read_source",
+                      "roots=" & Audit (K) & "|" & Proof_Path (K));
+      Values.Include ("map.permission.kind." & Kind (K) & ".run_tests", "profiles=" & Kind (K));
+      for Capability of F.Name_Lists.Vector'
+        (["read_specs", "write_specs", "run_build", "run_static_analysis", "execute_external_process",
+          "create_children",
+          "request_integration", "use_network"])
+      loop
+         Values.Include ("map.permission.kind." & Kind (K) & "." & Capability, "off");
+      end loop;
+      Existing_Authority;
+      F.Stores.Close (Native);
+      Evidence (K, Proof, Frozen (K), False);
+      declare
+         Recovery : F.Stores.Recovery_Report;
+         Evidence : Unbounded_String;
+         Passed : Boolean;
+      begin
+         F.Stores.Open (Native, Root, Recovery, Status);
+         Must ("open independently checked inventory owner context");
+         Prerequisites;
+         Existing_Authority;
+         if not F.Records.Has (Current, "profile." & Kind (K) & "_owner") then
+            Changes.Include ("profile." & Kind (K) & "_owner", Owner_Definition);
+            if not F.Lines_Of (F.Records.Get (Current, "list.verification.full"))
+              .Contains (Owner_Profile)
+            then
+               Changes.Include ("list.verification.full",
+                                F.Records.Get (Current, "list.verification.full")
+                                & ASCII.LF & Owner_Profile);
+            end if;
+            Apply;
+         end if;
+         Change := F.Stores.No_Changes;
+         F.Verification.Run_Profile
+           (Native, Change, Owner_Profile, "", Evidence, Passed, Status);
+         Must ("independently verify qualified inventory owner receipt");
+         F.Stores.Commit (Native, Change, Status);
+         Must ("retain independent inventory owner verification");
+         Check (Passed, "qualified inventory owner verification failed: " & To_String (Evidence));
+         F.Stores.Close (Native);
+      end;
+      Open_Project (Root, Ada.Command_Line.Argument (4));
+      Register;
+      Prerequisites;
+      Existing_Authority;
+      if not F.Records.Has (Current, "task_kind." & Kind (K)) then
+         Changes.Include ("task_kind." & Kind (K), Values ("task_kind." & Kind (K)));
+         Apply;
+      end if;
+      if not F.Records.Has (Current, "profile." & Kind (K)) then
+         Changes.Include ("profile." & Kind (K), Definition);
+      end if;
+      if not F.Lines_Of (F.Records.Get (Current, "list.verification.full")).Contains (Kind (K)) then
+         Changes.Include ("list.verification.full",
+                          F.Records.Get (Current, "list.verification.full") & ASCII.LF & Kind (K));
+      end if;
+      Apply;
+      for Cursor in Values.Iterate loop
+         declare
+            Name : constant String := F.Configurations.Value_Maps.Key (Cursor);
+         begin
+            if not F.Records.Has (Current, Name) then
+               Changes.Include (Name, F.Configurations.Value_Maps.Element (Cursor));
+            end if;
+         end;
+      end loop;
+      Apply;
+      Authority (K, Current);
+      Input (K, Fields);
+      Fields.Include
+        ("notes", "Read only the proof once. Create the missing audit directly with write_file. "
+         & "Do not inspect source, binaries, earlier audits or directories. Create the expected missing audit "
+         & "without trying to read it first. Write only " & Audit (K) & ". Read "
+         & Proof_Path (K) & " directly. Begin with this exact standalone binding line: "
+         & Binding (K) & ASCII.LF
+         & "Copy each of these six proof fields exactly into the audit: owner, revision, coverage (as a fraction), "
+         & "source_manifest_sha256, coverage_sha256 and source_fingerprint. Use the complete values without wrapping. "
+         & (if K = Backup_Review then "Explain cooperative holds, drive UUID, Git, candidate evidence and SHA-256. "
+            else "Explain mutable source identities, Git pins, archive digests, SHA-256 and stale evidence. ")
+         & "The measurements give no production or activation credit. Do not execute commands or change other files. "
+         & "After write_file succeeds, send a separate final answer with these three fields on separate lines: "
+         & "status: done; summary: one line on the audit; changed_files: " & Audit (K) & ".");
+      Change := F.Stores.No_Changes;
+      F.Tasks.Revise (Native, Change, To_String (Selected), Fields, Status);
+      Must ("bind inventory audit to independently qualified evidence");
+      if F.Tasks.State_Of (Native, To_String (Selected)) = "candidate" then
+         F.Tasks.Move (Native, Change, To_String (Selected), "accepted",
+                       "qualified bounded inventory receipt audit",
+                       Status => Status, Actor => F.Transitions.User);
+         Must ("accept independently qualified inventory audit");
+      end if;
+      F.Stores.Commit (Native, Change, Status);
+      Must ("commit inventory audit definition and acceptance together");
+      Check (F.Tasks.Ready (Native, To_String (Selected)).Ready, "bounded inventory audit is not natively ready");
+      Check_Consistency;
+      Ada.Text_IO.Put_Line ("inventory audit ready: " & To_String (Selected) & "; seven native gates retained");
+      F.Stores.Close (Native);
+   end Prepare;
+
+end Inventory_Audits;

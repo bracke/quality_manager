@@ -1491,6 +1491,19 @@ procedure Phase12_Native is
       Check (Found = 1, "snapshot completion requires one exact current-generation model invocation");
    end Check_Captured_Snapshot_Work;
 
+   type Review is (Backup_Review, Dependency_Review);
+   package Inventory_Audits is
+      function Label (K : Review) return String is (if K = Backup_Review then "backup" else "dependency");
+      function Id (K : Review) return String is (if K = Backup_Review then "TASK-12B-09" else "TASK-12C-01");
+      function Kind (K : Review) return String is ("phase12_" & Label (K) & "_inventory");
+      function Audit (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-audit.md");
+      procedure Register_Fields (K : Review; Fields : in out F.Tasks.Field_Map);
+      procedure Prepare (K : Review);
+      procedure Captured (K : Review);
+      procedure Evidence (K : Review; Proof, Expected : String; With_Audit : Boolean);
+   end Inventory_Audits;
+
+
    procedure Register is
       Change : F.Stores.Transaction;
       New_Id : Unbounded_String;
@@ -1630,6 +1643,9 @@ procedure Phase12_Native is
             if Is_Initialization_Audit (Id) then Initialization_Input (Fields); end if;
          if Is_Onboarding_Audit (Id) then Onboarding_Input (Fields); end if;
          if Is_Snapshot_Audit (Id) then Snapshot_Input (Fields); end if;
+         for K in Review loop
+            if Id = Inventory_Audits.Id (K) then Inventory_Audits.Register_Fields (K, Fields); end if;
+         end loop;
             if Task_Ids.Contains (Id) then
                declare
                   Value : F.Records.Item;
@@ -4042,6 +4058,7 @@ procedure Phase12_Native is
    end Prepare_Onboarding_Audit;
 
    procedure Prepare_Snapshot_Audit is separate;
+   package body Inventory_Audits is separate;
 
    procedure Prepare_Baseline_Audit is
       Root : constant String := Ada.Command_Line.Argument (3);
@@ -4556,24 +4573,28 @@ procedure Phase12_Native is
      (Id : String; Safety : Boolean := False; Config_Audit : Boolean := False;
       Deployment_Audit : Boolean := False; Installation_Audit : Boolean := False;
       Service_Audit : Boolean := False; Discovery_Audit : Boolean := False; Initialization_Audit : Boolean := False;
-      Onboarding_Audit : Boolean := False; Snapshot_Audit : Boolean := False) is
+      Onboarding_Audit : Boolean := False; Snapshot_Audit : Boolean := False;
+      Inventory_Check : Boolean := False) is
+      K : constant Review := (if Id = Inventory_Audits.Id (Backup_Review) then Backup_Review else Dependency_Review);
       Change : F.Stores.Transaction;
       Evidence : Unbounded_String;
       Passed : Boolean;
       Native_Id : constant String := Task_Ids (Id);
       Component : constant Boolean := Is_Component_Id (Id);
       Proof_Audit : constant Boolean :=
-        Is_Proof_Audit
+        Inventory_Check or else Is_Proof_Audit
           (Safety, Config_Audit, Deployment_Audit, Installation_Audit,
       Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit, Snapshot_Audit);
       Audit_Work : constant Boolean := Id = "TASK-1200-03" or else Component or else Proof_Audit;
       Kind : constant String :=
-        (if Proof_Audit then
+        (if Inventory_Check then Inventory_Audits.Kind (K)
+         elsif Proof_Audit then
            Proof_Kind (Config_Audit, Deployment_Audit, Installation_Audit,
       Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit, Snapshot_Audit)
          elsif Component then Component_Kind (Id) else Baseline_Kind);
       Audit : constant String :=
-        (if Proof_Audit then
+        (if Inventory_Check then Inventory_Audits.Audit (K)
+         elsif Proof_Audit then
            Proof_Document (Config_Audit, Deployment_Audit, Installation_Audit,
       Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit, Snapshot_Audit)
          elsif Component then Component_Document (Id) else "docs/phase12/baseline-audit.md");
@@ -4581,7 +4602,7 @@ procedure Phase12_Native is
         (if Component or else Proof_Audit then Kind
          elsif Audit_Work then "phase12_baseline_frozen" else "catalog");
    begin
-      Check (Allowed_Verification_Id
+      Check ((Inventory_Check and then Id = Inventory_Audits.Id (K)) or else Allowed_Verification_Id
                (Id, Component, Safety, Config_Audit, Deployment_Audit, Installation_Audit,
                 Service_Audit, Discovery_Audit, Initialization_Audit, Onboarding_Audit, Snapshot_Audit),
              "registration verification cannot certify other implementation tasks");
@@ -4608,6 +4629,7 @@ procedure Phase12_Native is
             if Discovery_Audit then Check_Captured_Discovery_Work; end if;
             if Initialization_Audit then Check_Captured_Initialization_Work; end if;
             if Onboarding_Audit then Check_Captured_Onboarding_Work; end if;
+            if Inventory_Check then Inventory_Audits.Captured (K); end if;
             if Snapshot_Audit then Check_Captured_Snapshot_Work; end if;
             Check (F.Records.Get (Definition, "kind") = Kind
                    and then F.Records.Get (Settings, "scalar.task.profile." & Kind) = Profile
@@ -4864,6 +4886,38 @@ procedure Phase12_Native is
       return True;
    end Run_Onboarding_Command;
 
+   function Run_Inventory_Command return Boolean is
+      package A renames Inventory_Audits;
+      use Ada.Command_Line;
+   begin
+      if Argument_Count = 0 then return False; end if;
+      for K in Review loop
+         if Argument_Count = 6 and then Argument (1) = "prepare-" & A.Label (K) then
+            A.Prepare (K);
+            return True;
+         elsif Argument_Count = 4 and then Argument (1) = "verify-" & A.Label (K) then
+            Validate (Argument (2));
+            F.Stores.Open_To_Read (Native, Argument (3), Status);
+            Must ("open captured inventory preflight");
+            A.Captured (K);
+            F.Stores.Close (Native);
+            Open_Project (Argument (3), Argument (4));
+            Register;
+            Check_Consistency;
+            Verify (A.Id (K), Inventory_Check => True);
+            F.Stores.Close (Native);
+            return True;
+         elsif Argument_Count = 3 and then
+           Argument (1) in "check-" & A.Label (K) & "-owner" | "check-" & A.Label (K) & "-audit"
+         then
+            A.Evidence (K, Argument (2), Argument (3), Argument (1) = "check-" & A.Label (K) & "-audit");
+            Ada.Text_IO.Put_Line (A.Label (K) & " inventory checked, no production credit");
+            return True;
+         end if;
+      end loop;
+      return False;
+   end Run_Inventory_Command;
+
    function Run_Snapshot_Command return Boolean is
    begin
       if Ada.Command_Line.Argument_Count = 6
@@ -4972,7 +5026,7 @@ procedure Phase12_Native is
             Phase12_Deployment.Verify_Audit (Ada.Command_Line.Argument (2), Ada.Command_Line.Argument (3));
             Ada.Text_IO.Put_Line ("qualified deployment audit independently checked; no production credit");
          end if;
-      elsif Run_Snapshot_Command or else Run_Onboarding_Command then
+      elsif Run_Inventory_Command or else Run_Snapshot_Command or else Run_Onboarding_Command then
          null;
       elsif Run_Initialization_Command then
          null;

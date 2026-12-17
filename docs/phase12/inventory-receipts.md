@@ -1,0 +1,40 @@
+# Phase 12 inventory audits
+
+Quality Manager owns TASK-12B-09 (TASK-028). Its prerequisite is the
+snapshot audit TASK-027, generation 1, INV-000030. Ada Quality owns
+TASK-12C-01 (TASK-033), which depends on the safety audit TASK-019,
+generation 1, INV-000022. Both document audits run in Quality Manager.
+
+For each name below, substitute either `backup` or `dependency` for NAME.
+Run from the programme root using the qualified sibling checkouts under
+`/home/bent/Projekte/Ada`.
+
+```text
+tools/bin/phase12_native check-NAME-owner PROOF SHA256
+tools/bin/phase12_native prepare-NAME CATALOG PROJECT TEMPLATE PROOF MODEL
+model_runner work inspect --project PROJECT --task TASK --format json
+model_runner work execute ...
+tools/bin/phase12_native check-NAME-audit PROOF SHA256
+tools/bin/phase12_native verify-NAME CATALOG PROJECT TEMPLATE
+```
+
+The operator supplies the reviewed `docs/phase12/NAME-inventory-proof.json`
+and `docs/phase12/NAME-inventory-coverage.txt` from the qualification run.
+Keep these local evidence files with the preceding native audit. The
+controller pins each proof digest and checks the corresponding coverage
+envelope, prior audit bytes, owner history and live Ada sources. The
+source manifest hashes sorted relative paths under `src` ending in
+`.ads` or `.adb` using the GNU SHA-256 text format and bytewise ordering.
+
+Admission requires an unexecuted task, the exact completed prerequisite,
+the configured model and an absent audit. The controller runs the owner
+check before granting write access to one audit document. It preserves
+the generic write denial and all seven gates. The model may read only
+the proof and audit. The task has a limit of 1,200 seconds.
+
+Use the inspected identities and a unique operation ID as described in
+[the headless contract](../../../model_runner/docs/headless-work.md).
+A document check alone cannot certify work. Independent verification
+requires a captured current-generation model result, the single expected
+file and the matching profile. Neither audit authorizes publication,
+production activation or writes to the dedicated backup drive.
