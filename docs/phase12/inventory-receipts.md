@@ -52,9 +52,12 @@ Keep both audit documents with the local proof and coverage summary.
 The [inbox audit](notification-inbox.md) (TASK-12D-02, TASK-043)
 requires TASK-042 generation 1 and INV-000046.
 
+The [delivery audit](notification-delivery.md) (TASK-12D-03, TASK-044)
+requires TASK-043 generation 1 and INV-000047.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
 `algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration`,
-`notification` or `inbox` for NAME.
+`notification`, `inbox` or `delivery` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
