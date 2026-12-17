@@ -49,8 +49,12 @@ TASK-042) depends on the production configuration audit TASK-020
 INV-000023 and the recovery drill TASK-032 INV-000039, both generation 1.
 Keep both audit documents with the local proof and coverage summary.
 
+The [inbox audit](notification-inbox.md) (TASK-12D-02, TASK-043)
+requires TASK-042 generation 1 and INV-000046.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
-`algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration` or `notification` for NAME.
+`algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration`,
+`notification` or `inbox` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 

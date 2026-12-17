@@ -17,7 +17,8 @@ package body Inventory_Audits is
          when Scheduling_Review => "TASK-039",
          when Reports_Review => "TASK-040",
          when Orchestration_Review => "TASK-041",
-         when Notification_Review => "TASK-042");
+         when Notification_Review => "TASK-042",
+         when Inbox_Review => "TASK-043");
    type Review_List is array (Positive range <>) of Review;
    Chain : constant Review_List :=
      [Dependency_Review, Graph_Review, Algorithms_Review, Invalidation_Review,
@@ -44,6 +45,7 @@ package body Inventory_Audits is
    function Proof_Path (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-proof.json");
    function Frozen (K : Review) return String is
      (if K = Drill_Review then "b933679c0a4466a974a99aa524d14c4c2acbb82c787059720ffcf7b01f7cecfb"
+      elsif K = Inbox_Review then "4a47668d7abd6efeedc0cd1099adc8f4172ec59b84d717bb36f036f33d9202e9"
       elsif K = Notification_Review then "df8fb7b418c585f81f94ac45eae9acc01d40469752ab00af8c81fdd24971fa14"
       elsif K = Orchestration_Review then "4c0e859bf480654350b58c22cd5b04bb25bba4c079d12d7e6df82e98ec202b05"
       elsif K = Reports_Review then "7c47947fce9d21e71f34f7d8c40fdc221c699d9c807b731148a58c336b3745a6"
@@ -71,7 +73,8 @@ package body Inventory_Audits is
          when Scheduling_Review => Id (Downstream_Review),
          when Reports_Review => Id (Scheduling_Review),
          when Orchestration_Review => Id (Reports_Review),
-         when Notification_Review => Id (Drill_Review));
+         when Notification_Review => Id (Drill_Review),
+         when Inbox_Review => Id (Notification_Review));
    function Prior_Audit (K : Review) return String is
      (case K is
          when Backup_Review => Snapshot_Document, when Dependency_Review => Safety_Document,
@@ -85,7 +88,8 @@ package body Inventory_Audits is
          when Scheduling_Review => Audit (Downstream_Review),
          when Reports_Review => Audit (Scheduling_Review),
          when Orchestration_Review => Audit (Reports_Review),
-         when Notification_Review => Audit (Drill_Review));
+         when Notification_Review => Audit (Drill_Review),
+         when Inbox_Review => Audit (Notification_Review));
    function Prior_Call (K : Review) return String is
      (case K is
          when Backup_Review => "INV-000030", when Dependency_Review => "INV-000022",
@@ -99,7 +103,8 @@ package body Inventory_Audits is
          when Scheduling_Review => "INV-000042",
          when Reports_Review => "INV-000043",
          when Orchestration_Review => "INV-000044",
-         when Notification_Review => "INV-000039");
+         when Notification_Review => "INV-000039",
+         when Inbox_Review => "INV-000046");
    function Binding (K : Review) return String is
      (Id (K) & " " & Key (K) & " " & Prior (K) & " " & Prior_Call (K)
       & " production_credit=false activation_authorized=false");
@@ -230,6 +235,7 @@ package body Inventory_Audits is
                     when Scheduling_Review => "priorit",
                     when Reports_Review => "candidate", when Orchestration_Review => "cycle",
                     when Notification_Review => "severity",
+                    when Inbox_Review => "inbox",
                     when Restore_Review => "restore", when Invalidation_Review => "mutable",
                     when Schedule_Review => "retention", when Algorithms_Review => "closure", when others => "git"),
                 (case K is
@@ -238,6 +244,7 @@ package body Inventory_Audits is
                     when Scheduling_Review => "lease",
                     when Reports_Review => "impact", when Orchestration_Review => "lease",
                     when Notification_Review => "replay",
+                    when Inbox_Review => "restart",
                     when Restore_Review => "staging", when Invalidation_Review => "archive",
                     when Schedule_Review => "prun", when Algorithms_Review => "cycle",
                     when Backup_Review => "uuid", when Publication_Review => "manifest", when others => "mutable"),
@@ -247,6 +254,7 @@ package body Inventory_Audits is
                     when Scheduling_Review => "graph",
                     when Reports_Review => "graph", when Orchestration_Review => "restart",
                     when Notification_Review => "periodic",
+                    when Inbox_Review => "replay",
                     when Restore_Review => "identity", when Invalidation_Review => "evidence",
                     when Schedule_Review => "preview", when Algorithms_Review => "reverse",
                     when Backup_Review => "candidate", when Publication_Review => "atomic", when others => "archive")])
@@ -389,7 +397,8 @@ package body Inventory_Audits is
             when Scheduling_Review => Kind (Downstream_Review),
             when Reports_Review => Kind (Scheduling_Review),
             when Orchestration_Review => Kind (Reports_Review),
-            when Notification_Review => Kind (Drill_Review));
+            when Notification_Review => Kind (Drill_Review),
+            when Inbox_Review => Kind (Notification_Review));
       Required_Key : constant String :=
         (case K is
             when Backup_Review => "TASK-027", when Dependency_Review => "TASK-019",
@@ -403,7 +412,8 @@ package body Inventory_Audits is
             when Scheduling_Review => Key (Downstream_Review),
             when Reports_Review => Key (Scheduling_Review),
             when Orchestration_Review => Key (Reports_Review),
-            when Notification_Review => Key (Drill_Review));
+            when Notification_Review => Key (Drill_Review),
+            when Inbox_Review => Key (Notification_Review));
       procedure Prerequisites is
 
          Task_Definition : F.Records.Item;
@@ -637,6 +647,8 @@ package body Inventory_Audits is
             elsif K = Publication_Review then "Explain manifest checks, Git evidence, SHA-256 and atomic rename. "
             elsif K = Graph_Review then "Explain mutable Git, archive identities, SHA-256 and generation evidence. "
             elsif K = Drill_Review then "Explain discovery, assessment, restore replay and SHA-256 evidence. "
+            elsif K = Inbox_Review then
+              "Use the words inbox, restart, replay, production, evidence and SHA-256. Explain the checks. "
             elsif K = Notification_Review then
               "Use the literal words severity, replay, periodic, production, evidence and SHA-256. Explain identities. "
             elsif K = Orchestration_Review then
