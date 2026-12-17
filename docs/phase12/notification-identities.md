@@ -12,6 +12,8 @@ for the same subject needs its own occurrence key.
 | Approval required, capacity deferred | Warning | Operator attention |
 | Assessment failed, regression detected, backup failed | Error | Investigate failure |
 | Service unavailable, integrity failure | Critical | Urgent investigation |
+| Critical security incident, authorization violation | Critical | Immediate investigation |
+| Unsafe integration, exhausted attempts | Critical | Immediate investigation |
 
 `Define` uses the tagged length framing in `Identities.Canonical_Digest`.
 The SHA-256 input fields in order are the text `quality_manager.notification`,

@@ -30,7 +30,8 @@ begin
                  when Routine_Success => Informational,
                  when Approval_Required | Capacity_Deferred => Warning,
                  when Assessment_Failed | Regression_Detected | Backup_Failed => Error,
-                 when Service_Unavailable | Integrity_Failure => Critical), "wrong severity");
+                 when Service_Unavailable | Integrity_Failure | Critical_Security | Authorization_Violation
+                   | Unsafe_Integration | Attempts_Exhausted => Critical), "wrong severity");
       Assert (Verify (Value, Kind, Owner, Subject, Event, Proof).Kind = R.Success, "exact replay refused");
    end loop;
    Define (Approval_Required, Owner, Subject, Event, Proof, Saved, Result);

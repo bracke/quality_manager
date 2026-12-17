@@ -33,6 +33,14 @@ package Quality_Manager.Storage.Inbox.Delivery is
    --  @param Receipt Nonblank adapter evidence, hashed before storage.
    --  @param Result Exact replay is safe. Contradictions fail.
 
+   procedure Publish_Local
+     (Item : in out Store; Value : Message; Now : Timestamp; Result : out Results.Operation_Result);
+   --  Retain the verified inbox notice and append a redacted local coordinator journal event.
+   --  @param Item Writable coordinator. No external service is contacted.
+   --  @param Value Original verified observation, reused unchanged on restart.
+   --  @param Now Trusted UTC seconds for the initial intent.
+   --  @param Result Success requires the local event and the matching completed delivery.
+
    function Number (Attempt : Ticket) return Natural;
    --  @param Attempt Opaque reservation.
    --  @return Attempt ordinal, zero for refusal.

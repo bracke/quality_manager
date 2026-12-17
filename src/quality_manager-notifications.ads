@@ -8,7 +8,8 @@ package Quality_Manager.Notifications is
 
    type Event_Kind is
      (Routine_Success, Approval_Required, Capacity_Deferred, Assessment_Failed,
-      Regression_Detected, Backup_Failed, Service_Unavailable, Integrity_Failure);
+      Regression_Detected, Backup_Failed, Service_Unavailable, Integrity_Failure,
+      Critical_Security, Authorization_Violation, Unsafe_Integration, Attempts_Exhausted);
    --  @enum Routine_Success Successful work for a periodic summary.
    --  @enum Approval_Required A decision is pending in the owning system.
    --  @enum Capacity_Deferred Work waits for capacity.
@@ -17,6 +18,10 @@ package Quality_Manager.Notifications is
    --  @enum Backup_Failed Backup creation or verification failed.
    --  @enum Service_Unavailable A supervised service is unavailable.
    --  @enum Integrity_Failure Authoritative state failed an integrity check.
+   --  @enum Critical_Security A critical security incident requires immediate review.
+   --  @enum Authorization_Violation A forbidden operation was detected.
+   --  @enum Unsafe_Integration An integration safety check failed.
+   --  @enum Attempts_Exhausted An operation has no safe retry remaining.
 
    type Severity is (Informational, Warning, Error, Critical);
    --  @enum Informational Periodic summary only.

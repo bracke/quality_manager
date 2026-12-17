@@ -48,9 +48,9 @@ package body Quality_Manager.Storage.Inbox.Delivery is
      (Canonical_Digest ([Text_Value (Attempt.Binding), Text_Value (State),
                          Text_Value (Completed'Image), Text_Value (Receipt_Id)]));
 
-   procedure Claim
+   procedure Reserve
      (Item : in out Store; Id : String; Via : Channel; Now : Timestamp;
-      Attempt : out Ticket; Result : out Operation_Result) is
+      Attempt : out Ticket; Result : out Operation_Result; Resume_Local : Boolean) is
       Value : Message;
       Next : Ticket;
       Intent, Outcome : Stored_Entity;
@@ -85,6 +85,11 @@ package body Quality_Manager.Storage.Inbox.Delivery is
          then raise Frames.Invalid; end if;
          Read (Item, Key (Next) & ":result", Outcome, Result);
          if Result.Kind = Not_Found then
+            if Resume_Local and then Via = Local_Journal then
+               Attempt := Next;
+               Result := Make_Result (Success);
+               return;
+            end if;
             Result := Make_Result (Not_Ready, "delivery outcome requires reconciliation");
             return;
          elsif Result.Kind /= Success then return;
@@ -102,6 +107,11 @@ package body Quality_Manager.Storage.Inbox.Delivery is
          end;
          if Completed < Next.Started then raise Frames.Invalid; end if;
          if Valid (Outcome, "DELIVERED_V1") then
+            if Resume_Local and then Via = Local_Journal then
+               Attempt := Next;
+               Result := Make_Result (Success);
+               return;
+            end if;
             Result := Make_Result (Not_Ready, "already delivered");
             return;
          elsif not Valid (Outcome, "DELIVERY_FAILED_V1") then raise Frames.Invalid;
@@ -112,6 +122,13 @@ package body Quality_Manager.Storage.Inbox.Delivery is
    exception
       when Frames.Invalid | Constraint_Error =>
          Result := Make_Result (Integrity_Error, "invalid delivery history");
+   end Reserve;
+
+   procedure Claim
+     (Item : in out Store; Id : String; Via : Channel; Now : Timestamp;
+      Attempt : out Ticket; Result : out Operation_Result) is
+   begin
+      Reserve (Item, Id, Via, Now, Attempt, Result, Resume_Local => False);
    end Claim;
 
    procedure Finish
@@ -146,4 +163,35 @@ package body Quality_Manager.Storage.Inbox.Delivery is
                            To_String (Data) & Payload (Now, Outcome_Key (Attempt, State, Now, Receipt_Id))), Result);
       end;
    end Finish;
+
+   procedure Publish_Local
+     (Item : in out Store; Value : Message; Now : Timestamp; Result : out Operation_Result) is
+      Attempt : Ticket;
+      Notice : Notifications.Notification renames Value.Notice;
+      Name : constant String := "notice-local:" & Notice.Id;
+      Body_Text : constant String :=
+        "cause=" & Notice.Priority'Image & " " & Notice.Kind'Image & " " & Notice.Id
+        & ASCII.LF & "evidence=" & Notice.Evidence_Id;
+      Row : Stored_Entity;
+   begin
+      Enqueue (Item, Value, Result);
+      if Result.Kind /= Success then return; end if;
+      Reserve (Item, Notice.Id, Local_Journal, Now, Attempt, Result, Resume_Local => True);
+      if Result.Kind /= Success then return; end if;
+      --  Deterministic writes permit reconciliation after either commit boundary.
+      Read (Item, Key (Attempt) & ":result", Row, Result);
+      if Result.Kind = Success then
+         Read (Item, Name, Row, Result);
+         if Result.Kind /= Success or else not Valid (Row, "LOCAL_NOTICE_V1") or else Row.Payload /= Body_Text then
+            Result := Make_Result (Integrity_Error, "completed delivery lacks the exact local journal event");
+            return;
+         end if;
+      elsif Result.Kind = Not_Found then
+         Put (Item, Event (Name, "LOCAL_NOTICE_V1", Body_Text), Result);
+         if Result.Kind /= Success then return; end if;
+      else
+         return;
+      end if;
+      Finish (Item, Attempt, True, Attempt.Started, Body_Text, Result);
+   end Publish_Local;
 end Quality_Manager.Storage.Inbox.Delivery;

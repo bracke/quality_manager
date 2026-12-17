@@ -138,6 +138,22 @@ begin
    Must;
    D.Claim (DB, Second.Notice.Id, D.Local_Journal, 2000, Retry, Result);
    Assert (Result.Kind = R.Not_Ready, "delivered twice");
+   D.Claim (DB, First.Notice.Id, D.Local_Journal, 2000, Attempt, Result);
+   Must;
+   S.Close (DB, Result);
+   Must;
+   S.Open (DB, Path, True, Result, Require_Existing => True);
+   Must;
+   D.Publish_Local (DB, First, 2100, Result);
+   Must;
+   D.Publish_Local (DB, First, 2200, Result);
+   Must;
+   D.Publish_Local (DB, Make (Backup_Failed, "a", "conflict"), 2200, Result);
+   Assert (Result.Kind = R.Stale_Evidence, "conflicting local replay");
+   D.Publish_Local (DB, Second, 2200, Result);
+   Assert (Result.Kind = R.Integrity_Error, "unrelated completion substituted for local event");
+   D.Claim (DB, First.Notice.Id, D.Local_Journal, 2300, Retry, Result);
+   Assert (Result.Kind = R.Not_Ready, "local journal duplicated");
    B.Pending (DB, Ids, 1, Result);
    Assert (Result.Kind = R.Resource_Limit and then Ids.Is_Empty, "partial scan");
    S.Close (DB, Result);
@@ -148,6 +164,15 @@ begin
    Must;
    Assert (Natural (Ids.Length) = 2 and then Ids.Contains (First.Notice.Id)
            and then Ids.Contains (Second.Notice.Id), "pending set after restart");
+   declare
+      Row : S.Stored_Entity;
+   begin
+      S.Read (DB, "notice-local:" & First.Notice.Id, Row, Result);
+      Must;
+      Assert (Row.Kind = S.Event_Record and then Row.Terminal and then Row.State = "LOCAL_NOTICE_V1"
+              and then Row.Payload = "cause=ERROR BACKUP_FAILED " & First.Notice.Id
+                & ASCII.LF & "evidence=" & First.Notice.Evidence_Id, "redacted journal after restart");
+   end;
    B.Inspect (DB, First.Notice.Id, Value, Result);
    Must;
    Assert (Value = First, "evidence changed");
@@ -156,6 +181,19 @@ begin
    Assert (Value = Second, "unrelated item changed");
    B.Enqueue (DB, First, Result);
    Assert (Result.Kind /= R.Success, "read-only enqueue");
+   S.Close (DB, Result);
+   Must;
+   S.Open (DB, Path, True, Result, Require_Existing => True);
+   Must;
+   for Kind in Event_Kind loop
+      if Actionable (Kind) then
+         D.Publish_Local (DB, Make (Kind, Kind'Image, "observed"), 2500, Result);
+         Must;
+      end if;
+   end loop;
+   B.Pending (DB, Ids, 13, Result);
+   Must;
+   Assert (Natural (Ids.Length) = 13, "immediate notification classes");
    S.Close (DB, Result);
    Must;
    Ada.Directories.Delete_Tree (Root);

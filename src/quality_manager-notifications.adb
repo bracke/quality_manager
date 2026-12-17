@@ -9,7 +9,8 @@ package body Quality_Manager.Notifications is
          when Routine_Success => Informational,
          when Approval_Required | Capacity_Deferred => Warning,
          when Assessment_Failed | Regression_Detected | Backup_Failed => Error,
-         when Service_Unavailable | Integrity_Failure => Critical);
+         when Service_Unavailable | Integrity_Failure | Critical_Security | Authorization_Violation
+           | Unsafe_Integration | Attempts_Exhausted => Critical);
 
    function Valid_Key (Key : String) return Boolean is
      (Key'Length in 1 .. Maximum_Key_Length
