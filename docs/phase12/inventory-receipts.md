@@ -44,8 +44,13 @@ generation of TASK-037. Each prerequisite must occur exactly once. Keep
 the eight captured audits, safety audit, dependency proof and coverage,
 and the protected B08 snapshot proof alongside the orchestration evidence.
 
+The [notification audit](notification-identities.md) (TASK-12D-01,
+TASK-042) depends on the production configuration audit TASK-020
+INV-000023 and the recovery drill TASK-032 INV-000039, both generation 1.
+Keep both audit documents with the local proof and coverage summary.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
-`algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports` or `orchestration` for NAME.
+`algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration` or `notification` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
