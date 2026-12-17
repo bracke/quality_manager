@@ -27,6 +27,21 @@ package Quality_Manager.Storage.Inbox is
    --  @param Value Verified message or an empty record on failure.
    --  @param Result Missing or damaged entries are refused.
 
+   procedure Acknowledge
+     (Item : in out Store; Id, Expected_Evidence : String; Result : out Results.Operation_Result);
+   --  Mark an occurrence as seen. No approval or work transition is performed.
+   --  @param Item Writable coordinator.
+   --  @param Id Exact occurrence digest.
+   --  @param Expected_Evidence Observed evidence ID from inspection.
+   --  @param Result Replays must match the original observation.
+
+   procedure Acknowledged
+     (Item : in out Store; Id : String; Seen : out Boolean; Result : out Results.Operation_Result);
+   --  @param Item Open coordinator.
+   --  @param Id Exact occurrence digest.
+   --  @param Seen True only for a validated receipt.
+   --  @param Result Verification outcome.
+
    procedure Pending
      (Item : in out Store; Ids : out Identifiers.Vector; Maximum : Positive; Result : out Results.Operation_Result);
    --  @param Item Open coordinator.

@@ -294,5 +294,62 @@ begin
    end;
    S.Close (DB, Result);
    Must;
+   declare
+      package P renames Quality_Manager.Integrations.Processes;
+      function Run (Command : String; Id : String := ""; Evidence : String := ""; OK : Boolean := True)
+                    return String is
+         Request : P.Request;
+         Reply : P.Execution_Result;
+         procedure Add (Arg : String) is
+         begin
+            Request.Arguments.Append (To_Unbounded_String (Arg));
+         end Add;
+      begin
+         Request.Executable := To_Unbounded_String (Ada.Directories.Current_Directory & "/../bin/quality-manager");
+         Request.Working_Directory := To_Unbounded_String (Root);
+         Add ("notifications");
+         Add (Command);
+         if Command /= "--help" then
+            Add ("--database");
+            Add (Path);
+         end if;
+         if Id /= "" then
+            Add ("--id");
+            Add (Id);
+         end if;
+         if Evidence /= "" then
+            Add ("--evidence");
+            Add (Evidence);
+         end if;
+         P.Execute (Request, Reply);
+         Assert (Reply.Started and then not Reply.Timed_Out and then (Reply.Exit_Status = 0) = OK,
+                 "notification CLI " & Command & To_String (Reply.Error_Output));
+         return To_String (Reply.Standard_Output);
+      end Run;
+      function Has (Data, Pattern : String) return Boolean is (Ada.Strings.Fixed.Index (Data, Pattern) > 0);
+      Id : constant String := Second.Notice.Id;
+      Token : constant String := Second.Notice.Evidence_Id;
+      Rows : S.Entity_Vectors.Vector;
+   begin
+      Assert (Has (Run ("--help"), "acknowledge") and then Has (Run ("list"), Id), "pending CLI");
+      Assert (Has (Run ("show", Id), Token), "inspect CLI");
+      Assert (Run ("acknowledge", Id, First.Notice.Evidence_Id, False) = "", "wrong digest accepted");
+      Assert (Run ("acknowledge", Id, OK => False) = "", "missing digest accepted");
+      Assert (Has (Run ("show", Id), """acknowledged"":false"), "failure acknowledged");
+      Assert (Has (Run ("acknowledge", Id, Token), """acknowledged"":true"), "acknowledge CLI");
+      Assert (Has (Run ("acknowledge", Id, Token), Id), "replay acknowledgement");
+      Assert (not Has (Run ("list"), Id) and then Has (Run ("list"), First.Notice.Id), "pending changed");
+      Assert (Has (Run ("show", Id), """acknowledged"":true"), "acknowledgement lost");
+      S.Open (DB, Path, False, Result, Require_Existing => True);
+      Must;
+      S.List (DB, S.Approval_Record, Rows, 10, Result);
+      Must;
+      Assert (Rows.Is_Empty, "acknowledgement granted approval");
+      S.List (DB, S.Work_Item_Record, Rows, 10, Result);
+      Must;
+      Assert (Rows.Is_Empty, "acknowledgement created remediation");
+      S.Close (DB, Result);
+      Must;
+   end;
    Ada.Directories.Delete_Tree (Root);
 end Test_Inbox;

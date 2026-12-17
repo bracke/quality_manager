@@ -65,24 +65,76 @@ package body Quality_Manager.Storage.Inbox is
       end;
    end Inspect;
 
+   function Receipt (Item : Store; Value : Message) return Stored_Entity is
+     (Internal_Id => 1, Kind => Event_Record, Terminal => True, Generation => 1,
+      Entity_Key => To_Unbounded_String ("notice-seen:" & Value.Notice.Id),
+      State => To_Unbounded_String ("SEEN_V1"),
+      Payload => To_Unbounded_String (Identities.Canonical_Digest
+        ([Identities.Text_Value ("notice-seen-v1"), Identities.Text_Value (Identity (Item)),
+          Identities.Text_Value (Value.Notice.Id), Identities.Text_Value (Value.Notice.Evidence_Id)])));
+
+   procedure Acknowledge
+     (Item : in out Store; Id, Expected_Evidence : String; Result : out Operation_Result) is
+      Value : Message;
+   begin
+      Inspect (Item, Id, Value, Result);
+      if Result.Kind /= Success then return; end if;
+      if Value.Notice.Evidence_Id /= Expected_Evidence then
+         Result := Make_Result (Stale_Evidence, "notification evidence mismatch");
+         return;
+      end if;
+      Put (Item, Receipt (Item, Value), Result);
+   end Acknowledge;
+
+   procedure Check_Receipt
+     (Item : in out Store; Value : Message; Seen : out Boolean; Result : out Operation_Result) is
+      Expected : Stored_Entity := Receipt (Item, Value);
+      Row : Stored_Entity;
+   begin
+      Seen := False;
+      Read (Item, To_String (Expected.Entity_Key), Row, Result);
+      if Result.Kind = Not_Found then
+         Result := Make_Result (Success);
+      elsif Result.Kind = Success then
+         Expected.Internal_Id := Row.Internal_Id;
+         if Row = Expected then Seen := True;
+         else Result := Make_Result (Integrity_Error, "invalid acknowledgement receipt");
+         end if;
+      end if;
+   end Check_Receipt;
+
+   procedure Acknowledged
+     (Item : in out Store; Id : String; Seen : out Boolean; Result : out Operation_Result) is
+      Value : Message;
+   begin
+      Seen := False;
+      Inspect (Item, Id, Value, Result);
+      if Result.Kind = Success then Check_Receipt (Item, Value, Seen, Result); end if;
+   end Acknowledged;
+
    procedure Pending
      (Item : in out Store; Ids : out Identifiers.Vector; Maximum : Positive; Result : out Operation_Result) is
       Rows : Entity_Vectors.Vector;
       Found : Identifiers.Vector;
       Value : Message;
+      Seen : Boolean;
    begin
       Ids.Clear;
       List (Item, Event_Record, Rows, 100_000, Result);
       if Result.Kind /= Success then return; end if;
       for Row of Rows loop
          if Index (Row.Entity_Key, "inbox:") = 1 then
-            if Natural (Found.Length) = Maximum then
-               Result := Make_Result (Resource_Limit, "inbox scan limit exceeded");
-               return;
-            end if;
             Inspect (Item, Slice (Row.Entity_Key, 7, Length (Row.Entity_Key)), Value, Result);
             if Result.Kind /= Success then return; end if;
-            Found.Append (Value.Notice.Id);
+            Check_Receipt (Item, Value, Seen, Result);
+            if Result.Kind /= Success then return; end if;
+            if not Seen then
+               if Natural (Found.Length) = Maximum then
+                  Result := Make_Result (Resource_Limit, "inbox scan limit exceeded");
+                  return;
+               end if;
+               Found.Append (Value.Notice.Id);
+            end if;
          end if;
       end loop;
       Ids := Found;

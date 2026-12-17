@@ -30,6 +30,7 @@ with Quality_Manager.Release_Artifacts;
 with Quality_Manager.Reporting;
 with Quality_Manager.Results;
 with Quality_Manager.Storage;
+with Quality_Manager.Notification_Commands;
 with Quality_Manager.Integration_Authority;
 
 procedure Main is
@@ -389,6 +390,17 @@ begin
       Arguments.Append (Ada.Command_Line.Argument (Index));
    end loop;
 
+   if not Arguments.Is_Empty and then Arguments.First_Element = "notifications" then
+      declare
+         Reply : Unbounded_String;
+      begin
+         Quality_Manager.Notification_Commands.Run (Arguments, Reply, Result);
+         if Result.Kind = Quality_Manager.Results.Success then Ada.Text_IO.Put_Line (To_String (Reply));
+         else Report_Failure;
+         end if;
+      end;
+      return;
+   end if;
    Quality_Manager.CLI.Parse (Arguments, Options, Result);
    if Result.Kind /= Quality_Manager.Results.Success then
       Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, Quality_Manager.Results.Message (Result));
