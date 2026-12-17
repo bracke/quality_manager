@@ -58,9 +58,12 @@ requires TASK-043 generation 1 and INV-000047.
 The [local delivery audit](notification-local.md) (TASK-12D-04, TASK-045)
 requires TASK-044 generation 1 and INV-000048.
 
+The [transport audit](notification-transports.md) (TASK-12D-05, TASK-046)
+requires TASK-045 generation 1 and INV-000049.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
 `algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration`,
-`notification`, `inbox`, `delivery` or `local` for NAME.
+`notification`, `inbox`, `delivery`, `local` or `transport` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 

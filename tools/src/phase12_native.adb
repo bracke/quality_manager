@@ -1494,7 +1494,8 @@ procedure Phase12_Native is
    type Review is (Backup_Review, Dependency_Review, Publication_Review, Graph_Review,
                    Schedule_Review, Algorithms_Review, Restore_Review, Invalidation_Review,
                    Drill_Review, Overlay_Review, Downstream_Review, Scheduling_Review, Reports_Review,
-                   Orchestration_Review, Notification_Review, Inbox_Review, Delivery_Review, Local_Review);
+                   Orchestration_Review, Notification_Review, Inbox_Review, Delivery_Review, Local_Review,
+                   Transport_Review);
    package Inventory_Audits is
       function Label (K : Review) return String is
         (case K is
@@ -1508,7 +1509,8 @@ procedure Phase12_Native is
             when Notification_Review => "notification",
             when Inbox_Review => "inbox",
             when Delivery_Review => "delivery",
-            when Local_Review => "local");
+            when Local_Review => "local",
+            when Transport_Review => "transport");
       function Id (K : Review) return String is
         (case K is
             when Backup_Review => "TASK-12B-09", when Dependency_Review => "TASK-12C-01",
@@ -1521,7 +1523,8 @@ procedure Phase12_Native is
             when Notification_Review => "TASK-12D-01",
             when Inbox_Review => "TASK-12D-02",
             when Delivery_Review => "TASK-12D-03",
-            when Local_Review => "TASK-12D-04");
+            when Local_Review => "TASK-12D-04",
+            when Transport_Review => "TASK-12D-05");
       function Kind (K : Review) return String is ("phase12_" & Label (K) & "_inventory");
       function Audit (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-audit.md");
       procedure Register_Fields (K : Review; Fields : in out F.Tasks.Field_Map);
