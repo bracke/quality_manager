@@ -1,0 +1,6 @@
+--  Test-only library view of the committed Summary owner, excluding its CLI entry point.
+project Snapshot_Summary_Library extends "../../ada_quality_summary/ada_quality_summary.gpr" is
+   for Excluded_Source_Files use ("main.adb");
+   for Main use ();
+   for Object_Dir use "obj/snapshot-summary-library";
+end Snapshot_Summary_Library;
