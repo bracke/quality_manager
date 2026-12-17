@@ -10,4 +10,5 @@ project Storage_Snapshots is
    package Compiler is
       for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-gnatVa", "-gnatyM120");
    end Compiler;
+   package Linker renames Quality_Manager.Linker;
 end Storage_Snapshots;

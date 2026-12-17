@@ -12,4 +12,5 @@ project Owner_Native_Fixture is
       for Default_Switches ("Ada") use
         ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-gnatVa", "-gnatyM120");
    end Compiler;
+   package Linker renames Quality_Manager.Linker;
 end Owner_Native_Fixture;

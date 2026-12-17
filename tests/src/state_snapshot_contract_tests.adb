@@ -1,3 +1,11 @@
+with Ada.Calendar.Conversions;
+with Ada.Exceptions;
+with Interfaces;
+with Quality_Manager.Candidates;
+with Quality_Manager.Identities;
+with Quality_Manager.Model;
+with Quality_Manager.Storage.Schema;
+with Quality_Manager.Storage.Records;
 with Ada.Command_Line;
 with Ada.Directories;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
@@ -11,10 +19,12 @@ with AUnit.Test_Suites;
 with Ada_Quality.Reporting;
 with Ada_Quality.Reporting.Snapshots;
 with Ada_Quality.Storage;
+with Ada_Quality.Storage.Registry;
 with Ada_Quality_Summary.Repository.Quiescence;
 with GNAT.SHA256;
 with Hostkit;
 with Hostkit.Process;
+with Hostkit.Fs;
 with Improve.Storage.Snapshots;
 with Model_Runner.Errors;
 with Model_Runner.Framework.State_Snapshots;
@@ -22,6 +32,7 @@ with Model_Runner.Framework.Stores;
 with Project_Tools.Files;
 with Project_Tools.Test_Fixtures;
 with Quality_Manager.Results;
+with QM_Backup_Inventory;
 with Quality_Manager.Storage.Snapshots;
 
 --  Synthetic owner contracts; these fixtures provide no model, remediation or production credit.
@@ -207,6 +218,280 @@ procedure State_Snapshot_Contract_Tests is
       All_Writers (Paths, 0);
    end Check_Active_Writer_Unwinds;
 
+   procedure Check_Inventory (Item : in out Fixture) is
+      pragma Unreferenced (Item);
+      package B renames QM_Backup_Inventory;
+      use type B.Byte_Count;
+      use type B.Role;
+      Root : constant String := T.Fresh_Temp_Dir ("coordinated-inventory");
+      Paths, Identities : Texts;
+      Inputs : B.Bindings;
+      Registered : B.Projects (1 .. 2);
+      Second : constant String := Root & "/second";
+      Link : constant String := Second & "/.model_runner/unexpected-link";
+      Second_Store : N.Store;
+      Status : E.Error_Info;
+      Files : B.Requirements (1 .. 4);
+      Staged : Natural := 0;
+      Tamper : Boolean := False;
+      Inject_Failure : Boolean := False;
+      Staging_Failed : exception;
+      procedure Stage (Path, Name : String; Expected : B.Member) is
+      begin
+         if Staged = 0 then
+            All_Writers (Paths, 23);
+            Assert (Writer (Execution, Second) = 23, "last project was not held during first stage");
+         end if;
+         Staged := Staged + 1;
+         if Inject_Failure and then Expected.Kind = B.Native_State then raise Staging_Failed; end if;
+         if not Expected.Directory then
+            Assert (GNAT.SHA256.Digest (Project_Tools.Files.Read_Raw_File (Path)) = Expected.SHA256,
+                    "staging read differs from inventory for " & Name);
+         end if;
+         if Tamper and then Expected.Kind = B.Candidate_Evidence then
+            T.Write_Text_File (Path, "changed by an external writer");
+         end if;
+      end Stage;
+
+      procedure Reject (Required : B.Requirements; Limit : Positive := 100_000; Bytes : B.Byte_Count := 2 ** 32) is
+      begin
+         declare
+            Unexpected : constant B.Inventory := B.Collect (Inputs, Registered, Required, Stage'Access, Limit, Bytes);
+         begin
+            Assert (False, "incomplete inventory accepted" & Unexpected.Bytes'Image);
+         end;
+      exception
+         when B.Refused => null;
+      end Reject;
+   begin
+      Create (Root, Paths, Identities);
+      Ada.Directories.Create_Directory (Second);
+      N.Create (Second_Store, Second, "second-snapshot-fixture", Status);
+      Assert (E.Is_Ok (Status), "second native owner fixture failed");
+      Registered := [(Paths (Execution), Identities (Execution)),
+                     (To_Unbounded_String (Second), To_Unbounded_String (N.Project_Id (Second_Store)))];
+      N.Close (Second_Store);
+      for Who in Coordinator .. Improvement loop
+         Inputs (B.Owner'Value (Who'Image)) := (Paths (Who), Identities (Who));
+      end loop;
+      for Kind in B.External_Role loop
+         declare
+            Index : constant Positive := B.Role'Pos (Kind) - B.Role'Pos (B.External_Role'First) + 1;
+            Path : constant String := Root & "/" & Kind'Image;
+         begin
+            T.Write_Text_File (Path, Kind'Image);
+            Files (Index) := (Kind, To_Unbounded_String (Path),
+                              To_Unbounded_String (GNAT.SHA256.Digest (Project_Tools.Files.Read_Raw_File (Path))));
+         end;
+      end loop;
+      declare
+         Before : constant String := Digest (Root);
+         Data : constant B.Inventory := B.Collect (Inputs, Registered, Files, Stage'Access);
+      begin
+         Assert (Natural (Data.Items.Length) = Staged and then Data.Bytes > 0
+                 and then Natural (Data.Native.Length) = 2
+                 and then Data.Native (2).Identity = Registered (2).Identity
+                 and then Data.Items.Contains ("workflows/1/format.rec")
+                 and then Data.Items.Contains ("workflows/2/runtime/journal")
+                 and then Data.Items.Contains ("databases/coordinator")
+                 and then Data.Items.Contains ("databases/assessment")
+                 and then Data.Items.Contains ("databases/improvement")
+                 and then (for all Source of Data.Sources => Length (Source.Snapshot) > 0),
+                 "coordinated inventory missing owner inputs");
+         Assert (Before = Digest (Root), "inventory changed source bytes");
+      end;
+      All_Writers (Paths, 0);
+      Staged := 0;
+      Reject (Files (1 .. 3));
+      declare
+         Original : constant B.Binding := Registered (2);
+      begin
+         Registered (2) := Registered (1);
+         Reject (Files);
+         Registered (2) := Original;
+         Registered (2).Identity := To_Unbounded_String ("wrong-identity");
+         begin
+            Reject (Files);
+            Assert (False, "last project mismatch should raise the owner refusal");
+         exception
+            when NQ.Refused => null;
+         end;
+         Registered (2) := Original;
+      end;
+      All_Writers (Paths, 0);
+      Assert (Staged = 0, "missing role reached staging");
+      Inject_Failure := True;
+      begin
+         Reject (Files);
+         Assert (False, "staging failure did not propagate");
+      exception
+         when Staging_Failed => null;
+      end;
+      Inject_Failure := False;
+      All_Writers (Paths, 0);
+      Assert (Writer (Execution, Second) = 0, "staging failure leaked last project hold");
+      Reject (Files, Limit => 4);
+      Reject (Files, Bytes => 1);
+      Assert (Hostkit.Fs.Create_Link (Root & "/missing", Link), "cannot create dangling link fixture");
+      Reject (Files);
+      Ada.Directories.Delete_File (Link);
+      Tamper := True;
+      Reject (Files);
+      Tamper := False;
+      Reject (Files);
+      All_Writers (Paths, 0);
+      Assert (Writer (Execution, Second) = 0, "inventory leaked the last owner guard");
+      T.Cleanup (Root);
+   end Check_Inventory;
+
+   procedure Check_Staging (Item : in out Fixture) is
+      pragma Unreferenced (Item);
+      package B renames QM_Backup_Inventory;
+      package Registry renames Ada_Quality.Storage.Registry;
+      package D renames Ada.Directories;
+      function U (Value : String) return Unbounded_String renames To_Unbounded_String;
+      Root : constant String := T.Fresh_Temp_Dir ("portfolio");
+      Project : constant String := Root & "/native";
+      Target : constant String := Root & "/private";
+      Orphan : constant String := Project & "/.model_runner/runtime/candidates/orphan";
+      Paths, Identities : Texts;
+      Inputs : B.Bindings;
+      Files : B.Requirements (1 .. 2);
+      Store : A.Store;
+      Id : Positive;
+      Result : B.Inventory;
+
+      procedure Record_Missing_Execution is
+         package Keys renames Quality_Manager.Identities;
+         use Quality_Manager.Model;
+         use type Interfaces.Unsigned_64;
+         Now : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64
+           (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
+         Work : constant C.Schema.Work_Item :=
+           (Work_Id => U ("work:missing"), Global_Remediation => U ("rem:missing"),
+            Project => (Identities (Assessment), Id, U (Project)), Origin => Maintenance,
+            Finding_Identities => U ("finding:missing"), Priority => 1, Baseline_Assessment_Run => 1,
+            Improve_Plan_Id => U ("PLAN-001"), Improve_Revision => 1, Improve_Task_Id => U ("IMP-001"),
+            Improve_Content_SHA256 => U ("content"), Planned_Source_Fingerprint => U ("source"),
+            Effective_Policy_Digest => U ("policy"), State => Executing, others => <>);
+         Mapping : constant C.Schema.Dispatch :=
+           (Dispatch_Id => U ("dispatch:missing"), Work_Id => Work.Work_Id,
+            Logical_Remediation => Work.Global_Remediation,
+            Improve_Task => (Work.Improve_Plan_Id, 1, Work.Improve_Task_Id),
+            Native_Task_Id => U ("TASK-999"), Authorization_Id => U ("approval"), others => <>);
+         Resource : constant String := "project-execution:" & Keys.Canonical_Digest
+           ([Keys.Text_Value (To_String (Identities (Assessment))), Keys.Number_Value (Interfaces.Unsigned_64 (Id)),
+             Keys.Text_Value (Project)]);
+         CS : C.Store;
+         Status : R.Operation_Result;
+         Row : C.Stored_Entity;
+         Value : Quality_Manager.Candidates.Evidence;
+         Fence : Interfaces.Unsigned_64 := 0;
+      begin
+         C.Open (CS, To_String (Paths (Coordinator)), True, Status);
+         Assert (Status.Kind = R.Success, "coordinator writer");
+         C.Records.Save (CS, Work, Status);
+         Assert (Status.Kind = R.Success, "candidate work");
+         C.Records.Save (CS, Mapping, Status);
+         Assert (Status.Kind = R.Success, "dispatch");
+         C.Read (CS, To_String (Work.Work_Id), Row, Status);
+         Assert (Status.Kind = R.Success, "candidate binding");
+         Value.Work_Id := Work.Work_Id;
+         Value.Work_Digest := U (Quality_Manager.Candidates.Work_Digest (To_String (Row.Payload)));
+         Value.Native := (Identities (Execution), Mapping.Native_Task_Id, U ("revision-1"), U ("operation"),
+                          U ("source"), U ("policy"), 2, U ("WS-999"), U ("INV-999"));
+         C.Acquire_Exclusive_Lease (CS, Resource, "fixture", Now, Now + 300, Fence, Status);
+         Assert (Status.Kind = R.Success, "candidate lease");
+         C.Advance_Candidate (CS, Value, Executing, Awaiting_Candidate, 1, "fixture", Fence, Now, "fixture", Status);
+         Assert (Status.Kind = R.Success, R.Message (Status));
+         C.Close (CS, Status);
+         Assert (Status.Kind = R.Success, "candidate close");
+      end Record_Missing_Execution;
+
+      procedure Git (Args : Hostkit.String_Vectors.Vector) is
+         Reply : constant Hostkit.Process.Process_Outcome := Hostkit.Process.Run_Captured
+           ("/usr/bin/git", Args, Working_Directory => Project, Timeout_Ms => 10_000);
+      begin
+         Assert (Reply.Started and then Reply.Exit_Status = 0, "could not create fixture Git history");
+      end Git;
+
+      function Stage (Leaf : String) return B.Inventory is
+        (B.Stage_Portfolio (Inputs, Files, "/usr/bin/false", Target & "/" & Leaf));
+
+      procedure Reject (Leaf : String) is
+      begin
+         Result := Stage (Leaf);
+         Assert (False, "unsafe staging accepted");
+      exception
+         when Failure : B.Refused =>
+            if Leaf = "missing-execution" then
+               Assert (Ada.Exceptions.Exception_Message (Failure) = "missing execution record: WS-999",
+                       Ada.Exceptions.Exception_Message (Failure));
+            end if;
+            Assert (Leaf = "first" or else not D.Exists (Target & "/" & Leaf), "failed staging left copies");
+      end Reject;
+   begin
+      Create (Root, Paths, Identities);
+      D.Create_Directory (Target);
+      Assert (Hostkit.Fs.Make_Private (Target), "private staging parent");
+      for Who in B.Owner loop
+         Inputs (Who) := (Paths (Owner'Value (Who'Image)), Identities (Owner'Value (Who'Image)));
+      end loop;
+      for J in Files'Range loop
+         declare
+            File : constant String := Root & "/file" & J'Image;
+         begin
+            T.Write_Text_File (File, "fixture");
+            Files (J) := ((if J = 1 then B.Configuration else B.Policy), U (File),
+                          U (GNAT.SHA256.Digest (Project_Tools.Files.Read_Raw_File (File))));
+         end;
+      end loop;
+      Reject ("empty");
+      Project_Tools.Files.Write_Raw_File
+        (Project & "/alire.toml", "name = ""discovered""" & ASCII.LF & "version = ""0.1.0""" & ASCII.LF);
+      A.Open (Store, To_String (Paths (Assessment)));
+      Id := Registry.Add_Project (Store, Project);
+      Registry.Set_Enabled (Store, Id, False);
+      A.Close (Store);
+      Git ([U ("init"), U ("-q")]);
+      Git ([U ("add"), U ("alire.toml")]);
+      Git ([U ("-c"), U ("user.name=Fixture"), U ("-c"), U ("user.email=test@example.invalid"),
+            U ("commit"), U ("--no-gpg-sign"), U ("-qm"), U ("fixture")]);
+      Result := Stage ("first");
+      Assert (Result.Evidence_Checked and then Result.Verified_Exports = 0
+              and then Result.Native.First_Element.Identity = Identities (Execution)
+              and then Result.Items.Contains ("git/1/HEAD") and then Result.Items.Contains ("workflows/1/format.rec")
+              and then not Result.Items.Contains ("git/1/config"), "invalid portfolio");
+      for Position in Result.Items.Iterate loop
+         declare
+            File : constant String := Target & "/first/" & B.Members.Key (Position);
+            Value : constant B.Member := B.Members.Element (Position);
+         begin
+            Assert (D.Exists (File) and then (Value.Directory or else
+                    GNAT.SHA256.Digest (Project_Tools.Files.Read_Raw_File (File)) = Value.SHA256), "bad staged copy");
+         end;
+      end loop;
+      declare
+         Before : constant String := Digest (Target);
+      begin
+         Reject ("first");
+         D.Create_Path (Orphan);
+         Reject ("orphan");
+         D.Delete_Directory (Orphan);
+         T.Write_Text_File (Project & "/.git/objects/info/alternates", "/missing");
+         Reject ("alternate");
+         D.Delete_File (Project & "/.git/objects/info/alternates");
+         T.Write_Text_File (Project & "/.git/HEAD", "ref: refs/heads/missing");
+         Reject ("missing");
+         D.Copy_File (Target & "/first/git/1/HEAD", Project & "/.git/HEAD", "mode=overwrite");
+         Record_Missing_Execution;
+         Reject ("missing-execution");
+         Assert (Before = Digest (Target), "existing staged copy changed");
+      end;
+      All_Writers (Paths, 0);
+      T.Cleanup (Root);
+   end Check_Staging;
+
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
       Result : constant AUnit.Test_Suites.Access_Test_Suite := new AUnit.Test_Suites.Test_Suite;
    begin
@@ -216,6 +501,8 @@ procedure State_Snapshot_Contract_Tests is
                                      Check_Last_Acquisition_Unwinds'Access));
       Result.Add_Test (Caller.Create ("active external writer refusal unwinds earlier owner hold",
                                      Check_Active_Writer_Unwinds'Access));
+      Result.Add_Test (Caller.Create ("coordinated inventory limits, holds and drift", Check_Inventory'Access));
+      Result.Add_Test (Caller.Create ("registered portfolio and private Git staging", Check_Staging'Access));
       return Result;
    end Suite;
    function Run is new AUnit.Run.Test_Runner_With_Status (Suite);

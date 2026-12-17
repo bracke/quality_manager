@@ -296,6 +296,7 @@ begin
    Assert (Hostkit.FS.Create_Link (Root & "/state", Root & "/state-alias"), "isolated symbolic alias created");
    Settings.Production.Restore_Staging := To_Unbounded_String (Root & "/state-alias");
    Refused ("symbolic restoration and state alias refuses");
+   Assert (Hostkit.FS.Delete_Link (Root & "/state-alias"), "remove only the test alias before tree cleanup");
    Settings.Production.Restore_Staging := To_Unbounded_String (Root & "/staging");
    Assert (Hostkit.FS.Create_Hard_Link (Root & "/quality.db", Root & "/quality-alias.db"),
            "isolated hard link created");
