@@ -1491,10 +1491,16 @@ procedure Phase12_Native is
       Check (Found = 1, "snapshot completion requires one exact current-generation model invocation");
    end Check_Captured_Snapshot_Work;
 
-   type Review is (Backup_Review, Dependency_Review);
+   type Review is (Backup_Review, Dependency_Review, Publication_Review, Graph_Review);
    package Inventory_Audits is
-      function Label (K : Review) return String is (if K = Backup_Review then "backup" else "dependency");
-      function Id (K : Review) return String is (if K = Backup_Review then "TASK-12B-09" else "TASK-12C-01");
+      function Label (K : Review) return String is
+        (case K is
+            when Backup_Review => "backup", when Dependency_Review => "dependency",
+            when Publication_Review => "publication", when Graph_Review => "graph");
+      function Id (K : Review) return String is
+        (case K is
+            when Backup_Review => "TASK-12B-09", when Dependency_Review => "TASK-12C-01",
+            when Publication_Review => "TASK-12B-10", when Graph_Review => "TASK-12C-02");
       function Kind (K : Review) return String is ("phase12_" & Label (K) & "_inventory");
       function Audit (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-audit.md");
       procedure Register_Fields (K : Review; Fields : in out F.Tasks.Field_Map);
@@ -4574,8 +4580,7 @@ procedure Phase12_Native is
       Deployment_Audit : Boolean := False; Installation_Audit : Boolean := False;
       Service_Audit : Boolean := False; Discovery_Audit : Boolean := False; Initialization_Audit : Boolean := False;
       Onboarding_Audit : Boolean := False; Snapshot_Audit : Boolean := False;
-      Inventory_Check : Boolean := False) is
-      K : constant Review := (if Id = Inventory_Audits.Id (Backup_Review) then Backup_Review else Dependency_Review);
+      Inventory_Check : Boolean := False; K : Review := Backup_Review) is
       Change : F.Stores.Transaction;
       Evidence : Unbounded_String;
       Passed : Boolean;
@@ -4904,7 +4909,7 @@ procedure Phase12_Native is
             Open_Project (Argument (3), Argument (4));
             Register;
             Check_Consistency;
-            Verify (A.Id (K), Inventory_Check => True);
+            Verify (A.Id (K), Inventory_Check => True, K => K);
             F.Stores.Close (Native);
             return True;
          elsif Argument_Count = 3 and then

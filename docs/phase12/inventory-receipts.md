@@ -5,7 +5,12 @@ snapshot audit TASK-027, generation 1, INV-000030. Ada Quality owns
 TASK-12C-01 (TASK-033), which depends on the safety audit TASK-019,
 generation 1, INV-000022. Both document audits run in Quality Manager.
 
-For each name below, substitute either `backup` or `dependency` for NAME.
+Quality Manager also owns the two successor tasks. The publication audit
+(TASK-12B-10, TASK-029) requires TASK-028 generation 1 and INV-000031.
+The graph audit (TASK-12C-02, TASK-034) requires TASK-033 generation 1
+and INV-000032. See [the implementation contract](portfolio-publication.md).
+
+Substitute `backup`, `dependency`, `publication` or `graph` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 

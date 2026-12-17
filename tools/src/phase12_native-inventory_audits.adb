@@ -4,15 +4,28 @@ with Version.Objects;
 
 separate (Phase12_Native)
 package body Inventory_Audits is
-   function Key (K : Review) return String is (if K = Backup_Review then "TASK-028" else "TASK-033");
+   function Key (K : Review) return String is
+     (case K is
+         when Backup_Review => "TASK-028", when Dependency_Review => "TASK-033",
+         when Publication_Review => "TASK-029", when Graph_Review => "TASK-034");
    function Proof_Path (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-proof.json");
    function Frozen (K : Review) return String is
-     (if K = Backup_Review then "500289bf06a5b3d3ed033fd83e93154d9ba4dd23891180987f52aa5e3f428ea7"
+     (if K = Publication_Review then "4d3dfc333e48bb20083f453cd818a261ac248145c30911fd35e1e57226df54fe"
+      elsif K = Graph_Review then "cc205eaacb1f7cc26a939b0959d34675a3adf450bf4914b3f247a5f72adaf551"
+      elsif K = Backup_Review then "500289bf06a5b3d3ed033fd83e93154d9ba4dd23891180987f52aa5e3f428ea7"
       else "65051ad20d5fa86ca36e8b10a0949c68a564636e661e3a7ff5e14a796baca404");
-   function Prior (K : Review) return String is (if K = Backup_Review then Snapshot_Id else Safety_Id);
+   function Prior (K : Review) return String is
+     (case K is
+         when Backup_Review => Snapshot_Id, when Dependency_Review => Safety_Id,
+         when Publication_Review => Id (Backup_Review), when Graph_Review => Id (Dependency_Review));
    function Prior_Audit (K : Review) return String is
-     (if K = Backup_Review then Snapshot_Document else Safety_Document);
-   function Prior_Call (K : Review) return String is (if K = Backup_Review then "INV-000030" else "INV-000022");
+     (case K is
+         when Backup_Review => Snapshot_Document, when Dependency_Review => Safety_Document,
+         when Publication_Review => Audit (Backup_Review), when Graph_Review => Audit (Dependency_Review));
+   function Prior_Call (K : Review) return String is
+     (case K is
+         when Backup_Review => "INV-000030", when Dependency_Review => "INV-000022",
+         when Publication_Review => "INV-000031", when Graph_Review => "INV-000032");
    function Binding (K : Review) return String is
      (Id (K) & " " & Key (K) & " " & Prior (K) & " " & Prior_Call (K)
       & " production_credit=false activation_authorized=false");
@@ -104,8 +117,11 @@ package body Inventory_Audits is
                Contains (Field (Name));
             end loop;
             for Word of F.Name_Lists.Vector'
-              (["git", "sha-256", "production", "evidence", (if K = Backup_Review then "uuid" else "mutable"),
-                (if K = Backup_Review then "candidate" else "archive")])
+              (["git", "sha-256", "production", "evidence",
+                (case K is
+                    when Backup_Review => "uuid", when Publication_Review => "manifest", when others => "mutable"),
+                (case K is
+                    when Backup_Review => "candidate", when Publication_Review => "atomic", when others => "archive")])
             loop
                Contains (Word);
             end loop;
@@ -232,7 +248,14 @@ package body Inventory_Audits is
       Fields : F.Tasks.Field_Map;
       Selected : Unbounded_String;
 
-      Required_Kind : constant String := (if K = Backup_Review then Snapshot_Kind else Safety_Kind);
+      Required_Kind : constant String :=
+        (case K is
+            when Backup_Review => Snapshot_Kind, when Dependency_Review => Safety_Kind,
+            when Publication_Review => Kind (Backup_Review), when Graph_Review => Kind (Dependency_Review));
+      Required_Key : constant String :=
+        (case K is
+            when Backup_Review => "TASK-027", when Dependency_Review => "TASK-019",
+            when Publication_Review => Key (Backup_Review), when Graph_Review => Key (Dependency_Review));
       procedure Prerequisites is
          Task_Definition : F.Records.Item;
          Seen : Sets.Set;
@@ -261,7 +284,7 @@ package body Inventory_Audits is
                      Check (Task_Field (Definition, "phase12_id") = Prior (K)
                             and then not Seen.Contains (Task_Field (Definition, "phase12_id")),
                             "inventory prerequisite is not the unique native owner audit");
-                     Check (Dependency = (if K = Backup_Review then "TASK-027" else "TASK-019")
+                     Check (Dependency = Required_Key
                             and then F.Records.Get (Definition, "kind") = Required_Kind
                             and then F.Tasks.Gate_Names (Native, Required_Kind).Length = 7,
                             "inventory prerequisite requires the exact seven-gate native owner audit");
@@ -428,7 +451,10 @@ package body Inventory_Audits is
          & "Copy each of these six proof fields exactly into the audit: owner, revision, coverage (as a fraction), "
          & "source_manifest_sha256, coverage_sha256 and source_fingerprint. Use the complete values without wrapping. "
          & (if K = Backup_Review then "Explain cooperative holds, drive UUID, Git, candidate evidence and SHA-256. "
+            elsif K = Publication_Review then "Explain manifest checks, Git evidence, SHA-256 and atomic rename. "
+            elsif K = Graph_Review then "Explain mutable Git, archive identities, SHA-256 and generation evidence. "
             else "Explain mutable source identities, Git pins, archive digests, SHA-256 and stale evidence. ")
+         & "Use only facts in the proof. Report production line coverage. Do not infer extra guarantees. "
          & "The measurements give no production or activation credit. Do not execute commands or change other files. "
          & "After write_file succeeds, send a separate final answer with these three fields on separate lines: "
          & "status: done; summary: one line on the audit; changed_files: " & Audit (K) & ".");
