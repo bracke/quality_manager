@@ -1,5 +1,6 @@
 with Quality_Manager.Notifications;
 with Quality_Manager.Storage.Inbox.Delivery.Transports;
+with Quality_Manager.Storage.Inbox.Summaries;
 
 separate (Quality_Manager_Test_Suite)
 procedure Test_Inbox (Item : in out Fixture) is
@@ -244,6 +245,52 @@ begin
       B.Inspect (DB, First.Notice.Id, Value, Result);
       Must;
       Assert (Value = First, "transport failure damaged inbox");
+   end;
+   declare
+      package P renames B.Summaries;
+      Monday : constant := 4 * 86_400;
+      Tomorrow : constant := Monday + 86_400;
+      Next_Week : constant := Monday + 7 * 86_400;
+      A : constant P.Observation := (Monday, Make (Routine_Success, "a", "success"));
+      C : constant P.Observation := (Tomorrow - 1, Make (Routine_Success, "c", "success"));
+      Daily, Weekly, Report : Unbounded_String;
+      Rows : S.Entity_Vectors.Vector;
+      Count : Natural := 0;
+   begin
+      P.Publish (DB, P.Daily, Monday, Tomorrow, [C, A, A], Daily, Result);
+      Must;
+      Assert (Index (Daily, "DAILY successes 2") > 0, "summary did not deduplicate");
+      P.Publish (DB, P.Weekly, Monday, Next_Week, [A, C], Weekly, Result);
+      Must;
+      Assert (Index (Weekly, "WEEKLY successes 2") > 0, "wrong weekly summary");
+      S.Close (DB, Result);
+      Must;
+      S.Open (DB, Path, True, Result, Require_Existing => True);
+      Must;
+      P.Publish (DB, P.Daily, Monday, Next_Week, [A, C], Report, Result);
+      Must;
+      Assert (Report = Daily, "reordered daily replay");
+      P.Publish (DB, P.Weekly, Monday, Next_Week, [C, A], Report, Result);
+      Must;
+      Assert (Report = Weekly, "reordered weekly replay");
+      P.Publish (DB, P.Daily, Monday, Tomorrow, [A], Report, Result);
+      Assert (Result.Kind = R.Integrity_Error and then Length (Report) = 0, "changed period");
+      P.Publish (DB, P.Daily, Monday, Tomorrow, [A, (Monday + 1, A.Value)], Report, Result);
+      Assert (Result.Kind = R.Integrity_Error, "inconsistent occurrence");
+      P.Publish (DB, P.Daily, Monday, Tomorrow, [(Tomorrow, A.Value)], Report, Result);
+      Assert (Result.Kind = R.Invalid_Request, "exclusive period end");
+      P.Publish (DB, P.Weekly, Tomorrow, Next_Week + 86_400, [C], Report, Result);
+      Assert (Result.Kind = R.Invalid_Request, "non-Monday boundary");
+      P.Publish (DB, P.Daily, Monday, Tomorrow - 1, [A], Report, Result);
+      Assert (Result.Kind = R.Invalid_Request, "open period");
+      P.Publish (DB, P.Daily, Monday, Tomorrow, [(Monday, First)], Report, Result);
+      Assert (Result.Kind = R.Integrity_Error, "actionable item summarized");
+      S.List (DB, S.Event_Record, Rows, 100, Result);
+      Must;
+      for Row of Rows loop
+         if Row.State = "SUCCESS_SUMMARY_V1" then Count := Count + 1; end if;
+      end loop;
+      Assert (Count = 2, "period duplicated or missing after restart");
    end;
    S.Close (DB, Result);
    Must;
