@@ -281,7 +281,8 @@ package body Quality_Manager.Storage is
    function Location (Item : Store) return String is (if Is_Open (Item) then To_String (Item.Store_Path) else "");
 
    function Qualification_Key (Key : String) return Boolean is
-     (Ada.Strings.Fixed.Index (Key, "portfolio-impact:") = 1
+     (Ada.Strings.Fixed.Index (Key, "inbox:") = Key'First
+      or else Ada.Strings.Fixed.Index (Key, "portfolio-impact:") = 1
       or else Ada.Strings.Fixed.Index (Key, "portfolio-graph:") = 1
       or else Ada.Strings.Fixed.Index (Key, "candidate-qualification:") = 1
       or else Ada.Strings.Fixed.Index (Key, "qualification-evidence:") = 1
@@ -878,6 +879,10 @@ package body Quality_Manager.Storage is
      (Item : in out Store; Tx : in out Database.Transactions.Transaction;
       Prefix, Reference, Domain : String; Value : out Unbounded_String; Result : out Operation_Result;
       Maximum : Positive := 16_384) is separate;
+
+   procedure Inbox_Event
+     (Item : in out Store; Id : String; Save : Boolean; Data : in out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result) is separate;
 
    procedure Graph_Generation
      (Item : in out Store; Generation : Positive; Save : Boolean;

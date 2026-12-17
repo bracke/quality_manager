@@ -554,6 +554,9 @@ private
    procedure Save_Impact
      (Item : in out Store; Project : Identities.Project_Key; Evidence : Qualification.Witness;
       Generation : Positive; Document : String; Result : out Results.Operation_Result);
+   procedure Inbox_Event
+     (Item : in out Store; Id : String; Save : Boolean; Data : in out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
    procedure Graph_Generation
      (Item : in out Store; Generation : Positive; Save : Boolean;
       Data : in out Ada.Strings.Unbounded.Unbounded_String; Result : out Quality_Manager.Results.Operation_Result);

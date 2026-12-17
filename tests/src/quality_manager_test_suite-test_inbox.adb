@@ -1,0 +1,101 @@
+with Quality_Manager.Notifications;
+with Quality_Manager.Storage.Inbox;
+
+separate (Quality_Manager_Test_Suite)
+procedure Test_Inbox (Item : in out Fixture) is
+   pragma Unreferenced (Item);
+   package S renames Quality_Manager.Storage;
+   package B renames S.Inbox;
+   package R renames Quality_Manager.Results;
+   use Quality_Manager.Notifications;
+   use type B.Message;
+   Root : constant String := "/tmp/qm-inbox-test";
+   Path : constant String := Root & "/store.db";
+   DB : S.Store;
+   Result : R.Operation_Result;
+   Ids : B.Identifiers.Vector;
+   function Make (Kind : Event_Kind; Key, Bytes : String) return B.Message is
+      M : B.Message;
+      Status : R.Operation_Result;
+   begin
+      M.Owner := To_Unbounded_String ("qm:1");
+      M.Subject := To_Unbounded_String ("project:2");
+      M.Occurrence := To_Unbounded_String (Key);
+      M.Evidence := To_Unbounded_String (Bytes);
+      Define (Kind, "qm:1", "project:2", Key, Bytes, M.Notice, Status);
+      Assert (Status.Kind = R.Success, "prepare message");
+      return M;
+   end Make;
+   First : constant B.Message := Make (Backup_Failed, "a", ASCII.NUL & ASCII.LF & String'(1 .. 700 => 'x'));
+   Second : constant B.Message := Make (Approval_Required, "b", "pending");
+   Value : B.Message;
+   procedure Must is
+   begin
+      Assert (Result.Kind = R.Success, R.Message (Result));
+   end Must;
+begin
+   if Ada.Directories.Exists (Root) then Ada.Directories.Delete_Tree (Root); end if;
+   Ada.Directories.Create_Directory (Root);
+   S.Open (DB, Path, True, Result);
+   Must;
+   B.Inspect (DB, "x", Value, Result);
+   Assert (Result.Kind = R.Invalid_Request, "invalid ID");
+   B.Inspect (DB, First.Notice.Id, Value, Result);
+   Assert (Result.Kind = R.Not_Found and then Value.Notice.Version = 0, "missing ID");
+   B.Enqueue (DB, Make (Routine_Success, "daily", "ok"), Result);
+   Assert (Result.Kind = R.Invalid_Request, "routine item in inbox");
+   Value := First;
+   Value.Notice.Version := 2;
+   B.Enqueue (DB, Value, Result);
+   Assert (Result.Kind = R.Incompatible_Contract, "version");
+   Value := First;
+   Value.Subject := Second.Occurrence;
+   B.Enqueue (DB, Value, Result);
+   Assert (Result.Kind = R.Integrity_Error, "substituted subject");
+   Value := First;
+   Value.Evidence := Null_Unbounded_String;
+   B.Enqueue (DB, Value, Result);
+   Assert (Result.Kind = R.Not_Ready, "missing evidence");
+   declare
+      task type Writer is
+         entry Done (OK : out Boolean);
+      end Writer;
+      task body Writer is
+         Reply : R.Operation_Result;
+      begin
+         B.Enqueue (DB, First, Reply);
+         accept Done (OK : out Boolean) do OK := Reply.Kind = R.Success; end Done;
+      end Writer;
+      Left, Right : Writer;
+      A, C : Boolean;
+   begin
+      Left.Done (A);
+      Right.Done (C);
+      Assert (A and C, "concurrent replay");
+   end;
+   B.Enqueue (DB, Second, Result);
+   Must;
+   B.Enqueue (DB, Make (Backup_Failed, "a", "conflict"), Result);
+   Assert (Result.Kind = R.Stale_Evidence, "conflicting retry");
+   B.Pending (DB, Ids, 1, Result);
+   Assert (Result.Kind = R.Resource_Limit and then Ids.Is_Empty, "partial scan");
+   S.Close (DB, Result);
+   Must;
+   S.Open (DB, Path, False, Result, Require_Existing => True);
+   Must;
+   B.Pending (DB, Ids, 2, Result);
+   Must;
+   Assert (Natural (Ids.Length) = 2 and then Ids.Contains (First.Notice.Id)
+           and then Ids.Contains (Second.Notice.Id), "pending set after restart");
+   B.Inspect (DB, First.Notice.Id, Value, Result);
+   Must;
+   Assert (Value = First, "evidence changed");
+   B.Inspect (DB, Second.Notice.Id, Value, Result);
+   Must;
+   Assert (Value = Second, "unrelated item changed");
+   B.Enqueue (DB, First, Result);
+   Assert (Result.Kind /= R.Success, "read-only enqueue");
+   S.Close (DB, Result);
+   Must;
+   Ada.Directories.Delete_Tree (Root);
+end Test_Inbox;
