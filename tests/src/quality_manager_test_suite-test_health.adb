@@ -1,3 +1,4 @@
+with Quality_Manager.Health.Heartbeats;
 with Quality_Manager.Storage.Inbox;
 with GNAT.OS_Lib;
 with Hostkit.Process;
@@ -11,7 +12,7 @@ procedure Test_Health (Item : in out Fixture) is
    use Quality_Manager.Health;
    package R renames Quality_Manager.Results;
    Policy : Quality_Manager.Config.Production_Options;
-   Id : constant Unbounded_String := To_Unbounded_String (String'(1 .. 64 => 'a'));
+   Id : constant Unbounded_String := To_Unbounded_String (String'[1 .. 64 => 'a']);
    Value : Snapshot :=
      (1, To_Unbounded_String ("deployment"), To_Unbounded_String ("store"), [others => (Available, 100, Id)]);
    function Check (Now : Seconds := 110) return Report is (Evaluate (Policy, "store", Now, Value));
@@ -49,8 +50,15 @@ begin
       use Quality_Manager.Health.Supervisor;
       package OS renames GNAT.OS_Lib;
       use type OS.Process_Id;
-      Args : OS.Argument_List := [new String'("2")];
-      Child : constant OS.Process_Id := OS.Non_Blocking_Spawn ("/usr/bin/sleep", Args);
+      Root_Path : constant String := "/tmp/qm-pulse-test";
+      function Prepare return String is
+      begin
+         if Ada.Directories.Exists (Root_Path) then Ada.Directories.Delete_Tree (Root_Path); end if;
+         Ada.Directories.Create_Directory (Root_Path);
+         return Root_Path;
+      end Prepare;
+      Args : OS.Argument_List := [new String'("pulse"), new String'(Prepare)];
+      Child : constant OS.Process_Id := OS.Non_Blocking_Spawn ("./bin/qm_adapter_fixture", Args);
       PID : constant Integer := OS.Pid_To_Integer (Child);
       Other : OS.Process_Id;
       Done : Boolean;
@@ -62,6 +70,30 @@ begin
       function Probe return Observation is (Inspect (Policy, "store", Expected, Beat));
    begin
       OS.Free (Args (1));
+      OS.Free (Args (2));
+      declare
+         package H renames Quality_Manager.Health.Heartbeats;
+         Token : constant String (1 .. 32) := [others => 'b'];
+         Pin : constant String := To_String (Id);
+         Status : R.Operation_Result;
+         function Read_Pulse (Key : String := Token; Binding : String := Pin) return Observation is
+           (H.Observe (Root_Path, Key, Binding, "store", Policy, Expected));
+      begin
+         for Attempt in 1 .. 100 loop
+            exit when Ada.Directories.Exists (Root_Path & "/coordinator.pulse");
+            delay 0.01;
+         end loop;
+         Assert (Read_Pulse.Diagnosis = Responsive, "independent process heartbeat");
+         Assert (Read_Pulse ([1 .. 32 => 'c']).Result.Kind = R.Integrity_Error, "prior invocation");
+         Assert (Read_Pulse (Token, [1 .. 64 => 'c']).Result.Kind = R.Integrity_Error, "wrong binding");
+         Assert (Read_Pulse ("").Result.Kind = R.Integrity_Error, "missing invocation");
+         H.Publish (Root_Path, "", "deployment", "store", Pin, Status);
+         Assert (Status.Kind = R.Invalid_Request, "invalid publication");
+         H.Publish (Root_Path, Token, "deployment", "store", Pin, Status);
+         Assert (Status.Kind = R.Success and then Read_Pulse.Result.Kind = R.Integrity_Error, "replaced process");
+         Ada.Directories.Delete_Tree (Root_Path);
+         Assert (Read_Pulse.Result.Kind = R.Integrity_Error, "missing pulse");
+      end;
       Assert (Probe.Diagnosis = Responsive and then Probe.Check.State = Available, "live child");
       Beat.At_Time := Now - 60;
       Assert (Probe.Diagnosis = Stalled, "stale heartbeat");

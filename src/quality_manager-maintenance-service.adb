@@ -1,3 +1,5 @@
+with Ada.Environment_Variables;
+with Quality_Manager.Health.Heartbeats;
 with Ada.Calendar.Conversions;
 with Ada.Directories;
 with Ada.IO_Exceptions;
@@ -150,6 +152,19 @@ package body Quality_Manager.Maintenance.Service is
                   and then Ada.Directories.Exists (Directory)
                   and then Hostkit.FS.Canonical_Path (Directory) = Directory
                   and then Ada.Directories.Kind (Directory) = Ada.Directories.Directory);
+         --  A detached grant can precede the request. Allow the independent
+         --  observer to sample this invocation before publishing the request last.
+         if Ada.Environment_Variables.Exists ("INVOCATION_ID") and then not Ada.Directories.Exists (Path)
+           and then not Hostkit.FS.Is_Link (Path) and then Ada.Directories.Exists (Grant)
+         then
+            Release_Artifacts.Verify_Exact (Grant, Public_Path, Key, GNAT.SHA256.Digest (Read (Grant)), Result);
+            if Result.Kind /= Success then return; end if;
+            for Attempt in 1 .. 150 loop
+               exit when Ada.Directories.Exists (Path) or else Hostkit.FS.Is_Link (Path);
+               delay 0.1;
+            end loop;
+            Require (Ada.Directories.Exists (Path));
+         end if;
          if not Ada.Directories.Exists (Path) and then not Hostkit.FS.Is_Link (Path) then
             Result := Make_Result (Success, "supervised assessment and planning active, no signed request queued");
             return;
@@ -194,6 +209,12 @@ package body Quality_Manager.Maintenance.Service is
          Deployment.Evidence.Inspect (Settings, Evidence_Path, Observed, Result);
          if Result.Kind /= Success then return; end if;
          Require (Deployment.Accepted (Observed) and then Binding = Pin);
+         if Ada.Environment_Variables.Exists ("INVOCATION_ID") then
+            Health.Heartbeats.Publish
+              (To_String (Settings.Production.State_Directory), Ada.Environment_Variables.Value ("INVOCATION_ID"),
+               Text (Policy, "deployment_identity"), Text (Policy, "coordinator_identity"), Pin, Result);
+            if Result.Kind /= Success then return; end if;
+         end if;
          Process (To_String (Settings.Production.State_Directory) & "/supervision",
                   Text (Policy, "operator_public_key"), Text (Policy, "operator_public_key_sha256"));
       exception

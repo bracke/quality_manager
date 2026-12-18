@@ -500,6 +500,30 @@ begin
       Assert (Result.Kind /= Quality_Manager.Results.Success, "wrong input pin refused");
       Tick (Pin);
       Assert (Result.Kind = Quality_Manager.Results.Success, "empty supervised queue is idle");
+      declare
+         package Env renames Ada.Environment_Variables;
+         Key : constant String := "INVOCATION_ID";
+         Present : constant Boolean := Env.Exists (Key);
+         Prior : constant String := Env.Value (Key, "");
+         procedure Restore is
+         begin
+            if Present then Env.Set (Key, Prior); else Env.Clear (Key); end if;
+         end Restore;
+      begin
+         Env.Set (Key, [1 .. 32 => 'b']);
+         Tick (Pin);
+         Assert (Result.Kind = Quality_Manager.Results.Success
+                 and then Ada.Directories.Exists (Root & "/state/coordinator.pulse"), "service checkpoint");
+         Put (Folder & "/grant", "unsigned");
+         Tick (Pin);
+         Assert (Result.Kind /= Quality_Manager.Results.Success, "unsigned pending grant rejected");
+         Ada.Directories.Delete_File (Folder & "/grant");
+         Restore;
+      exception
+         when others =>
+            Restore;
+            raise;
+      end;
       Put (Folder & "/request.json", "{}");
       Tick (Pin);
       Assert (Result.Kind /= Quality_Manager.Results.Success

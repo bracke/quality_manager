@@ -1,3 +1,4 @@
+with Quality_Manager.Health.Heartbeats;
 with Ada.Command_Line;
 with Ada.Directories;
 with Ada.Strings.Fixed;
@@ -1127,6 +1128,20 @@ procedure QM_Adapter_Fixture is
    end Run_Structured;
 
 begin
+   if Ada.Command_Line.Argument_Count = 2 and then Ada.Command_Line.Argument (1) = "pulse" then
+      declare
+         Reply : Quality_Manager.Results.Operation_Result;
+      begin
+         Quality_Manager.Health.Heartbeats.Publish
+           (Ada.Command_Line.Argument (2), [1 .. 32 => 'b'], "deployment", "store", [1 .. 64 => 'a'], Reply);
+         if Reply.Kind /= Quality_Manager.Results.Success then
+            Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
+         else
+            delay 2.0;
+         end if;
+         return;
+      end;
+   end if;
    --  Explicit simulated owner response for the deployment contract test, never a storage implementation.
    if Ada.Command_Line.Argument_Count = 1
      and then Ada.Command_Line.Argument (1) = "/tmp/qm-phase12-deployment-inspection/improve.db"
