@@ -82,9 +82,12 @@ requires TASK-050 generation 1 INV-000054 and the exact estimate audit.
 The [admission](resource-admission.md) audit for TASK-12D-11 (TASK-052)
 requires TASK-051 generation 1 INV-000055 and the exact reservation audit.
 
+The [deferral](resource-recovery.md) audit for TASK-12D-12 (TASK-053)
+requires TASK-052 generation 1 INV-000056 and the exact admission audit.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
 `algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration`,
-`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability`, `estimate`, `reservation` or `admission` for NAME.
+`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability`, `estimate`, `reservation`, `admission` or `deferral` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
