@@ -99,6 +99,9 @@ package Quality_Manager.Scheduler is
    --  @param Work_Id Work Id.
    --  @param Facts Facts.
 
+   function Job_Key (Work, Project : String; Kind : Work_Resource) return String;
+   --  Derive the stable scheduler lookup digest from all three identities.
+
    type Admission is private;
    --  Opaque ownership of one scheduler slot and its capacity lease.
 

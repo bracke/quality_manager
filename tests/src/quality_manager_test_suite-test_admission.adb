@@ -1,3 +1,4 @@
+with Quality_Manager.Resource_Commands;
 with Quality_Manager.Resources.Estimates;
 
 separate (Quality_Manager_Test_Suite)
@@ -19,6 +20,13 @@ procedure Test_Admission (Item : in out Fixture) is
    Resource : Q.Work_Resource;
    Found : Boolean;
    Mode : Natural := 0;
+   Reply : Unbounded_String;
+   Args : Quality_Manager.CLI.Argument_Vectors.Vector;
+   procedure Explain (Work, Expected : String) is
+   begin
+      S.Explain_Capacity (DB, Q.Job_Key (Work, "project:" & Work, Q.Assessment_Resource), Reply, Status);
+      Assert (Status.Kind = R.Success and then Index (Reply, Expected) /= 0, "decision " & To_String (Reply));
+   end Explain;
    procedure Resolve
      (Work, Project : String; Kind : Q.Work_Resource; Request : out S.Capacity_Request;
       Status : out R.Operation_Result) is
@@ -77,6 +85,10 @@ begin
    Take (First);
    Assert (Status.Kind = R.Success and then Q.Work_Id (First) = "b"
            and then Q.Kind_Of (First) = Q.Assessment_Resource, "skip unknown demand");
+   Explain ("a", "unknown resource");
+   Explain ("b", """active""");
+   S.Explain_Capacity (DB, Q.Job_Key ("b", "other", Q.Assessment_Resource), Reply, Status);
+   Assert (Status.Kind = R.Not_Found and then Length (Reply) = 0, "wrong project decision");
    Q.Complete (Queue, "b");
    Q.Defer_Work (Queue, "b");
    Assert (Q.Active_Count (Queue, Q.Assessment_Resource) = 1, "bypass release");
@@ -89,6 +101,7 @@ begin
    Mode := 2;
    Take (Empty);
    Assert (Status.Kind = R.Resource_Limit and then Q.Work_Id (Empty) = "", "capacity lowers worker count");
+   Explain ("a", "outstanding reservations");
    Mode := 5;
    Take (Empty);
    Assert (Status.Kind = R.Interrupted and then Q.Pending_Count (Queue) = 2, "stop during selection");
@@ -102,6 +115,7 @@ begin
    Assert (Status.Kind = R.Integrity_Error, "foreign queue");
    Q.Finish (Queue, First, Status);
    Assert (Status.Kind = R.Success, "release first");
+   Explain ("b", """released""");
    Q.Finish (Queue, Second, Status);
    Assert (Status.Kind = R.Success and then Q.Active_Count (Queue, Q.Assessment_Resource) = 0, "release second");
    Q.Shutdown (Queue);
@@ -150,4 +164,24 @@ begin
            "cancelled work returned to queue");
    Q.Shutdown (Queue);
    S.Close (DB, Status);
+   Args.Append ("resources");
+   Args.Append ("--help");
+   Quality_Manager.Resource_Commands.Run (Args, Reply, Status);
+   Assert (Status.Kind = R.Success and then Index (Reply, "--work") > 0, "help");
+   Args.Replace_Element (2, "show");
+   Quality_Manager.Resource_Commands.Run (Args, Reply, Status);
+   Assert (Status.Kind = R.Invalid_Request, "missing lookup fields");
+   Args.Append ("--database");
+   Args.Append (Root & "/store.db");
+   Args.Append ("--work");
+   Args.Append ("work:deferred");
+   Args.Append ("--project");
+   Args.Append ("quality-project:fixture:1");
+   Args.Append ("--kind");
+   Args.Append ("unknown");
+   Quality_Manager.Resource_Commands.Run (Args, Reply, Status);
+   Assert (Status.Kind = R.Invalid_Request, "unknown class");
+   Args.Replace_Element (10, "assessment");
+   Quality_Manager.Resource_Commands.Run (Args, Reply, Status);
+   Assert (Status.Kind = R.Success and then Index (Reply, """released""") > 0, "post-restart command");
 end Test_Admission;

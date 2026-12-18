@@ -31,6 +31,7 @@ with Quality_Manager.Reporting;
 with Quality_Manager.Results;
 with Quality_Manager.Storage;
 with Quality_Manager.Notification_Commands;
+with Quality_Manager.Resource_Commands;
 with Quality_Manager.Integration_Authority;
 
 procedure Main is
@@ -390,11 +391,15 @@ begin
       Arguments.Append (Ada.Command_Line.Argument (Index));
    end loop;
 
-   if not Arguments.Is_Empty and then Arguments.First_Element = "notifications" then
+   if not Arguments.Is_Empty and then Arguments.First_Element in "notifications" | "resources" then
       declare
          Reply : Unbounded_String;
       begin
-         Quality_Manager.Notification_Commands.Run (Arguments, Reply, Result);
+         if Arguments.First_Element = "resources" then
+            Quality_Manager.Resource_Commands.Run (Arguments, Reply, Result);
+         else
+            Quality_Manager.Notification_Commands.Run (Arguments, Reply, Result);
+         end if;
          if Result.Kind = Quality_Manager.Results.Success then Ada.Text_IO.Put_Line (To_String (Reply));
          else Report_Failure;
          end if;

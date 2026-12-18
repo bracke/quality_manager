@@ -418,6 +418,22 @@ package body Quality_Manager.Storage is
       return To_String (Data);
    end Fence_Binding;
 
+   function Capacity_Seal (Item : Store; Row : Stored_Entity) return String is
+      Data : Unbounded_String;
+   begin
+      Frames.Put (Data, "capacity-v1");
+      Frames.Put (Data, Identity (Item));
+      Frames.Put (Data, To_String (Row.Entity_Key));
+      Frames.Put (Data, Row.Generation'Image);
+      Frames.Put (Data, Row.Terminal'Image);
+      Frames.Put (Data, To_String (Row.Payload));
+      return "CAP1:" & GNAT.SHA256.Digest (To_String (Data));
+   end Capacity_Seal;
+
+   procedure Explain_Capacity
+     (Item : in out Store; Job : String; Reply : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Results.Operation_Result) is separate;
+
    procedure Capacity_Lease
      (Item : in out Store; Action : Capacity_Action; Job, Owner : String;
       Expires : Resources.Amount; Fence : in out Resources.Amount;

@@ -17,6 +17,22 @@ procedure Capacity_Lease
    Key : constant String := "capacity:" & Job;
    Existing : Stored_Entity;
    Finished : Boolean := False;
+   Next : Positive := Item.Next_Id;
+   procedure Log_Decision (Decision : Operation_Result; Generation : Amount) is
+      Key : constant String := "capacity:decision:" & Job & ":" & Number_Image (Next);
+      Event : Stored_Entity :=
+        (Next, Event_Record, To_Unbounded_String (Key), Null_Unbounded_String,
+         Null_Unbounded_String, True, 1);
+   begin
+      Frames.Put (Event.Payload, Decision.Kind'Image);
+      Frames.Put (Event.Payload, (if Decision.Kind = Success then "capacity reserved" else Message (Decision)));
+      Frames.Put (Event.Payload, Lease_Time'Image);
+      Frames.Put (Event.Payload, Generation'Image);
+      Event.State := To_Unbounded_String (Capacity_Seal (Item, Event));
+      Next := Next + 1;
+      Status := Entity_Tables.Insert (Tx, Item.DB, Item.Table, Event);
+   end Log_Decision;
+
    Found : Boolean := False;
    Now : Amount;
    Free, Cost : C.Budget;
@@ -24,18 +40,6 @@ procedure Capacity_Lease
 
    function Digest (S : String) return Boolean is
      (S'Length = 64 and then (for all X of S => X in '0' .. '9' | 'a' .. 'f'));
-
-   function Seal (Row : Stored_Entity) return String is
-      Data : Unbounded_String;
-   begin
-      Frames.Put (Data, "capacity-v1");
-      Frames.Put (Data, Identity (Item));
-      Frames.Put (Data, To_String (Row.Entity_Key));
-      Frames.Put (Data, Row.Generation'Image);
-      Frames.Put (Data, Row.Terminal'Image);
-      Frames.Put (Data, To_String (Row.Payload));
-      return "CAP1:" & GNAT.SHA256.Digest (To_String (Data));
-   end Seal;
 
    Plan : Unbounded_String;
 
@@ -76,7 +80,7 @@ procedure Capacity_Lease
       Binding : Unbounded_String;
    begin
       if Ada.Strings.Fixed.Index (Name, "capacity:") /= 1 then return; end if;
-      if not Digest (Name (10 .. Name'Last)) or else Row.Generation = 0 or else Row.State /= Seal (Row)
+      if not Digest (Name (10 .. Name'Last)) or else Row.Generation = 0 or else Row.State /= Capacity_Seal (Item, Row)
         or else not Digest (Frames.Take (Bytes, Pos)) or else Number = 0
       then raise Invalid; end if;
       Demand.Memory := Number;
@@ -154,7 +158,7 @@ procedure Capacity_Lease
          Row := Existing;
          Row.Terminal := True;
       end if;
-      Row.State := To_Unbounded_String (Seal (Row));
+      Row.State := To_Unbounded_String (Capacity_Seal (Item, Row));
       if Found then
          Status := Entity_Tables.Update (Tx, Item.DB, Item.Table, Row);
       else
@@ -165,13 +169,21 @@ procedure Capacity_Lease
          Result := Database_Failure (Status, "persist resource lease");
          return;
       end if;
+      if not Found then Next := Next + 1; end if;
+      if Action = Reserve_Capacity and then Fresh_Only then
+         Log_Decision (Make_Result (Success), Row.Generation);
+         if not Database.Status.Is_Ok (Status) then
+            Result := Database_Failure (Status, "save capacity decision");
+            return;
+         end if;
+      end if;
       Status := Database.Transactions.Commit (Tx);
       Finished := True;
       if not Database.Status.Is_Ok (Status) then
          Result := Database_Failure (Status, "commit resource lease");
          return;
       end if;
-      if not Found then Item.Next_Id := Item.Next_Id + 1; end if;
+      Item.Next_Id := Next;
       Fence := Row.Generation;
       Result := Make_Result (Success);
    end Decide;
@@ -184,13 +196,28 @@ begin
    end if;
    if Action = Check_Capacity then Begin_Read (Item, Tx, Result); else Begin_Write (Item, Tx, Result); end if;
    if Result.Kind /= Success then return; end if;
-   Decide;
+   begin
+      Decide;
+   exception
+      when Shortage =>
+         Result := Make_Result (Resource_Limit, "defer for outstanding reservations");
+   end;
+   if not Finished and then Fresh_Only and then Action = Reserve_Capacity
+     and then Result.Kind in Not_Ready | Resource_Limit | Stale_Evidence
+   then
+      Log_Decision (Result, 0);
+      if Database.Status.Is_Ok (Status) then
+         Status := Database.Transactions.Commit (Tx);
+         Finished := True;
+         if Database.Status.Is_Ok (Status) then Item.Next_Id := Next; end if;
+      end if;
+      if not Database.Status.Is_Ok (Status) then
+         Result := Database_Failure (Status, "save capacity deferral");
+      end if;
+   end if;
    if not Finished then Database.Transactions.Rollback (Tx); end if;
 exception
    when Invalid | Constraint_Error | Frames.Invalid | Ada.IO_Exceptions.Data_Error =>
       Database.Transactions.Rollback (Tx);
       Result := Make_Result (Integrity_Error, "corrupt or unsupported capacity lease");
-   when Shortage =>
-      Database.Transactions.Rollback (Tx);
-      Result := Make_Result (Resource_Limit, "defer for outstanding reservations");
 end Capacity_Lease;

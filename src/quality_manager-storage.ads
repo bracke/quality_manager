@@ -412,6 +412,15 @@ package Quality_Manager.Storage is
    --  @param Evidence Evidence.
    --  @param Result Result.
 
+   procedure Explain_Capacity
+     (Item : in out Store; Job : String; Reply : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Results.Operation_Result);
+   --  Read the most recent scheduling decision and current reservation in one snapshot.
+   --  @param Item Coordinator store.
+   --  @param Job Expected work, project and class digest.
+   --  @param Reply Versioned JSON or empty on failure.
+   --  @param Result Evidence only. Never grants dispatch authority.
+
    type Capacity_Action is (Reserve_Capacity, Check_Capacity, Release_Capacity);
    --  A release requires independent confirmation that the worker has stopped.
 
