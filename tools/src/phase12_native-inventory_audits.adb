@@ -24,7 +24,8 @@ package body Inventory_Audits is
          when Transport_Review => "TASK-046",
          when Summary_Review => "TASK-047",
          when Controls_Review => "TASK-048",
-         when Capability_Review => "TASK-049");
+         when Capability_Review => "TASK-049",
+         when Estimate_Review => "TASK-050");
    type Review_List is array (Positive range <>) of Review;
    Chain : constant Review_List :=
      [Dependency_Review, Graph_Review, Algorithms_Review, Invalidation_Review,
@@ -51,6 +52,7 @@ package body Inventory_Audits is
    function Proof_Path (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-proof.json");
    function Frozen (K : Review) return String is
      (if K = Drill_Review then "b933679c0a4466a974a99aa524d14c4c2acbb82c787059720ffcf7b01f7cecfb"
+      elsif K = Estimate_Review then "d709354f6d38106efec5c2f38e25940b4470dfd7eff80d3ece90b3650f4a9660"
       elsif K = Capability_Review then "125cfbd47bdaeefe9d4d6a92405843504f7657cfa39e6ef1c58b387838488f07"
       elsif K = Controls_Review then "628de02e23508b9e11122c95f7f24fb6fceafb8dbc8109c92c490896cf880488"
       elsif K = Summary_Review then "164ab23731566a8e1c70e220c589d94d4dcb313ff02210ba912fd60893f6028d"
@@ -92,7 +94,8 @@ package body Inventory_Audits is
          when Transport_Review => Id (Local_Review),
          when Summary_Review => Id (Inbox_Review),
          when Controls_Review => Id (Summary_Review),
-         when Capability_Review => Id (Drill_Review));
+         when Capability_Review => Id (Drill_Review),
+         when Estimate_Review => Id (Capability_Review));
    function Prior_Audit (K : Review) return String is
      (case K is
          when Backup_Review => Snapshot_Document, when Dependency_Review => Safety_Document,
@@ -113,7 +116,8 @@ package body Inventory_Audits is
          when Transport_Review => Audit (Local_Review),
          when Summary_Review => Audit (Inbox_Review),
          when Controls_Review => Audit (Summary_Review),
-         when Capability_Review => Audit (Drill_Review));
+         when Capability_Review => Audit (Drill_Review),
+         when Estimate_Review => Audit (Capability_Review));
    function Prior_Call (K : Review) return String is
      (case K is
          when Backup_Review => "INV-000030", when Dependency_Review => "INV-000022",
@@ -134,7 +138,8 @@ package body Inventory_Audits is
          when Transport_Review => "INV-000049",
          when Summary_Review => "INV-000047",
          when Controls_Review => "INV-000051",
-         when Capability_Review => "INV-000039");
+         when Capability_Review => "INV-000039",
+         when Estimate_Review => "INV-000053");
    function Binding (K : Review) return String is
      (Id (K) & " " & Key (K) & " " & Prior (K) & " " & Prior_Call (K)
       & " production_credit=false activation_authorized=false");
@@ -278,6 +283,7 @@ package body Inventory_Audits is
                     when Summary_Review => "daily",
                     when Controls_Review => "acknowledge",
                     when Capability_Review => "memory",
+                    when Estimate_Review => "capacity",
                     when Restore_Review => "restore", when Invalidation_Review => "mutable",
                     when Schedule_Review => "retention", when Algorithms_Review => "closure", when others => "git"),
                 (case K is
@@ -293,6 +299,7 @@ package body Inventory_Audits is
                     when Summary_Review => "weekly",
                     when Controls_Review => "approval",
                     when Capability_Review => "unknown",
+                    when Estimate_Review => "unknown",
                     when Restore_Review => "staging", when Invalidation_Review => "archive",
                     when Schedule_Review => "prun", when Algorithms_Review => "cycle",
                     when Backup_Review => "uuid", when Publication_Review => "manifest", when others => "mutable"),
@@ -309,6 +316,7 @@ package body Inventory_Audits is
                     when Summary_Review => "restart",
                     when Controls_Review => "inbox",
                     when Capability_Review => "capacity",
+                    when Estimate_Review => "defer",
                     when Restore_Review => "identity", when Invalidation_Review => "evidence",
                     when Schedule_Review => "preview", when Algorithms_Review => "reverse",
                     when Backup_Review => "candidate", when Publication_Review => "atomic", when others => "archive")])
@@ -458,7 +466,8 @@ package body Inventory_Audits is
             when Transport_Review => Kind (Local_Review),
             when Summary_Review => Kind (Inbox_Review),
             when Controls_Review => Kind (Summary_Review),
-            when Capability_Review => Kind (Drill_Review));
+            when Capability_Review => Kind (Drill_Review),
+            when Estimate_Review => Kind (Capability_Review));
       Required_Key : constant String :=
         (case K is
             when Backup_Review => "TASK-027", when Dependency_Review => "TASK-019",
@@ -479,7 +488,8 @@ package body Inventory_Audits is
             when Transport_Review => Key (Local_Review),
             when Summary_Review => Key (Inbox_Review),
             when Controls_Review => Key (Summary_Review),
-            when Capability_Review => Key (Drill_Review));
+            when Capability_Review => Key (Drill_Review),
+            when Estimate_Review => Key (Capability_Review));
       procedure Prerequisites is
 
          Task_Definition : F.Records.Item;
@@ -714,6 +724,8 @@ package body Inventory_Audits is
             elsif K = Publication_Review then "Explain manifest checks, Git evidence, SHA-256 and atomic rename. "
             elsif K = Graph_Review then "Explain mutable Git, archive identities, SHA-256 and generation evidence. "
             elsif K = Drill_Review then "Explain discovery, assessment, restore replay and SHA-256 evidence. "
+            elsif K = Estimate_Review then
+              "Use the words capacity, unknown, defer, production, evidence and SHA-256. Explain the checks. "
             elsif K = Capability_Review then
               "Use the words memory, unknown, capacity, production, evidence and SHA-256. Explain the checks. "
             elsif K = Controls_Review then

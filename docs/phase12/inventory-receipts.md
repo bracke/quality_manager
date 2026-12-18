@@ -73,9 +73,12 @@ requires TASK-020 INV-000023 and TASK-032 INV-000039, both generation 1.
 Keep the production configuration and drill audits, the protected snapshot
 proof and the Model Runner producer artifacts available.
 
+The [capacity estimate](resource-estimates.md) audit for TASK-12D-09 (TASK-050)
+requires TASK-049 generation 1 INV-000053 and the exact capability audit.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
 `algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration`,
-`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls` or `capability` for NAME.
+`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability` or `estimate` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
