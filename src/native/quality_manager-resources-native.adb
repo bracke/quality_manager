@@ -52,6 +52,9 @@ package body Quality_Manager.Resources.Native is
          Result := Make_Result (Temporarily_Unavailable, "host observation unavailable");
    end Observe;
 
+   procedure Sample
+     (Root : String; Seconds : Positive; Value : out Snapshot; Result : out Operation_Result) is separate;
+
    procedure Attach
      (Value : in out Snapshot; Expected_Id, Producer_Id : String;
       Model : M.Plan; Session : M.Session_Plan; Result : out Operation_Result) is

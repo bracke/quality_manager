@@ -7,6 +7,13 @@ package Quality_Manager.Resources.Native is
    --  @param Value Host-only observation. Missing capability data stays unknown.
    --  @param Result No admission or operational authority.
 
+   procedure Sample
+     (Root : String; Seconds : Positive; Value : out Snapshot; Result : out Results.Operation_Result);
+   --  @param Root Canonical workspace.
+   --  @param Seconds Configured observation interval up to one hour.
+   --  @param Value Lower available memory and disk across both observations and rounded-up CPU load.
+   --  @param Result No usable sample on changed processor affinity or incomplete observations.
+
    procedure Attach
      (Value : in out Snapshot; Expected_Id, Producer_Id : String;
       Model : Model_Runner.Memory.Plan; Session : Model_Runner.Memory.Session_Plan;
