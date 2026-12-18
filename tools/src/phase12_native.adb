@@ -1507,7 +1507,8 @@ procedure Phase12_Native is
                    Contract_Review,
                    Workflow_Review,
                    Stages_Review,
-                   Metrics_Review);
+                   Metrics_Review,
+                   Signatures_Review);
    package Inventory_Audits is
       function Label (K : Review) return String is
         (case K is
@@ -1538,7 +1539,8 @@ procedure Phase12_Native is
             when Contract_Review => "contract",
             when Workflow_Review => "workflow",
             when Stages_Review => "stages",
-            when Metrics_Review => "metrics");
+            when Metrics_Review => "metrics",
+            when Signatures_Review => "signatures");
       function Id (K : Review) return String is
         (case K is
             when Backup_Review => "TASK-12B-09", when Dependency_Review => "TASK-12C-01",
@@ -1568,7 +1570,8 @@ procedure Phase12_Native is
             when Contract_Review => "TASK-12E-01",
             when Workflow_Review => "TASK-12E-02",
             when Stages_Review => "TASK-12E-03",
-            when Metrics_Review => "TASK-12E-04");
+            when Metrics_Review => "TASK-12E-04",
+            when Signatures_Review => "TASK-12E-05");
       function Kind (K : Review) return String is ("phase12_" & Label (K) & "_inventory");
       function Audit (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-audit.md");
       procedure Register_Fields (K : Review; Fields : in out F.Tasks.Field_Map);
