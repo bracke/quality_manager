@@ -140,18 +140,9 @@ package body Quality_Manager.Maintenance.Service is
       function Binding return String is
         (GNAT.SHA256.Digest (GNAT.SHA256.Digest (Read (Config_Path)) & GNAT.SHA256.Digest (Read (Evidence_Path))
                             & GNAT.SHA256.Digest (Read (Policy_Path))));
-      procedure Process (Directory, Public_Path, Key : String) is
-         Path : constant String := Directory & "/request.json";
-         Grant : constant String := Directory & "/grant";
-         Snapshot : constant String := Directory & "/observations.json";
-         Value : M.Request;
-         Checks : Health.Snapshot;
-         Cost : S.Capacity_Request;
+      procedure Await_Request (Path, Grant, Public_Path, Key : String) is
       begin
-         Require (Production.Hex (Key) and then GNAT.SHA256.Digest (Read (Public_Path)) = Key
-                  and then Ada.Directories.Exists (Directory)
-                  and then Hostkit.FS.Canonical_Path (Directory) = Directory
-                  and then Ada.Directories.Kind (Directory) = Ada.Directories.Directory);
+         Result := Make_Result (Success);
          --  A detached grant can precede the request. Allow the independent
          --  observer to sample this invocation before publishing the request last.
          if Ada.Environment_Variables.Exists ("INVOCATION_ID") and then not Ada.Directories.Exists (Path)
@@ -165,10 +156,32 @@ package body Quality_Manager.Maintenance.Service is
             end loop;
             Require (Ada.Directories.Exists (Path));
          end if;
+      end Await_Request;
+
+      function Queued (Directory, Path, Grant, Public_Path, Key : String) return Boolean is
+      begin
+         Require (Production.Hex (Key) and then GNAT.SHA256.Digest (Read (Public_Path)) = Key
+                  and then Ada.Directories.Exists (Directory)
+                  and then Hostkit.FS.Canonical_Path (Directory) = Directory
+                  and then Ada.Directories.Kind (Directory) = Ada.Directories.Directory);
+         Await_Request (Path, Grant, Public_Path, Key);
+         if Result.Kind /= Success then return False; end if;
          if not Ada.Directories.Exists (Path) and then not Hostkit.FS.Is_Link (Path) then
             Result := Make_Result (Success, "supervised assessment and planning active, no signed request queued");
-            return;
+            return False;
          end if;
+         return True;
+      end Queued;
+
+      procedure Process (Directory, Public_Path, Key : String) is
+         Path : constant String := Directory & "/request.json";
+         Grant : constant String := Directory & "/grant";
+         Snapshot : constant String := Directory & "/observations.json";
+         Value : M.Request;
+         Checks : Health.Snapshot;
+         Cost : S.Capacity_Request;
+      begin
+         if not Queued (Directory, Path, Grant, Public_Path, Key) then return; end if;
          Decode (Read (Path), Value);
          Require (Value.Coordinator = Text (Policy, "coordinator_identity")
                   and then Value.Deployment_Id = Settings.Production.Deployment_Identity
