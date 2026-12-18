@@ -1,0 +1,29 @@
+with Quality_Manager.Health;
+with Quality_Manager.Identities;
+with Quality_Manager.Policies;
+with Quality_Manager.Storage;
+
+--  Single-project supervised maintenance for a trusted deployment driver.
+package Quality_Manager.Maintenance.Supervised is
+   subtype Text is Ada.Strings.Unbounded.Unbounded_String;
+   type Action is (Assess_And_Plan, Execute_Approved);
+   type Request is record
+      Operation : Action := Assess_And_Plan;
+      Project : Identities.Project_Key;
+      Coordinator, Deployment_Id, Config_SHA256, Inspection, Policy_SHA256, Native_Id : Text;
+      Source, Policy, Toolchain, Work_Id, Model_Id : Text;
+      Revision, Work_Generation, Issued, Expires : Interfaces.Unsigned_64 := 0;
+   end record;
+   --  Revision fences the onboarding record. Execution requires the exact queued work and model.
+   --  Source, Policy and Toolchain bind the owner assessment plan.
+
+   function Document (Value : Request) return String;
+   --  Canonical signed operation identity. Invalid or incomplete subjects have no representation.
+
+   procedure Run
+     (Value : Request; Config_Path, Evidence_Path, Grant_Path, Public_Path, Trusted_Key_SHA256 : String;
+      Global : Policies.Policy_Set; Checks : Health.Snapshot; Demand : Storage.Capacity_Request;
+      Alerts : in out Storage.Store; Result : out Results.Operation_Result);
+   --  Require independent operator trust, current onboarding, health and a capacity reservation.
+   --  The driver supplies authoritative observations separately from the grant. Never integrates changes.
+end Quality_Manager.Maintenance.Supervised;

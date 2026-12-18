@@ -21,6 +21,9 @@ procedure Execute_Assessment
    begin
       Transition
         (Item.Database.all, Work_Id, From, Target, "blocked", Diagnostic, "", Result);
+      if Result.Kind = Success and then Length (Item.Supervised_Id) > 0 then
+         Result := Make_Result (Not_Ready, Diagnostic);
+      end if;
    end Stop_Work;
    procedure Load_Queued_Work is
    begin
@@ -110,8 +113,10 @@ procedure Execute_Assessment
 
    procedure Establish_Evidence is
    begin
+      Item.Outcome_Unknown := True;
       Quality_Manager.Verification.Establish_Assessment
         (Item.Database.all, Item.Quality, Request, Evidence, Local);
+      Item.Outcome_Unknown := Local.Kind in Temporarily_Unavailable | Not_Ready | Interrupted | Execution_Error;
       if Local.Kind /= Success then
          if Local.Kind in Temporarily_Unavailable | Not_Ready | Interrupted | Execution_Error then
             Result := Local;
@@ -150,12 +155,14 @@ procedure Execute_Assessment
       if Evidence.Violations = 0 then
          return;
       end if;
+      Item.Outcome_Unknown := True;
       Quality_Manager.Planning.Generate_Or_Reconcile
         (Item.Database.all, Item.Planner, Project, Positive (Evidence.Assessment_Id),
          To_String (Evidence.Source_Fingerprint), To_String (Evidence.Policy_Fingerprint),
          Quality_Manager.Model.Maintenance, Work_Id, Local);
+      Item.Outcome_Unknown := Local.Kind in Temporarily_Unavailable | Not_Ready | Interrupted | Execution_Error;
       if Local.Kind /= Success then
-         Result := Make_Result (Success);
+         Result := (if Length (Item.Supervised_Id) > 0 then Local else Make_Result (Success));
       end if;
    end Plan_Remediation;
 
@@ -194,6 +201,16 @@ begin
    if Result.Kind /= Success or else not Can_Continue then
       return;
    end if;
+   if Length (Item.Supervised_Id) > 0 and then
+     (not Quality_Manager.Identities.Equal (Project, Item.Subject)
+      or else Plan.Source_Fingerprint /= Item.Expected_Source
+      or else Plan.Policy_Fingerprint /= Item.Expected_Policy
+      or else Plan.Toolchain_Fingerprint /= Item.Expected_Toolchain)
+   then
+      Stop_Work (State, Quality_Manager.Model.Needs_Intervention, "signed assessment plan changed");
+      if Result.Kind = Success then Result := Make_Result (Stale_Evidence); end if;
+      return;
+   end if;
    Establish_Evidence;
    if Result.Kind /= Success or else not Can_Continue then
       return;
@@ -204,4 +221,3 @@ begin
    end if;
    Finalize_Observation;
 end Execute_Assessment;
-

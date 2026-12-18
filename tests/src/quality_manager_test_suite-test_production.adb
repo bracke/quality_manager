@@ -1,3 +1,5 @@
+with Quality_Manager.Maintenance.Supervised;
+with Quality_Manager.Policies;
 with Quality_Manager.Storage.Stages;
 with Quality_Manager.Production;
 with GNAT.SHA256;
@@ -97,4 +99,42 @@ begin
       Ada.Directories.Delete_File (Path);
    end;
    Check_Metrics;
+   declare
+      package M renames Quality_Manager.Maintenance.Supervised;
+      Grant : M.Request;
+      Alerts : Quality_Manager.Storage.Store;
+      Status : R.Operation_Result;
+      Base : P.Text;
+   begin
+      Assert (M.Document (Grant) = "", "empty supervised request");
+      Grant.Project := (Id ("db"), 1, To_Unbounded_String ("/project"));
+      Grant.Coordinator := Id ("store");
+      Grant.Deployment_Id := Id ("deployment");
+      Grant.Config_SHA256 := Id ("config");
+      Grant.Inspection := Id ("inspection");
+      Grant.Policy_SHA256 := Id ("effective");
+      Grant.Native_Id := Id ("native");
+      Grant.Source := Id ("source");
+      Grant.Policy := Id ("owner");
+      Grant.Toolchain := Id ("tools");
+      Grant.Revision := 1;
+      Grant.Issued := 1;
+      Grant.Expires := 3_601;
+      Base := To_Unbounded_String (M.Document (Grant));
+      Assert (Length (Base) > 64, "complete assessment grant");
+      Grant.Revision := 2;
+      Assert (Base /= M.Document (Grant), "onboarding substitution changes grant");
+      Grant.Expires := 3_602;
+      Assert (M.Document (Grant) = "", "refuse long-lived authority");
+      Grant.Expires := 3_601;
+      Grant.Operation := M.Execute_Approved;
+      Assert (M.Document (Grant) = "", "execution requires exact identity");
+      Grant.Work_Id := Id ("work");
+      Grant.Model_Id := Id ("model");
+      Grant.Work_Generation := 1;
+      Assert (M.Document (Grant)'Length > 64, "complete isolated execution grant");
+      M.Run (Grant, "", "", "", "", To_String (Id ("key")), Quality_Manager.Policies.Initial_Maximum,
+             (others => <>), (others => <>), Alerts, Status);
+      Assert (Status.Kind = R.Authorization_Required, "expired authority never opens stores");
+   end;
 end Test_Production;

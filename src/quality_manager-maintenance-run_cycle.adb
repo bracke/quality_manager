@@ -46,7 +46,7 @@ procedure Run_Cycle
       if not Dry_Run then
          Renew_Coordinator_Lease (Item, Result);
       end if;
-      if Result.Kind = Success and then not Dry_Run then
+      if Result.Kind = Success and then not Dry_Run and then Length (Item.Supervised_Id) = 0 then
          Reconcile_Cycles (Item, Result);
       end if;
       if Result.Kind = Success and then not Dry_Run then
@@ -129,6 +129,10 @@ procedure Run_Cycle
                     (Integrity_Error, "project has multiple pending assessments", "qm.maintenance.assessment-pending");
                   return;
                end if;
+               if Length (Item.Supervised_Id) > 0 then
+                  Result := Make_Result (Not_Ready, "another assessment requires reconciliation");
+                  return;
+               end if;
                Match := Work.Entity_Key;
             end if;
          end if;
@@ -148,8 +152,9 @@ procedure Run_Cycle
       Path    : Unbounded_String;
       Enabled : Boolean) is
       Project : constant Quality_Manager.Identities.Project_Key := (Identity, Id, Path);
-      Cycle_Id : constant String := Cycle_Identity
-        (To_String (Identity), Id, To_String (Path));
+      Cycle_Id : constant String :=
+        (if Length (Item.Supervised_Id) > 0 then To_String (Item.Supervised_Id)
+         else Cycle_Identity (To_String (Identity), Id, To_String (Path)));
       Work_Id : constant String := Quality_Manager.Identities.Canonical_Digest
         ([Quality_Manager.Identities.Text_Value ("maintenance-assessment"),
           Quality_Manager.Identities.Text_Value (Cycle_Id)]);
@@ -166,6 +171,18 @@ procedure Run_Cycle
       if Dry_Run then
          Result := Make_Result (Success);
          return;
+      end if;
+      if Length (Item.Supervised_Id) > 0 then
+         if not Enabled or else not Quality_Manager.Identities.Equal (Project, Item.Subject) then
+            Result := Make_Result (Stale_Evidence, "supervised project identity or eligibility changed");
+            return;
+         end if;
+         for Stored of Pending loop
+            if Stored.Entity_Key = Work_Id then
+               Result := Make_Result (Not_Ready, "supervised operation already recorded, reconcile its exact work");
+               return;
+            end if;
+         end loop;
       end if;
       Read_Project_Observation (Item.Database.all, Project, Project_Record, Result);
       if Result.Kind = Success then
@@ -248,7 +265,7 @@ procedure Run_Cycle
       if not Dry_Run then
          Execute_Queued_Assessments (Item, Result);
       end if;
-      if Result.Kind = Success and then not Dry_Run then
+      if Result.Kind = Success and then not Dry_Run and then Length (Item.Supervised_Id) = 0 then
          Reconcile_Authorized_Work (Item, Project_Selector, Unix_Now, Result);
       end if;
       if Result.Kind = Success and then not Dry_Run then
@@ -269,4 +286,3 @@ exception
    when others =>  --  AQ: audited exception boundary
       Result := Make_Result (Integrity_Error, "maintenance cycle failed", "qm.maintenance.internal");
 end Run_Cycle;
-

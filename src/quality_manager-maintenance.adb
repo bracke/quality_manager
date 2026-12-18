@@ -10,7 +10,6 @@ with Jsonlib.Errors;
 with Jsonlib.Parsers;
 with Quality_Manager.Config;
 with Quality_Manager.Dispatch;
-with Quality_Manager.Identities;
 with Quality_Manager.Integrations.JSON_CLI;
 with Quality_Manager.Model;
 with Quality_Manager.Planning;

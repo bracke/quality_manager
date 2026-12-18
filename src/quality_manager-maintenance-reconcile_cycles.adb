@@ -75,7 +75,9 @@ begin
       return;
    end if;
    for Cycle of Cycles loop
-      if Eligible_Cycle (Cycle) then
+      if Eligible_Cycle (Cycle)
+        and then (Length (Item.Supervised_Id) = 0 or else Cycle.Entity_Key = "cycle:" & To_String (Item.Supervised_Id))
+      then
          Process_Cycle (Cycle);
          if Result.Kind /= Success then
             return;
@@ -84,4 +86,3 @@ begin
    end loop;
    Result := Make_Result (Success);
 end Reconcile_Cycles;
-

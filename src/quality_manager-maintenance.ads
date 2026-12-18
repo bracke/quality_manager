@@ -1,3 +1,4 @@
+with Quality_Manager.Identities;
 with Ada.Strings.Unbounded;
 with Interfaces;
 with Quality_Manager.Integrations.Improve;
@@ -155,5 +156,9 @@ private
       Lease_Owner : Ada.Strings.Unbounded.Unbounded_String;
       Lease_Generation : Interfaces.Unsigned_64 := 0;
       Lease_Seconds : Positive := 3_900;
+      Outcome_Unknown : Boolean := False;
+      Supervised_Id, Expected_Source, Expected_Policy, Expected_Toolchain : Ada.Strings.Unbounded.Unbounded_String;
+      Subject : Quality_Manager.Identities.Project_Key :=
+        (Ada.Strings.Unbounded.Null_Unbounded_String, 1, Ada.Strings.Unbounded.Null_Unbounded_String);
    end record;
 end Quality_Manager.Maintenance;

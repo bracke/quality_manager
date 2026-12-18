@@ -1,3 +1,5 @@
+with Ada.Calendar.Conversions;
+with Quality_Manager.Release_Policy;
 with Quality_Manager.Production.Reports;
 with Quality_Manager.Production.Metrics;
 with Quality_Manager.Release_Artifacts;
@@ -110,6 +112,38 @@ begin
    while not Ada.Text_IO.End_Of_File (File) loop Append (Key, Ada.Text_IO.Get_Line (File) & ASCII.LF); end loop;
    Ada.Text_IO.Close (File);
    Contract.Verifier := Id (To_String (Key));
+   declare
+      package Supervised renames Quality_Manager.Maintenance.Supervised;
+      Config : constant String := "fixtures/phase12-production-config.json";
+      Approval : constant String := Root & "/approval";
+      Grant : Supervised.Request;
+      procedure Attempt (Expected : R.Result_Kind) is
+      begin
+         Supervised.Run
+           (Grant, Config, "", Approval, Public, To_String (Contract.Verifier),
+            Quality_Manager.Policies.Initial_Maximum, (others => <>), (others => <>), DB, Result);
+         Assert (Result.Kind = Expected and then not S.Is_Open (DB), "signed request " & Result.Kind'Image);
+      end Attempt;
+   begin
+      Grant.Project := (Id ("db"), 1, To_Unbounded_String ("/project"));
+      Grant.Coordinator := Id ("store");
+      Grant.Deployment_Id := To_Unbounded_String ("local-observe");
+      Grant.Config_SHA256 := Id (Quality_Manager.Release_Policy.Read_Regular_File (Config));
+      Grant.Inspection := Id ("inspection");
+      Grant.Policy_SHA256 := Id ("effective");
+      Grant.Native_Id := Id ("native");
+      Grant.Source := Id ("source");
+      Grant.Policy := Id ("owner");
+      Grant.Toolchain := Id ("tools");
+      Grant.Revision := 1;
+      Grant.Issued := Interfaces.Unsigned_64 (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
+      Grant.Expires := Grant.Issued + 300;
+      A.Write_Signed (Approval, Secret, To_String (Contract.Verifier), Supervised.Document (Grant), Result);
+      Assert (Result.Kind = R.Success, "sign supervised fixture");
+      Attempt (R.Authorization_Required);
+      Grant.Source := Id ("changed");
+      Attempt (R.Integrity_Error);
+   end;
    S.Open (DB, Root & "/store.db", True, Result);
    Assert (Result.Kind = R.Success, "open metrics store");
    for Case_Id in Scenario loop
