@@ -1,0 +1,96 @@
+with Quality_Manager.Resources.Estimates;
+
+separate (Quality_Manager_Test_Suite)
+procedure Test_Admission (Item : in out Fixture) is
+   pragma Unreferenced (Item);
+   package S renames Quality_Manager.Storage;
+   package Q renames Quality_Manager.Scheduler;
+   package R renames Quality_Manager.Results;
+   package C renames Quality_Manager.Resources.Estimates;
+   Root : constant String := "/tmp/qm-test-admission";
+   Owner : constant String (1 .. 64) := [others => 'a'];
+   DB : aliased S.Store;
+   Queue, Other : Q.Scheduler_Type;
+   First, Second, Empty : Q.Admission;
+   Status : R.Operation_Result;
+   Now : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64
+     (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
+   Work_Id : Unbounded_String;
+   Resource : Q.Work_Resource;
+   Found : Boolean;
+   Mode : Natural := 0;
+   procedure Resolve
+     (Work, Project : String; Kind : Q.Work_Resource; Request : out S.Capacity_Request;
+      Status : out R.Operation_Result) is
+   begin
+      if Project /= "project:" & Work or else Kind /= Q.Assessment_Resource or else Mode = 3 then
+         raise Program_Error;
+      end if;
+      if Mode = 5 then Q.Request_Stop (Queue); end if;
+      Request := (others => <>);
+      Request.Root := To_Unbounded_String (Root);
+      Request.Policy.Validated := True;
+      Request.Policy.Resource_Sampling_Seconds := 300;
+      Request.Scratch := (True, 1);
+      Request.Observation :=
+        (Version => 1, Root => Request.Root, Observed => Now, Memory => (True, 12_288 * 1_048_576),
+         Disk => (True, 20_000 * 1_048_576), CPU_Percent => (True, 0), Processors => (True, 8), others => <>);
+      if Mode = 0 and then Work = "a" then Request.Observation.Memory := (False, 0);
+      elsif Mode = 1 then Request.Work := C.Agent;
+      elsif Mode = 2 then Request.Observation.Memory.Value := 6_144 * 1_048_576;
+      end if;
+      Status := R.Make_Result (R.Success);
+   end Resolve;
+   procedure Take (Value : out Q.Admission) is
+   begin
+      Q.Admit (Queue, Owner, Now + 300, Resolve'Access, Value, Status);
+   end Take;
+begin
+   if Ada.Directories.Exists (Root) then Ada.Directories.Delete_Tree (Root); end if;
+   Ada.Directories.Create_Directory (Root);
+   S.Open (DB, Root & "/store.db", True, Status);
+   Assert (Status.Kind = R.Success, "open");
+   Q.Initialize (Queue);
+   Q.Configure (Queue, DB'Unchecked_Access, 2, 1);
+   Take (Empty);
+   Assert (Status.Kind = R.Invalid_Request, "unbounded queue");
+   Q.Require_Capacity (Queue);
+   for Ch in Character range 'a' .. 'c' loop
+      Q.Enqueue_Work (Queue, [1 => Ch], "project:" & Ch, Quality_Manager.Priorities.Campaign_Work,
+                      1, Q.Assessment_Resource);
+   end loop;
+   Q.Take_Next (Queue, Work_Id, Resource, Found);
+   Assert (not Found, "unreserved selection");
+   Take (First);
+   Assert (Status.Kind = R.Success and then Q.Work_Id (First) = "b"
+           and then Q.Kind_Of (First) = Q.Assessment_Resource, "skip unknown demand");
+   Q.Complete (Queue, "b");
+   Q.Defer_Work (Queue, "b");
+   Assert (Q.Active_Count (Queue, Q.Assessment_Resource) = 1, "bypass release");
+   Mode := 1;
+   Take (Empty);
+   Assert (Status.Kind = R.Integrity_Error and then Q.Pending_Count (Queue) = 2, "wrong class");
+   Mode := 3;
+   Take (Empty);
+   Assert (Status.Kind = R.Execution_Error and then Q.Pending_Count (Queue) = 2, "resolver failure");
+   Mode := 2;
+   Take (Empty);
+   Assert (Status.Kind = R.Resource_Limit and then Q.Work_Id (Empty) = "", "capacity lowers worker count");
+   Mode := 5;
+   Take (Empty);
+   Assert (Status.Kind = R.Interrupted and then Q.Pending_Count (Queue) = 2, "stop during selection");
+   Q.Resume (Queue);
+   Mode := 4;
+   Take (Second);
+   Assert (Status.Kind = R.Success and then Q.Work_Id (Second) = "a", "restored priority");
+   Take (Empty);
+   Assert (Status.Kind = R.Not_Ready and then Q.Pending_Count (Queue) = 1, "worker ceiling");
+   Q.Finish (Other, First, Status);
+   Assert (Status.Kind = R.Integrity_Error, "foreign queue");
+   Q.Finish (Queue, First, Status);
+   Assert (Status.Kind = R.Success, "release first");
+   Q.Finish (Queue, Second, Status);
+   Assert (Status.Kind = R.Success and then Q.Active_Count (Queue, Q.Assessment_Resource) = 0, "release second");
+   Q.Shutdown (Queue);
+   S.Close (DB, Status);
+end Test_Admission;

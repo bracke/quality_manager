@@ -301,6 +301,7 @@ package body Quality_Manager.Scheduler is
       else
          Queue_State.Reset (Positive (Item.Scheduler_Id));
       end if;
+      Item.Bounded := False;
       Item.Database := null;
       Item.Status := Quality_Manager.Results.Make_Result (Quality_Manager.Results.Success);
    end Initialize;
@@ -510,7 +511,7 @@ package body Quality_Manager.Scheduler is
    begin
       Work_Id := Null_Unbounded_String;
       Resource := Agent_Resource;
-      if Item.Scheduler_Id = 0 then
+      if Item.Scheduler_Id = 0 or else Item.Bounded then
          Found := False;
          return;
       end if;
@@ -522,16 +523,51 @@ package body Quality_Manager.Scheduler is
       end if;
    end Take_Next;
 
+   procedure Require_Capacity (Item : in out Scheduler_Type) is
+   begin
+      Item.Bounded := True;
+   end Require_Capacity;
+
+   procedure Admit
+     (Item : in out Scheduler_Type; Owner : String; Expires : Interfaces.Unsigned_64;
+      Resolve : not null access procedure
+        (Work, Project : String; Kind : Work_Resource; Request : out Storage.Capacity_Request;
+         Status : out Results.Operation_Result);
+      Held : out Admission; Result : out Results.Operation_Result) is separate;
+
+   function Work_Id (Held : Admission) return String is (To_String (Held.Work));
+   function Kind_Of (Held : Admission) return Work_Resource is (Held.Kind);
+
+   procedure Finish
+     (Item : in out Scheduler_Type; Held : in out Admission; Result : out Results.Operation_Result) is
+      use Results;
+      use type Interfaces.Unsigned_64;
+   begin
+      if not Item.Bounded or else Item.Database = null or else Held.Fence = 0
+        or else Item.Scheduler_Id /= Held.Scheduler_Id or else Held.Coordinator /= Storage.Identity (Item.Database.all)
+      then
+         Result := Make_Result (Integrity_Error, "scheduler reservation identity mismatch");
+         return;
+      end if;
+      Storage.Capacity_Lease
+        (Item.Database.all, Storage.Release_Capacity, To_String (Held.Job), To_String (Held.Owner),
+         Held.Expires, Held.Fence, Result);
+      if Result.Kind = Success then
+         Queue_State.Release (Item.Scheduler_Id, Work_Id (Held));
+         Held := (others => <>);
+      end if;
+   end Finish;
+
    procedure Defer_Work (Item : in out Scheduler_Type; Work_Id : String) is
    begin
-      if Item.Scheduler_Id > 0 then
+      if Item.Scheduler_Id > 0 and then not Item.Bounded then
          Queue_State.Release (Positive (Item.Scheduler_Id), Work_Id, Retry => True);
       end if;
    end Defer_Work;
 
    procedure Complete (Item : in out Scheduler_Type; Work_Id : String) is
    begin
-      if Item.Scheduler_Id > 0 then
+      if Item.Scheduler_Id > 0 and then not Item.Bounded then
          Queue_State.Release (Positive (Item.Scheduler_Id), Work_Id);
       end if;
    end Complete;

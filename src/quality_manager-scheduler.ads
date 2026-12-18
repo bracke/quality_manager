@@ -99,6 +99,34 @@ package Quality_Manager.Scheduler is
    --  @param Work_Id Work Id.
    --  @param Facts Facts.
 
+   type Admission is private;
+   --  Opaque ownership of one scheduler slot and its capacity lease.
+
+   procedure Require_Capacity (Item : in out Scheduler_Type);
+   --  Use after configuration and before scheduling. Disable unreserved selection.
+
+   procedure Admit
+     (Item : in out Scheduler_Type; Owner : String; Expires : Interfaces.Unsigned_64;
+      Resolve : not null access procedure
+        (Work, Project : String; Kind : Work_Resource; Request : out Storage.Capacity_Request;
+         Status : out Results.Operation_Result);
+      Held : out Admission; Result : out Results.Operation_Result);
+   --  @param Item Configured bounded scheduler.
+   --  @param Owner Digest of a unique worker session.
+   --  @param Expires Absolute UTC expiry.
+   --  @param Resolve Trusted demand and observations for this exact queued work.
+   --  @param Held Dispatch only on success. A failed cleanup can retain a fence for reconciliation.
+   --  @param Result No dispatch without successful admission and the other policy gates.
+
+   function Work_Id (Held : Admission) return String;
+   --  @return Selected work identity or an empty string.
+   function Kind_Of (Held : Admission) return Work_Resource;
+   --  @return Selected resource class.
+
+   procedure Finish
+     (Item : in out Scheduler_Type; Held : in out Admission; Result : out Results.Operation_Result);
+   --  Release only after confirmed completion. A failed release keeps the slot charged.
+
    procedure Dispatch_Due (Item : in out Scheduler_Type);
    --  Perform Dispatch Due.
    --  @param Item Item.
@@ -165,7 +193,15 @@ package Quality_Manager.Scheduler is
    --  @return Is Stopping result.
 
 private
+   type Admission is record
+      Scheduler_Id : Natural := 0;
+      Work, Job, Owner, Coordinator : Ada.Strings.Unbounded.Unbounded_String;
+      Kind : Work_Resource := Assessment_Resource;
+      Fence, Expires : Interfaces.Unsigned_64 := 0;
+   end record;
+
    type Scheduler_Type is limited record
+      Bounded : Boolean := False;
       Scheduler_Id       : Natural := 0;
       Database           : Store_Access := null;
       Assessment_Workers : Positive := 4;
