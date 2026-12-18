@@ -281,7 +281,8 @@ package body Quality_Manager.Storage is
    function Location (Item : Store) return String is (if Is_Open (Item) then To_String (Item.Store_Path) else "");
 
    function Qualification_Key (Key : String) return Boolean is
-     (Ada.Strings.Fixed.Index (Key, "inbox:") = Key'First
+     (Ada.Strings.Fixed.Index (Key, "capacity:") = Key'First
+      or else Ada.Strings.Fixed.Index (Key, "inbox:") = Key'First
       or else Ada.Strings.Fixed.Index (Key, "portfolio-impact:") = 1
       or else Ada.Strings.Fixed.Index (Key, "portfolio-graph:") = 1
       or else Ada.Strings.Fixed.Index (Key, "candidate-qualification:") = 1
@@ -416,6 +417,11 @@ package body Quality_Manager.Storage is
       end loop;
       return To_String (Data);
    end Fence_Binding;
+
+   procedure Capacity_Lease
+     (Item : in out Store; Action : Capacity_Action; Job, Owner : String;
+      Expires : Resources.Amount; Fence : in out Resources.Amount;
+      Result : out Results.Operation_Result; Request : Capacity_Request := (others => <>)) is separate;
 
    procedure Portfolio_Leases
      (Item : in out Store; Action : Lease_Action; Graph : Positive; Owner : String;

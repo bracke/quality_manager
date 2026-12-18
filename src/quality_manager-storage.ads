@@ -1,3 +1,5 @@
+with Quality_Manager.Resources.Estimates;
+with Quality_Manager.Config;
 with Ada.Containers.Indefinite_Ordered_Maps;
 with Quality_Manager.Qualification;
 with Ada.Finalization;
@@ -409,6 +411,33 @@ package Quality_Manager.Storage is
    --  @param Cause Cause.
    --  @param Evidence Evidence.
    --  @param Result Result.
+
+   type Capacity_Action is (Reserve_Capacity, Check_Capacity, Release_Capacity);
+   --  A release requires independent confirmation that the worker has stopped.
+
+   type Capacity_Request is record
+      Policy : Config.Production_Options;
+      Observation : Resources.Snapshot;
+      Root, Model_Id : Ada.Strings.Unbounded.Unbounded_String;
+      Work : Resources.Estimates.Work_Class := Resources.Estimates.Assessment;
+      Scratch : Resources.Measurement;
+      Workers : Positive := 1;
+   end record;
+   --  Trusted sampling inputs for reservation. Identity fields come from the work plan.
+
+   procedure Capacity_Lease
+     (Item : in out Store; Action : Capacity_Action; Job, Owner : String;
+      Expires : Resources.Amount; Fence : in out Resources.Amount;
+      Result : out Results.Operation_Result; Request : Capacity_Request := (others => <>));
+   --  Serialize capacity checks and ownership changes in a coordinator transaction.
+   --  @param Item Coordinator for the whole host.
+   --  @param Action Reserve, check a live fence or release stopped work.
+   --  @param Job Stable SHA-256 identity of the work and execution plan.
+   --  @param Owner Exact SHA-256 worker session identity.
+   --  @param Expires Absolute UTC expiry, retained for replay and fencing.
+   --  @param Fence Zero for a new claim, otherwise the generation from the claim.
+   --  @param Result No capacity is granted on any failure.
+   --  @param Request Required for claims. Rechecked under the write lock.
 
    procedure Acquire_Lease
      (Item               : in out Store;

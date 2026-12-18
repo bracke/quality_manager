@@ -125,6 +125,7 @@ package body Quality_Manager_Test_Suite is
    procedure Qualify_Candidate_Fixture
      (Store : in out Quality_Manager.Storage.Store; Work_Id : String) is separate;
 
+   procedure Test_Capacity_Leases (Item : in out Fixture) is separate;
    procedure Test_Inbox (Item : in out Fixture) is separate;
 
    procedure Test_Notifications (Item : in out Fixture) is separate;
@@ -205,6 +206,7 @@ package body Quality_Manager_Test_Suite is
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
       Result : constant AUnit.Test_Suites.Access_Test_Suite := AUnit.Test_Suites.New_Suite;
    begin
+      Result.Add_Test (Caller.Create ("atomic resource leases", Test_Capacity_Leases'Access));
       Result.Add_Test (Caller.Create ("durable notification inbox", Test_Inbox'Access));
       Result.Add_Test (Caller.Create ("notification identities and severity", Test_Notifications'Access));
       Result.Add_Test (Caller.Create ("configuration validation", Test_Config_Validation'Access));
