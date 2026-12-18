@@ -47,7 +47,9 @@ authority. No live operator grant was created during testing.
 The portfolio still needs actual assessments, native onboarding, a coordinated
 backup and current independent health readings. The dedicated backup directory
 was empty at preflight. The [backup inventory](backup-inventory.md) needs all
-registered native holds. Three registrations lack a native workflow. The
+registered native holds. [Workflow inspection](workflow-operator.md) verified and registered Model Runner
+and Quality Manager. The other three plans require separate, signed
+initialize-only grants. The
 [qualification interval](production-qualification.md) has not started.
 
 ## Isolated verification
