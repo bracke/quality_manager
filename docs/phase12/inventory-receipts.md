@@ -68,9 +68,14 @@ on the inbox contract and can run without an external transport.
 The [controls audit](notification-controls.md) (TASK-12D-07, TASK-048)
 requires TASK-047 generation 1 and INV-000051.
 
+The [capability audit](resource-capabilities.md) (TASK-12D-08, TASK-049)
+requires TASK-020 INV-000023 and TASK-032 INV-000039, both generation 1.
+Keep the production configuration and drill audits, the protected snapshot
+proof and the Model Runner producer artifacts available.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
 `algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration`,
-`notification`, `inbox`, `delivery`, `local`, `transport`, `summary` or `controls` for NAME.
+`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls` or `capability` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
