@@ -88,6 +88,7 @@ package Quality_Manager.CLI is
       Primary_Value    : Ada.Strings.Unbounded.Unbounded_String;
       Secondary_Value  : Ada.Strings.Unbounded.Unbounded_String;
       Database_Path    : Ada.Strings.Unbounded.Unbounded_String;
+      Supervision : Ada.Strings.Unbounded.Unbounded_String;
       Deployment_Evidence : Ada.Strings.Unbounded.Unbounded_String;
       Deployment_Request : Ada.Strings.Unbounded.Unbounded_String;
       Deployment_Policy : Ada.Strings.Unbounded.Unbounded_String;
@@ -106,6 +107,7 @@ package Quality_Manager.CLI is
    --  @field Primary_Value Primary Value.
    --  @field Secondary_Value Secondary Value.
    --  @field Database_Path Explicit independent authority database; no default configuration is consulted.
+   --  @field Supervision SHA-256 binding of the supervised service inputs.
    --  @field Deployment_Evidence Explicit independently reviewed inspection evidence.
    --  @field Deployment_Request Closed installation request for planning only.
    --  @field Deployment_Policy Independent operator policy and trust anchor.

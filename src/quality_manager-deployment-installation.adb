@@ -207,6 +207,8 @@ package body Quality_Manager.Deployment.Installation is
       end;
    end Validate_Policy;
 
+   use type Quality_Manager.Config.Project_Mode;
+
    function Service_Unit (Doc : D.Document) return String is
       Path : constant String := Text (Doc, "bundle_path");
       Root : constant String := Text (Doc, "root");
@@ -215,7 +217,7 @@ package body Quality_Manager.Deployment.Installation is
       Daemon_Mode : constant Boolean := Mode in "daemon" | "user-daemon";
       Settings : Quality_Manager.Config.Settings;
       Status : Operation_Result;
-      Read_Only_Inputs : Unbounded_String;
+      Read_Only_Inputs, Command_Options : Unbounded_String;
       Evidence_Inputs : D.Document;
       Error : Jsonlib.Errors.Error_Info;
    begin
@@ -224,6 +226,16 @@ package body Quality_Manager.Deployment.Installation is
       Quality_Manager.Config.Load_Production
         (Text (Doc, "config_path"), Text (Doc, "deployment_identity"), Settings, Status);
       Require (Status.Kind = Success and then Settings.Dry_Run);
+      if Settings.Production.Global_Mode = Quality_Manager.Config.Supervised then
+         Require (not Daemon_Mode and then Safe_Path (Text (Doc, "policy_path")));
+         Command_Options := To_Unbounded_String
+           (" --supervised " & GNAT.SHA256.Digest
+              (Hash_Field (Doc, "config_sha256") & Hash_Field (Doc, "evidence_sha256")
+               & Hash_Field (Doc, "policy_sha256"))
+            & " --deployment-evidence " & Text (Doc, "evidence_path")
+            & " --deployment-policy " & Text (Doc, "policy_path"));
+         Append (Read_Only_Inputs, "BindReadOnlyPaths=" & Text (Doc, "policy_path") & ASCII.LF);
+      end if;
       Jsonlib.Parsers.Parse
         (Quality_Manager.Release_Policy.Read_Regular_File (Text (Doc, "evidence_path")), Evidence_Inputs, Error,
          (Max_Depth => 8, Max_Length => 65_536, Duplicates => Jsonlib.Parsers.Refuse_Duplicates));
@@ -247,8 +259,9 @@ package body Quality_Manager.Deployment.Installation is
          Require (Safe_Path (Input));
          if not Within (Input, Root) then Append (Read_Only_Inputs, "BindReadOnlyPaths=" & Input & ASCII.LF); end if;
       end loop;
-      return "# Renderer=quality-manager-systemd-service-v2" & ASCII.LF
-        & "[Unit]" & ASCII.LF & "Description=Quality Manager inspected observe deployment" & ASCII.LF
+      return "# Renderer=quality-manager-systemd-service-v4" & ASCII.LF
+        & "[Unit]" & ASCII.LF & "Description=Quality Manager inspected "
+        & (if Length (Command_Options) > 0 then "supervised" else "observe") & " deployment" & ASCII.LF
         & "StartLimitIntervalSec=60" & ASCII.LF & "StartLimitBurst=3" & ASCII.LF
         & (if User_Service then "ConditionUser=" & Text (Doc, "user") & ASCII.LF
              & "ConditionUser=!root" & ASCII.LF & "ConditionGroup=" & Text (Doc, "group") & ASCII.LF
@@ -260,7 +273,7 @@ package body Quality_Manager.Deployment.Installation is
         & "ExecStartPre=" & Path & "/bin/quality-manager --config " & Path & "/config/production.json"
         & " doctor --deployment-evidence " & Text (Doc, "evidence_path") & " --format json" & ASCII.LF
         & "ExecStart=" & Path & "/bin/quality-manager --config " & Path & "/config/production.json "
-        & (if Daemon_Mode then "daemon" else "maintenance") & ASCII.LF
+        & (if Daemon_Mode then "daemon" else "maintenance") & To_String (Command_Options) & ASCII.LF
         & (if Daemon_Mode then "Restart=on-failure" & ASCII.LF & "RestartSec=5" & ASCII.LF else "")
         & "NoNewPrivileges=true" & ASCII.LF & "PrivateTmp=true" & ASCII.LF
         & "BindPaths=" & Root & ASCII.LF
@@ -269,7 +282,7 @@ package body Quality_Manager.Deployment.Installation is
    end Service_Unit;
 
    function Timer_Unit return String is
-     ("[Unit]" & ASCII.LF & "Description=Quality Manager observe schedule" & ASCII.LF
+     ("[Unit]" & ASCII.LF & "Description=Quality Manager maintenance schedule" & ASCII.LF
       & "[Timer]" & ASCII.LF & "OnBootSec=60" & ASCII.LF & "OnUnitActiveSec=300" & ASCII.LF
       & "Unit=quality-manager.service" & ASCII.LF & "Persistent=true" & ASCII.LF);
 
@@ -325,6 +338,9 @@ package body Quality_Manager.Deployment.Installation is
                and then To_String (Settings.Production.Root) = Text (Doc, "root")
                and then To_String (Settings.Production.Deployment_Identity) = Text (Doc, "deployment_identity"));
       Require (To_String (Settings.Coordinator_Database) = Text (Doc, "coordinator_database"));
+      if Settings.Production.Global_Mode = Quality_Manager.Config.Supervised then
+         Require (Text (Doc, "mode") in "timer" | "user-timer");
+      end if;
    end Validate_Sources;
 
    procedure Validate_Plan (Doc, Policy : D.Document; Policy_Path : String) is
@@ -345,7 +361,7 @@ package body Quality_Manager.Deployment.Installation is
    end Validate_Plan;
 
    function Bundle_Digest (Doc : D.Document) return String is
-      Binding : Unbounded_String := To_Unbounded_String ("quality-manager-systemd-service-v2");
+      Binding : Unbounded_String := To_Unbounded_String ("quality-manager-systemd-service-v4");
    begin
       for Name of Quality_Manager.CLI.Argument_Vectors.Vector'
         (["deployment_identity", "root", "coordinator_identity", "coordinator_database", "config_path",

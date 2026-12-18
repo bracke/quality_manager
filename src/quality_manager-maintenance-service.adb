@@ -1,0 +1,209 @@
+with Ada.Calendar.Conversions;
+with Ada.Directories;
+with Ada.IO_Exceptions;
+with GNAT.SHA256;
+with Hostkit.FS;
+with Jsonlib.Documents;
+with Jsonlib.Errors;
+with Jsonlib.Parsers;
+with Quality_Manager.Config;
+with Quality_Manager.Deployment.Evidence;
+with Quality_Manager.Health;
+with Quality_Manager.Maintenance.Supervised;
+with Quality_Manager.Policies;
+with Quality_Manager.Production;
+with Quality_Manager.Release_Artifacts;
+with Quality_Manager.Release_Policy;
+with Quality_Manager.Resources;
+with Quality_Manager.Storage;
+
+package body Quality_Manager.Maintenance.Service is
+   use Ada.Strings.Unbounded;
+   use Results;
+   package D renames Jsonlib.Documents;
+   package M renames Maintenance.Supervised;
+   package S renames Storage;
+   subtype Seconds is Interfaces.Unsigned_64;
+   use type Ada.Directories.File_Kind;
+   use type Config.Project_Mode;
+   use type D.Value_Kind;
+   use type Seconds;
+   Invalid : exception;
+
+   procedure Require (Condition : Boolean) is
+   begin
+      if not Condition then raise Invalid; end if;
+   end Require;
+
+   function Read (Path : String) return String renames Release_Policy.Read_Regular_File;
+
+   procedure Parse (Data, Kind : String; Count : Positive; Doc : out D.Document) is
+      Error : Jsonlib.Errors.Error_Info;
+   begin
+      Jsonlib.Parsers.Parse
+        (Data, Doc, Error, (Max_Depth => 5, Max_Length => 65_536, Duplicates => Jsonlib.Parsers.Refuse_Duplicates));
+      Require (not Jsonlib.Errors.Failed (Error) and then Doc.Kind (Doc.Root) = D.Object_Value
+               and then Doc.Length (Doc.Root) = Count
+               and then Doc.Has_Member (Doc.Root, "schema_version")
+               and then Doc.Has_Member (Doc.Root, "kind")
+               and then Doc.Kind (Doc.Member (Doc.Root, "schema_version")) = D.Integer_Value
+               and then Doc.As_Integer (Doc.Member (Doc.Root, "schema_version")) = 1
+               and then Doc.Kind (Doc.Member (Doc.Root, "kind")) = D.String_Value
+               and then Doc.As_String (Doc.Member (Doc.Root, "kind")) = Kind);
+   end Parse;
+
+   function Field (Doc : D.Document; Name : String; Kind : D.Value_Kind) return D.Node is
+   begin
+      Require (Doc.Has_Member (Doc.Root, Name) and then Doc.Kind (Doc.Member (Doc.Root, Name)) = Kind);
+      return Doc.Member (Doc.Root, Name);
+   end Field;
+
+   function Text (Doc : D.Document; Name : String) return String is
+      Value : constant String := Doc.As_String (Field (Doc, Name, D.String_Value));
+   begin
+      Require (Value'Length in 1 .. 4_096 and then (for all Ch of Value => Ch >= ' ' and Ch /= ASCII.DEL));
+      return Value;
+   end Text;
+
+   function Number (Doc : D.Document; Name : String) return Seconds is
+      Value : constant Long_Long_Integer := Doc.As_Integer (Field (Doc, Name, D.Integer_Value));
+   begin
+      Require (Value >= 0);
+      return Seconds (Value);
+   end Number;
+
+   procedure Decode (Data : String; Value : out M.Request) is
+      Doc : D.Document;
+      function Get (Name : String) return M.Text is (To_Unbounded_String (Text (Doc, Name)));
+   begin
+      Parse (Data, "supervised-request", 18, Doc);
+      Require (Text (Doc, "action") = "assess-and-plan");
+      Value.Operation := M.Assess_And_Plan;
+      Value.Project := (Get ("database"), Positive (Number (Doc, "project")), Get ("path"));
+      Value.Coordinator := Get ("coordinator");
+      Value.Deployment_Id := Get ("deployment");
+      Value.Config_SHA256 := Get ("config_sha256");
+      Value.Inspection := Get ("inspection");
+      Value.Policy_SHA256 := Get ("effective_policy");
+      Value.Native_Id := Get ("native");
+      Value.Source := Get ("source");
+      Value.Policy := Get ("policy");
+      Value.Toolchain := Get ("toolchain");
+      Value.Revision := Number (Doc, "revision");
+      Value.Issued := Number (Doc, "issued");
+      Value.Expires := Number (Doc, "expires");
+      Require (M.Document (Value) /= "");
+   end Decode;
+
+   procedure Observe
+     (Data, Job : String; Value : M.Request; Checks : out Health.Snapshot; Cost : out S.Capacity_Request) is
+      Doc : D.Document;
+      function Measure (Name : String) return Resources.Measurement is ((True, Number (Doc, Name)));
+   begin
+      Parse (Data, "supervised-observations", 25, Doc);
+      Require (Text (Doc, "job") = Job and then Text (Doc, "root") = Value.Project.Canonical_Path);
+      Checks.Version := 1;
+      Checks.Deployment := Value.Deployment_Id;
+      Checks.Store_Id := Value.Coordinator;
+      for Part in Health.Component loop
+         declare
+            Evidence : constant String := Text (Doc, Part'Image);
+         begin
+            Require (Production.Hex (Evidence));
+            declare
+               State : constant String := Text (Doc, Part'Image & "_state");
+            begin
+               Require (State in "available" | "failed" | "unknown");
+               Checks.Checks (Part) :=
+                 (Health.Condition'Value (State), Number (Doc, "observed"), To_Unbounded_String (Evidence));
+            end;
+         end;
+      end loop;
+      Cost.Root := Value.Project.Canonical_Path;
+      Cost.Workers := Positive (Number (Doc, "workers"));
+      Cost.Scratch := Measure ("scratch");
+      Cost.Observation := (Version => 1, Root => Cost.Root, Model_Id => Value.Model_Id,
+                           Observed => Number (Doc, "observed"), Memory => Measure ("memory"),
+                           Disk => Measure ("disk"), Processors => Measure ("processors"),
+                           CPU_Percent => Measure ("cpu"), Model_Bytes => <>);
+   end Observe;
+
+   procedure Tick
+     (Config_Path, Evidence_Path, Policy_Path, Pin : String; Result : out Results.Operation_Result) is
+      Policy : D.Document;
+      Settings : Config.Settings;
+      Observed : Deployment.Observation;
+      Alerts : S.Store;
+      Closed : Operation_Result;
+      function Binding return String is
+        (GNAT.SHA256.Digest (GNAT.SHA256.Digest (Read (Config_Path)) & GNAT.SHA256.Digest (Read (Evidence_Path))
+                            & GNAT.SHA256.Digest (Read (Policy_Path))));
+      procedure Process (Directory, Public_Path, Key : String) is
+         Path : constant String := Directory & "/request.json";
+         Grant : constant String := Directory & "/grant";
+         Snapshot : constant String := Directory & "/observations.json";
+         Value : M.Request;
+         Checks : Health.Snapshot;
+         Cost : S.Capacity_Request;
+      begin
+         Require (Production.Hex (Key) and then GNAT.SHA256.Digest (Read (Public_Path)) = Key
+                  and then Ada.Directories.Exists (Directory)
+                  and then Hostkit.FS.Canonical_Path (Directory) = Directory
+                  and then Ada.Directories.Kind (Directory) = Ada.Directories.Directory);
+         if not Ada.Directories.Exists (Path) and then not Hostkit.FS.Is_Link (Path) then
+            Result := Make_Result (Success, "supervised assessment and planning active, no signed request queued");
+            return;
+         end if;
+         Decode (Read (Path), Value);
+         Require (Value.Coordinator = Text (Policy, "coordinator_identity")
+                  and then Value.Deployment_Id = Settings.Production.Deployment_Identity
+                  and then Value.Config_SHA256 = GNAT.SHA256.Digest (Read (Config_Path))
+                  and then Value.Inspection = Deployment.Fingerprint (Observed)
+                  and then Value.Expires - Value.Issued <= Number (Policy, "maximum_grant_seconds"));
+         declare
+            Job : constant String := GNAT.SHA256.Digest (M.Document (Value));
+         begin
+            Release_Artifacts.Verify_Exact (Grant, Public_Path, Key, Job, Result);
+            if Result.Kind /= Success then return; end if;
+            declare
+               Bytes : constant String := Read (Snapshot);
+            begin
+               Release_Artifacts.Verify_Exact (Snapshot, Public_Path, Key, GNAT.SHA256.Digest (Bytes), Result);
+               if Result.Kind /= Success then return; end if;
+               Observe (Bytes, Job, Value, Checks, Cost);
+            end;
+         end;
+         Require (Pin = Binding and then
+           Seconds (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock))
+             in Value.Issued .. Value.Expires - 1);
+         S.Open (Alerts, To_String (Settings.Production.State_Directory) & "/supervisor.db", True, Result);
+         if Result.Kind /= Success then return; end if;
+         M.Run (Value, Config_Path, Evidence_Path, Grant, Public_Path, Key, Policies.Initial_Maximum,
+                Checks, Cost, Alerts, Result);
+      end Process;
+   begin
+      begin
+         Require (Production.Hex (Pin) and then Pin = Binding);
+         Parse (Read (Policy_Path), "deployment-installation-policy", 10, Policy);
+         Require (not Policy.As_Boolean (Field (Policy, "activation", D.Boolean_Value))
+                  and then Text (Policy, "evidence_sha256") = GNAT.SHA256.Digest (Read (Evidence_Path)));
+         Config.Load_Production (Config_Path, Text (Policy, "deployment_identity"), Settings, Result);
+         if Result.Kind /= Success then return; end if;
+         Require (Settings.Production.Global_Mode = Config.Supervised
+                  and then Settings.Production.Root = Text (Policy, "root"));
+         Deployment.Evidence.Inspect (Settings, Evidence_Path, Observed, Result);
+         if Result.Kind /= Success then return; end if;
+         Require (Deployment.Accepted (Observed) and then Binding = Pin);
+         Process (To_String (Settings.Production.State_Directory) & "/supervision",
+                  Text (Policy, "operator_public_key"), Text (Policy, "operator_public_key_sha256"));
+      exception
+         when Invalid | Constraint_Error | Ada.IO_Exceptions.Data_Error | Ada.IO_Exceptions.Name_Error
+            | Ada.IO_Exceptions.Use_Error =>
+            Result := Make_Result (Integrity_Error, "invalid supervised deployment, request or observations");
+      end;
+      if S.Is_Open (Alerts) then
+         S.Close (Alerts, Closed);
+         if Closed.Kind /= Success then Result := Closed; end if;
+      end if;
+   end Tick;
+end Quality_Manager.Maintenance.Service;

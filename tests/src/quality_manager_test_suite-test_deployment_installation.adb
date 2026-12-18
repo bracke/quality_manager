@@ -1,3 +1,6 @@
+with Quality_Manager.Health;
+with Quality_Manager.Maintenance.Supervised;
+with Quality_Manager.Maintenance.Service;
 separate (Quality_Manager_Test_Suite)
 procedure Test_Deployment_Installation (Item : in out Fixture) is
    pragma Unreferenced (Item);
@@ -456,6 +459,152 @@ begin
          end;
       end;
    end loop;
+   declare
+      Error : Jsonlib.Errors.Error_Info;
+      Folder : constant String := Root & "/state/supervision";
+      function Pin return String is
+        (GNAT.SHA256.Digest (Hash (Config_Path) & Hash (Evidence_Path) & Hash (Policy_Path)));
+      procedure Tick (Binding : String) is
+      begin
+         Quality_Manager.Maintenance.Service.Tick (Config_Path, Evidence_Path, Policy_Path, Binding, Result);
+      end Tick;
+   begin
+      Ada.Directories.Create_Directory (Folder);
+      Tick (Pin);
+      Assert (Result.Kind /= Quality_Manager.Results.Success, "observe configuration cannot run supervised");
+      Jsonlib.Parsers.Parse (Quality_Manager.Release_Policy.Read_Regular_File (Config_Path), Doc, Error);
+      Doc.Set_Member (Doc.Member (Doc.Root, "onboarding"), "global_mode", Doc.New_String ("supervised"));
+      Write (Config_Path, Doc);
+      Text (Request, "mode", "user-daemon");
+      Write (Request_Path, Request);
+      Refused ("supervised daemon cannot fall back to dry maintenance");
+      Text (Request, "mode", "user-timer");
+      Write (Request_Path, Request);
+      Prepare;
+      Assert (Result.Kind = Quality_Manager.Results.Success, "prepare supervised user timer");
+      Text (Authority, "plan_sha256", I.Fingerprint (Value));
+      Sign_Authority;
+      I.Apply (Value, Authority_Path, Base_Time + 6, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "install supervised timer");
+      Jsonlib.Parsers.Parse (I.Encode (Value), Doc, Error);
+      declare
+         Path : constant String := Doc.As_String (Doc.Member (Doc.Root, "bundle_path"));
+         Unit : constant String := Quality_Manager.Release_Policy.Read_Regular_File
+           (Path & "/systemd/quality-manager.service");
+      begin
+         Assert (Ada.Strings.Fixed.Index (Unit, "maintenance --supervised " & Pin
+                   & " --deployment-evidence " & Evidence_Path & " --deployment-policy " & Policy_Path) > 0,
+                 "installed service binds all supervised inputs");
+      end;
+      Tick (Hash (Config_Path));
+      Assert (Result.Kind /= Quality_Manager.Results.Success, "wrong input pin refused");
+      Tick (Pin);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "empty supervised queue is idle");
+      Put (Folder & "/request.json", "{}");
+      Tick (Pin);
+      Assert (Result.Kind /= Quality_Manager.Results.Success
+              and then not Ada.Directories.Exists (Root & "/state/supervisor.db"),
+              "invalid request refused before writing");
+      declare
+         package M renames Quality_Manager.Maintenance.Supervised;
+         package H renames Quality_Manager.Health;
+         Job : M.Request;
+         Input, Sample : D.Document;
+         Correct : Unbounded_String;
+         Now : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64
+           (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
+         procedure Set (Name : String; Field : Unbounded_String) is
+         begin
+            Text (Input, Name, To_String (Field));
+         end Set;
+         procedure Numeric (Target : in out D.Document; Name : String; Number : Interfaces.Unsigned_64) is
+         begin
+            Target.Set_Member (Target.Root, Name, Target.New_Integer (Long_Long_Integer (Number)));
+         end Numeric;
+         procedure Signed (Name, Data : String) is
+         begin
+            Quality_Manager.Release_Artifacts.Write_Signed
+              (Folder & "/" & Name, Operator_Root & "/private.key", Hash (Operator_Root & "/public.key"),
+               Data, Result);
+            Assert (Result.Kind = Quality_Manager.Results.Success, "sign isolated service fixture");
+         end Signed;
+      begin
+         Job.Project := (To_Unbounded_String ("123e4567-e89b-12d3-a456-426614174000"), 1,
+                         To_Unbounded_String (Root));
+         Job.Native_Id := To_Unbounded_String ("unregistered");
+         Job.Coordinator := Coordinator_Id;
+         Job.Deployment_Id := To_Unbounded_String ("local-observe");
+         Job.Config_SHA256 := To_Unbounded_String (Hash (Config_Path));
+         Job.Inspection := To_Unbounded_String (Doc.As_String (Doc.Member (Doc.Root, "inspection_sha256")));
+         Job.Policy_SHA256 := To_Unbounded_String (GNAT.SHA256.Digest ("effective"));
+         Job.Source := To_Unbounded_String ("source");
+         Job.Policy := To_Unbounded_String ("owner");
+         Job.Toolchain := To_Unbounded_String ("toolchain");
+         Job.Revision := 1;
+         Job.Issued := Now;
+         Job.Expires := Now + 300;
+         Input.Set_Root (Input.New_Object);
+         Numeric (Input, "schema_version", 1);
+         Text (Input, "kind", "supervised-request");
+         Text (Input, "action", "assess-and-plan");
+         Set ("database", Job.Project.Quality_Database_Id);
+         Numeric (Input, "project", 1);
+         Set ("path", Job.Project.Canonical_Path);
+         Set ("native", Job.Native_Id);
+         Set ("coordinator", Job.Coordinator);
+         Set ("deployment", Job.Deployment_Id);
+         Set ("config_sha256", Job.Config_SHA256);
+         Set ("inspection", Job.Inspection);
+         Set ("effective_policy", Job.Policy_SHA256);
+         Set ("source", Job.Source);
+         Set ("policy", Job.Policy);
+         Set ("toolchain", Job.Toolchain);
+         Numeric (Input, "revision", 1);
+         Numeric (Input, "issued", Job.Issued);
+         Numeric (Input, "expires", Job.Expires);
+         Correct := To_Unbounded_String (Jsonlib.Serializers.To_String (Input));
+         Text (Input, "action", "execute-approved");
+         Text (Input, "model", GNAT.SHA256.Digest ("model"));
+         Text (Input, "work_id", "work");
+         Numeric (Input, "generation", 1);
+         Write (Folder & "/request.json", Input);
+         Tick (Pin);
+         Assert (Result.Kind = Quality_Manager.Results.Integrity_Error,
+                 "timer refuses execution requests before dispatch");
+         Put (Folder & "/request.json", To_String (Correct));
+         Signed ("grant", M.Document (Job));
+         Tick (Pin);
+         Assert (Result.Kind /= Quality_Manager.Results.Success
+                 and then not Ada.Directories.Exists (Root & "/state/supervisor.db"),
+                 "signed request alone cannot authorize scheduling");
+         Sample.Set_Root (Sample.New_Object);
+         Numeric (Sample, "schema_version", 1);
+         Text (Sample, "kind", "supervised-observations");
+         Text (Sample, "job", GNAT.SHA256.Digest (M.Document (Job)));
+         Text (Sample, "root", Root);
+         Numeric (Sample, "observed", Now);
+         Numeric (Sample, "workers", 1);
+         Numeric (Sample, "scratch", 1024);
+         Numeric (Sample, "memory", 64 * 1024 ** 3);
+         Numeric (Sample, "disk", 64 * 1024 ** 3);
+         Numeric (Sample, "cpu", 10);
+         Numeric (Sample, "processors", 8);
+         for Part in H.Component loop
+            Text (Sample, Part'Image, GNAT.SHA256.Digest (Part'Image));
+            Text (Sample, Part'Image & "_state", "available");
+         end loop;
+         Signed ("observations.json", Jsonlib.Serializers.To_String (Sample));
+         Tick (Pin);
+         Assert (Result.Kind = Quality_Manager.Results.Not_Found
+                 and then Ada.Directories.Exists (Root & "/state/supervisor.db"),
+                 "authenticated job reaches project admission and refuses missing registration: "
+                 & Quality_Manager.Results.Message (Result));
+         Text (Sample, "job", GNAT.SHA256.Digest ("other"));
+         Write (Folder & "/observations.json", Sample);
+         Tick (Pin);
+         Assert (Result.Kind = Quality_Manager.Results.Integrity_Error, "substitute supervisor data refused");
+      end;
+   end;
    Assert (Preserved = To_String (Stable), "all user-service modes preserve unrelated owner bytes");
    Ada.Directories.Delete_Tree (Root);
    Ada.Directories.Delete_Tree (Operator_Root);

@@ -1,6 +1,6 @@
 # Inspected service deployment and recovery
 
-The version-two systemd renderer binds its contract into the content-addressed bundle identity. Existing releases
+The version-four systemd renderer binds its contract into the content-addressed bundle identity. Existing releases
 remain create-only and are never overwritten by a changed renderer. Installation publishes files only; it does not
 link, enable, start or activate a service.
 
@@ -13,7 +13,9 @@ units.
 
 Each service start and recovery runs the existing read-only deployment doctor against the installed production
 configuration and independently selected evidence before the coordinator runs. Missing evidence, unsupported
-contracts and substituted owner identities refuse startup. Observation remains dry-run. Daemons use systemd's
+contracts and substituted owner identities refuse startup. Observation remains dry-run.
+The supervised configuration requires a timer and the independently pinned
+[assessment and planning inputs](supervised-maintenance.md). Daemons use systemd's
 five-second failure restart delay and a maximum of three starts in sixty seconds; timers use the existing schedule.
 
 `PrivateTmp`, `NoNewPrivileges` and strict system protection remain enabled. The exact deployment root and required

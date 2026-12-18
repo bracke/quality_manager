@@ -2,7 +2,7 @@
 
 Build `tools/workflow_plan.gpr` under the Quality Manager Alire environment.
 The command uses the existing coordinator and native SDK contracts. It does
-not sign, start maintenance, change a project mode or publish source code.
+not sign, start maintenance, publish source code or authorize remediation.
 Use absolute canonical paths. Keep policy, plan and approval files private
 outside the project. Select the policy independently of the project request.
 
@@ -12,6 +12,12 @@ outside the project. Select the policy independently of the project request.
 | `check PLAN POLICY` | Reload the plan and validate the policy, request, helper and template bindings. Print the canonical plan digest. |
 | `apply PLAN POLICY GRANT` | Verify exact initialization authority using the host clock, then journal and reconcile through the native owner. An existing-state plan only reinspects the workflow. |
 | `register REQUEST POLICY CONFIG DEPLOYMENT EVIDENCE QUALITY_UUID PROJECT_ROOT` | Inspect the deployment and discover the project through Ada Quality. Prepare a fresh inspection and save the existing native identity through the coordinator. Repeated registration preserves preferences. |
+
+The separate `supervise-assessments` operation takes the same arguments as
+`register`, followed by the expected current revision. It requires a supervised
+deployment and a verified existing project in Observe. It advances the mode
+while retaining the effective Observe restrictions, including denial of
+execution, publication and integration. A stale revision fails.
 
 The initial registration uses the production mode ceiling and the built-in
 maximum permission policy. The registration API defaults to Observe or a

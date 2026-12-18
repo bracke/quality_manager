@@ -66,6 +66,7 @@ package body Quality_Manager.CLI is
       & "            --deployment-authority PATH --format json" & ASCII.LF
       & "  maintenance [--project ID|PATH] [--dry-run]" & ASCII.LF
       & "            run one durable maintenance coordination cycle" & ASCII.LF
+      & "  maintenance --supervised SHA256 --deployment-policy PATH --deployment-evidence PATH" & ASCII.LF
       & "  daemon [--once] [--project ID|PATH] [--dry-run]" & ASCII.LF
       & "            continuously schedule maintenance work" & ASCII.LF
       & "  status | queue | approvals | history | events | recover" & ASCII.LF
@@ -254,6 +255,18 @@ package body Quality_Manager.CLI is
                else Set_Authority_Path (Argument, Arguments (Position));
                end if;
             end if;
+         elsif Argument = "--supervised" then
+            if Position = Arguments.Last_Index or else Length (Item.Supervision) > 0 then
+               Fail ("one supervised input digest required", "qm.cli.supervision");
+            else
+               Position := Position + 1;
+               Item.Supervision := To_Unbounded_String (Arguments (Position));
+               if Length (Item.Supervision) /= 64 or else
+                 (for some Ch of To_String (Item.Supervision) => Ch not in 'a' .. 'f' | '0' .. '9')
+               then
+                  Fail ("invalid supervised input digest", "qm.cli.supervision");
+               end if;
+            end if;
          elsif Argument = "--project" then
             if Position = Arguments.Last_Index then
                Fail ("--project requires a selector", "qm.cli.missing-value");
@@ -289,7 +302,7 @@ package body Quality_Manager.CLI is
             Process_Value_Option (Argument, Position);
          elsif Argument = "--format" or else Starts_With (Argument, "--format=") then
             Process_Value_Option (Argument, Position);
-         elsif Argument in "--project" | "--database" | "--request" | "--deployment-evidence"
+         elsif Argument in "--supervised" | "--project" | "--database" | "--request" | "--deployment-evidence"
            | "--deployment-request" | "--deployment-policy" | "--deployment-plan" | "--deployment-authority"
          then
             Process_Value_Option (Argument, Position);
@@ -354,6 +367,17 @@ package body Quality_Manager.CLI is
 
       procedure Validate_Deployment_Options is
       begin
+         if Length (Item.Supervision) > 0 then
+            if Item.Command /= Maintenance_Command or else not Item.Config_Explicit
+              or else Length (Item.Deployment_Evidence) = 0 or else Length (Item.Deployment_Policy) = 0
+              or else Length (Item.Deployment_Request) + Length (Item.Deployment_Authority)
+                + Length (Item.Deployment_Plan) + Length (Item.Project_Selector) > 0
+              or else Item.Dry_Run or else Item.Once or else Item.Format /= Terminal_Output
+            then
+               Fail ("supervised maintenance requires only config, policy and evidence", "qm.cli.supervision");
+            end if;
+            return;
+         end if;
          if Item.Command = Deployment_Plan_Command then Validate_Planning;
          elsif Item.Command = Deployment_Apply_Command then Validate_Application;
          elsif Length (Item.Deployment_Request) > 0 or else Length (Item.Deployment_Policy) > 0
@@ -415,6 +439,7 @@ package body Quality_Manager.CLI is
          Secondary_Value => Null_Unbounded_String,
          Database_Path   => Null_Unbounded_String,
          Request_Path    => Null_Unbounded_String,
+         Supervision => Null_Unbounded_String,
          Deployment_Evidence => Null_Unbounded_String,
          Deployment_Request => Null_Unbounded_String,
          Deployment_Policy => Null_Unbounded_String,

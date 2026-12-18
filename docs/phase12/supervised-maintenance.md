@@ -10,13 +10,14 @@ The shared i18n checkout exceeded both original source fingerprint limits.
 Ada Quality `f947bcc` increased streamed source fingerprint limits to 256 MiB
 per file and 4 GiB per tree. Both exact boundaries passed and both one-byte
 overruns were refused. All five registered projects returned assessment requests
-with the separately installed `ada-quality-c5e6cd41d358`. The signed timer still
-uses the original executable. An assessment request alone establishes no findings.
+with the separately installed `ada-quality-c5e6cd41d358`. The supervised bundle pins this
+executable. The original observation bundle retains its initial scanner. An assessment request alone establishes no findings.
 
 ## Driver contract
 
 `Quality_Manager.Maintenance.Supervised` is an Ada API for one operation.
-It has no live CLI or timer binding. Production configuration parsing continues
+The supervised timer calls this API for assessment and planning only.
+Production configuration parsing continues
 to default to dry runs. A trusted driver must independently select the operator
 public key and pin, global policy, deployment inspection, health evidence,
 incident store and measured capacity inputs. Never take trust roots from
@@ -57,12 +58,89 @@ point. The manifest SHA-256 matched
 This was a one-shot publication. Scheduled backup execution and a restore
 exercise remain separate.
 
-The signed deployment still pins the earlier scanner and runs dry checks.
 Actual assessments, independent health readings and supervised operation
 authority are outstanding. The [qualification interval](production-qualification.md)
 has not started.
 
-## Isolated verification
+## Supervised timer
+
+Renderer v4 supplies `maintenance --supervised SHA256 --deployment-evidence PATH
+--deployment-policy PATH` with the installed configuration. The pin hashes the
+concatenated lowercase SHA-256 digests of the configuration, evidence and
+policy bytes in that order. The service verifies the public key fingerprint
+from the pinned policy. A supervised deployment requires a timer. Generic
+maintenance remains dry by default, and the doctor reports the configured
+ceiling separately from that default.
+
+The service consumes one request from `STATE/supervision` per invocation.
+The directory must already exist. An empty queue means the service is idle.
+A malformed, expired or unauthorized request fails. Neither an installation
+grant nor an initialization grant authorizes assessment.
+
+Build `tools/assessment_request.gpr` and run
+`qm_assessment_request CONFIG DEPLOYMENT EVIDENCE QUALITY_UUID PROJECT_ROOT`.
+The reader verifies the deployment, eligible registration and current
+preferences before asking Ada Quality for its plan. Its first output line is
+the request JSON. The second line, including its LF, is the exact unsigned
+grant body. The five-minute validity window starts at export. Keep the two
+lines together for review. Generating a draft never submits or signs work.
+
+For an authorized job the operator provides `grant` and `grant.sig` using
+the existing detached artifact signature format. An independent trusted
+supervisor must provide signed `observations.json` and `observations.json.sig`
+under the same pinned authority. Keep signing keys outside the service.
+The closed observation object has these members.
+
+| Members | Meaning |
+| --- | --- |
+| `schema_version`, `kind` | Integer 1 and `supervised-observations` |
+| `job`, `root` | SHA-256 of exact grant bytes and canonical project path |
+| `observed` | Unix seconds of the oldest observation used |
+| `workers`, `scratch` | Positive worker count and required scratch bytes |
+| `memory`, `disk`, `processors`, `cpu` | Available bytes, available volume bytes, usable processors and CPU load percent |
+| `COORDINATOR`, `STATE_INTEGRITY`, `ASSESSMENT`, `MODEL`, `BACKUP`, `LOCAL_INBOX`, `CAPACITY` | Each has a lowercase SHA-256 reference to independent evidence |
+| Each component name followed by `_state` | One of `available`, `failed` or `unknown` |
+
+Publish the exact request as `request.json` last. The supervisor must refresh
+measurements within the configured sampling window and account for planning
+resources. The timer never derives success from missing observations.
+The separate incident store is `STATE/supervisor.db`. Reconcile the outcome
+before retiring a request. The service never deletes requests or grants.
+A recorded operation cannot start a second assessment. Execution requests
+are refused regardless of signature. The service does not collect or sign
+its own health evidence.
+
+## Installed assessment service, 18 December 2026
+
+The approved user timer now points to the v4 release
+`6438bd9e01a194423efb950cfa69f0d00ee3807c4a25743a8ad6d54f1c70f46e`.
+The original release remains available. The installation retained the existing
+deployment identity, owner databases and backup history. The deployment name
+`local-observe` is a persistent identity. The mode is Supervised.
+
+All five existing project records advanced to revision 2 with assessment and
+planning permissions only. The first start and subsequent scheduled invocations
+reported an empty queue. The read-only request tool generated reviewable
+assessment drafts for all five registrations. No signed assessment request
+or independent current health packet was submitted. No assessment, model work,
+integration or production qualification credit is claimed.
+
+## Service verification
+
+Strict coordinator and tool builds passed. The normal coordinator suite passed
+53 of 53 tests. All 78 AUnit tests passed with instrumented coordinator
+objects. The production inventory covered 19,681 of 21,452 lines (91.74%),
+including 138 of 138 in the new service driver. The release checklist,
+owner candidate checks and GNATdoc passed. Journal flow analysis reported
+zero errors and zero proof checks.
+
+The signed fixture reached the project registration gate and refused an
+unregistered project. Additional cases refused missing observations, changed
+signed data, execution requests, wrong input pins and a supervised daemon.
+This tests admission and failure handling. A real authorized assessment
+with a fresh independent supervisor observation remains unverified.
+
+## Earlier isolated verification
 
 The CLI and test builds passed inside the 6 GiB launcher. All 78 AUnit
 tests passed, including refusal of expired authority, a signed request against

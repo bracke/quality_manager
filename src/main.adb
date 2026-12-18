@@ -24,6 +24,7 @@ with Quality_Manager.Integrations.Quality;
 with Quality_Manager.Integrations.Runner;
 with Quality_Manager.Integrations.Summary;
 with Quality_Manager.Maintenance;
+with Quality_Manager.Maintenance.Service;
 with Quality_Manager.Recovery;
 with Quality_Manager.Releases;
 with Quality_Manager.Release_Artifacts;
@@ -184,6 +185,14 @@ procedure Main is
 
    procedure Run_Maintenance is
    begin
+      if Length (Options.Supervision) > 0 then
+         Quality_Manager.Maintenance.Service.Tick
+           (To_String (Options.Config_Path), To_String (Options.Deployment_Evidence),
+            To_String (Options.Deployment_Policy), To_String (Options.Supervision), Result);
+         if Result.Kind /= Quality_Manager.Results.Success then Report_Failure;
+         else Ada.Text_IO.Put_Line (Quality_Manager.Results.Message (Result)); end if;
+         return;
+      end if;
       Quality_Manager.Maintenance.Run_Configured_Cycle
         (To_String (Options.Project_Selector), Options.Dry_Run,
          To_String (Options.Config_Path), Options.Config_Explicit);

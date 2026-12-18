@@ -61,4 +61,19 @@ begin
    Quality_Manager.CLI.Parse (Args, Options, Result);
    Assert (Result.Kind /= Quality_Manager.Results.Success,
            "installation and planning never acquire an implicit production activation flag");
+   Args := ["maintenance", "--config", "/tmp/config", "--deployment-policy", "/tmp/policy",
+            "--deployment-evidence", "/tmp/evidence", "--supervised", GNAT.SHA256.Digest ("pin")];
+   Quality_Manager.CLI.Parse (Args, Options, Result);
+   Assert (Result.Kind = Quality_Manager.Results.Success, "exact supervised timer arguments accepted");
+   Args.Append ("--dry-run");
+   Quality_Manager.CLI.Parse (Args, Options, Result);
+   Assert (Result.Kind /= Quality_Manager.Results.Success, "supervised work cannot silently become a dry run");
+   Args.Delete_Last;
+   Args.Replace_Element (1, "daemon");
+   Quality_Manager.CLI.Parse (Args, Options, Result);
+   Assert (Result.Kind /= Quality_Manager.Results.Success, "daemon cannot consume supervised timer inputs");
+   Args.Replace_Element (1, "maintenance");
+   Args.Replace_Element (Args.Last_Index, "bad");
+   Quality_Manager.CLI.Parse (Args, Options, Result);
+   Assert (Result.Kind /= Quality_Manager.Results.Success, "reject malformed supervised pin");
 end Test_Deployment_Commands;

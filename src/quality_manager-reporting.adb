@@ -248,6 +248,7 @@ package body Quality_Manager.Reporting is
       Runner : Quality_Manager.Results.Operation_Result;
       Inspection_SHA256 : String := "") return String is
       Database : constant String := To_String (Item.Coordinator_Database);
+      Mode : constant String := Item.Production.Global_Mode'Image;
       Dry_Run  : constant String := (if Item.Dry_Run then "true" else "false");
       Runner_OK : constant Boolean := Runner.Kind = Quality_Manager.Results.Success;
       Status    : constant String := (if Runner_OK then "ready" else "blocked");
@@ -260,7 +261,8 @@ package body Quality_Manager.Reporting is
               "Quality Manager doctor: " & Status & ASCII.LF
               & "Configuration: valid" & ASCII.LF
               & "Coordinator database: " & Database & ASCII.LF
-              & "Dry run: " & Dry_Run & ASCII.LF
+              & (if Item.Production.Validated then "Maintenance ceiling: " & Mode & ASCII.LF
+                   & "Default dry run: " else "Dry run: ") & Dry_Run & ASCII.LF
               & "Native model_runner execution: " & Native
               & (if Inspection_SHA256 = "" then "" else ASCII.LF & "Deployment inspection: " & Inspection_SHA256)
               & (if Runner_OK then "" else ASCII.LF & "Diagnostic: " & Detail);
@@ -272,6 +274,8 @@ package body Quality_Manager.Reporting is
               & "  ""configuration"": ""valid""," & ASCII.LF
               & "  ""coordinator_database"": " & JSON_String (Database) & "," & ASCII.LF
               & "  ""dry_run"": " & Dry_Run & "," & ASCII.LF
+              & (if Item.Production.Validated then "  ""maintenance_ceiling"": " & JSON_String (Mode) & "," & ASCII.LF
+                 else "")
               & "  ""native_execution"": """ & Native & """," & ASCII.LF
               & (if Inspection_SHA256 = "" then ""
                  else "  ""deployment_inspection_sha256"": " & JSON_String (Inspection_SHA256) & "," & ASCII.LF)
@@ -283,7 +287,8 @@ package body Quality_Manager.Reporting is
               & "- Status: " & Status & ASCII.LF
               & "- Configuration: valid" & ASCII.LF
               & "- Coordinator database: `" & Database & "`" & ASCII.LF
-              & "- Dry run: " & Dry_Run & ASCII.LF
+              & (if Item.Production.Validated then "- Maintenance ceiling: " & Mode & ASCII.LF
+                   & "- Default dry run: " else "- Dry run: ") & Dry_Run & ASCII.LF
               & "- Native model_runner execution: " & Native
               & (if Inspection_SHA256 = "" then "" else ASCII.LF & "- Deployment inspection: " & Inspection_SHA256)
               & (if Runner_OK then "" else ASCII.LF & "- Diagnostic: " & Detail);
