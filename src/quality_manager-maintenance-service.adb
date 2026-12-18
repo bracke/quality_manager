@@ -1,3 +1,6 @@
+with Ada.Finalization;
+with Ada.Real_Time;
+with Quality_Manager.Integrations.Processes;
 with Ada.Environment_Variables;
 with Quality_Manager.Health.Heartbeats;
 with Ada.Calendar.Conversions;
@@ -206,8 +209,41 @@ package body Quality_Manager.Maintenance.Service is
              in Value.Issued .. Value.Expires - 1);
          S.Open (Alerts, To_String (Settings.Production.State_Directory) & "/supervisor.db", True, Result);
          if Result.Kind /= Success then return; end if;
-         M.Run (Value, Config_Path, Evidence_Path, Grant, Public_Path, Key, Policies.Initial_Maximum,
-                Checks, Cost, Alerts, Result);
+         declare
+            package P renames Integrations.Processes;
+            use type P.Cancellation_Check;
+            use type Ada.Real_Time.Time;
+            Prior : constant P.Cancellation_Check := P.Current_Fence;
+            type Restore_Fence is new Ada.Finalization.Limited_Controlled with null record;
+            overriding procedure Finalize (Item : in out Restore_Fence) is
+               pragma Unreferenced (Item);
+            begin
+               P.Set_Fence (Prior);
+            end Finalize;
+            Guard : Restore_Fence;
+            pragma Unreferenced (Guard);
+            Next : Ada.Real_Time.Time := Ada.Real_Time.Clock;
+            Invocation : constant String := Ada.Environment_Variables.Value ("INVOCATION_ID", "");
+            function Progress return Boolean is
+               Status : Operation_Result;
+            begin
+               if Prior /= null and then not Prior.all then return False; end if;
+               if Ada.Real_Time.Clock >= Next then
+                  Health.Heartbeats.Publish
+                    (To_String (Settings.Production.State_Directory), Invocation,
+                     To_String (Value.Deployment_Id), To_String (Value.Coordinator), Pin, Status);
+                  if Status.Kind /= Success then return False; end if;
+                  Next := Ada.Real_Time.Clock + Ada.Real_Time.Seconds (Settings.Production.Health_Sampling_Seconds);
+               end if;
+               return True;
+            end Progress;
+         begin
+            --  Renew only as the coordinator polls its bounded owner process.
+            --  A stalled event loop cannot renew through a background task.
+            if Invocation /= "" then P.Set_Fence (Progress'Unrestricted_Access); end if;
+            M.Run (Value, Config_Path, Evidence_Path, Grant, Public_Path, Key, Policies.Initial_Maximum,
+                   Checks, Cost, Alerts, Result);
+         end;
       end Process;
    begin
       begin

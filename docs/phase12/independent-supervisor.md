@@ -81,3 +81,19 @@ suites. The independent Ada Quality coverage inventory measured
 The release checklist and candidate checks passed. Candidate actions
 were scripted. Deployment verified the revised heartbeat against the
 user manager and retained the assessment and planning permissions.
+
+## Progress during owner calls
+
+The first live Ada Quality Summary assessment outlasted the initial
+checkpoint. The independent monitor correctly rejected the expired
+checkpoint even while the owner was compiling. The service now publishes
+progress from the coordinator's own bounded process polling loop at
+the configured health sampling interval. A stalled poll cannot renew
+the checkpoint. The task-local guard preserves any existing fence,
+refuses a failed publication and restores the original fence on exit.
+No lease, grant, resource sample or signed health evidence is extended.
+
+The strict build and 53 coordinator tests passed under an invocation ID.
+The service driver covered 172 of 176 executable lines. The changed
+production source scan found zero violations. Documentation generation
+and journal flow analysis passed.
