@@ -1,3 +1,5 @@
+with Quality_Manager.Health;
+with Quality_Manager.Storage.Inbox;
 with Quality_Manager.Resource_Commands;
 with Quality_Manager.Resources.Estimates;
 
@@ -118,6 +120,49 @@ begin
    Explain ("b", """released""");
    Q.Finish (Queue, Second, Status);
    Assert (Status.Kind = R.Success and then Q.Active_Count (Queue, Q.Assessment_Resource) = 0, "release second");
+   declare
+      package H renames Quality_Manager.Health;
+      package B renames S.Inbox;
+      Alerts : S.Store;
+      Ids : B.Identifiers.Vector;
+      Policy : Quality_Manager.Config.Production_Options;
+      Observation : H.Snapshot :=
+        (1, To_Unbounded_String ("deployment"), To_Unbounded_String (S.Identity (DB)),
+         [others => (H.Available, Now, To_Unbounded_String (Owner))]);
+      View : H.Report;
+   begin
+      Policy.Validated := True;
+      Policy.Deployment_Identity := Observation.Deployment;
+      S.Open (Alerts, Root & "/supervisor.db", True, Status);
+      Assert (Status.Kind = R.Success, "supervisor inbox");
+      Q.Apply_Health (Queue, Alerts, Policy, Observation, View, Status);
+      Assert (Status.Kind = R.Success and then not Q.Is_Stopping (Queue), "healthy admission");
+      Observation.Checks (H.Model).State := H.Failed;
+      Q.Apply_Health (Queue, Alerts, Policy, Observation, View, Status);
+      Assert (Status.Kind = R.Success and then View.Independent_Assessment and then Q.Is_Stopping (Queue),
+              "model fault permits independent assessment only");
+      Observation.Checks (H.State_Integrity).State := H.Failed;
+      for Replay in 1 .. 2 loop
+         Q.Apply_Health (Queue, Alerts, Policy, Observation, View, Status);
+         Assert (Status.Kind = R.Success and then not View.Mutation, "integrity incident");
+      end loop;
+      Q.Resume (Queue);
+      Take (Empty);
+      Assert (Status.Kind = R.Not_Ready and then Q.Is_Stopping (Queue), "manual resume bypassed health latch");
+      Observation.Checks (H.Model).State := H.Available;
+      Observation.Checks (H.State_Integrity).State := H.Available;
+      Q.Apply_Health (Queue, Alerts, Policy, Observation, View, Status);
+      Assert (Status.Kind = R.Stale_Evidence and then not View.Mutation, "pre-failure readings");
+      S.Close (Alerts, Status);
+      Q.Apply_Health (Queue, Alerts, Policy, Observation, View, Status);
+      Assert (Status.Kind = R.Integrity_Error and then Q.Is_Stopping (Queue), "inbox unavailable");
+      S.Open (Alerts, Root & "/supervisor.db", False, Status);
+      B.Pending (Alerts, Ids, 8, Status);
+      Assert (Status.Kind = R.Success and then Natural (Ids.Length) = 2, "durable deduplicated incidents");
+      S.Close (Alerts, Status);
+      B.Pending (DB, Ids, 8, Status);
+      Assert (Status.Kind = R.Success and then Ids.Is_Empty, "incident written into suspect state");
+   end;
    Q.Shutdown (Queue);
    S.Put (DB, (Kind => S.Work_Item_Record, Entity_Key => To_Unbounded_String ("work:deferred"),
                State => To_Unbounded_String ("QUEUED"), Generation => 1,

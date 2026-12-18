@@ -1,3 +1,5 @@
+with Ada.Calendar;
+with Ada.Calendar.Conversions;
 with Ada.Containers.Indefinite_Vectors;
 with Ada.Containers.Vectors;
 with Ada.Strings.Fixed;
@@ -19,11 +21,16 @@ package body Quality_Manager.Scheduler is
    package Queue_Vectors is new Ada.Containers.Indefinite_Vectors
      (Index_Type => Positive, Element_Type => Queue_Entry);
 
+   function Clock return Health.Seconds is
+     (Health.Seconds (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)));
+
    type Scheduler_State is record
       Scheduler_Id   : Positive;
       Pending_Items  : Queue_Vectors.Vector;
       Active_Items   : Queue_Vectors.Vector;
       Stop_Requested : Boolean := False;
+      Supervised : Boolean := False;
+      Valid_Until, Fault_At : Health.Seconds := 0;
    end record;
 
    package State_Vectors is new Ada.Containers.Vectors
@@ -44,6 +51,9 @@ package body Quality_Manager.Scheduler is
          Value            : out Queue_Entry;
          Found            : out Boolean);
       procedure Release (Scheduler_Id : Positive; Work_Id : String; Retry : Boolean := False);
+      procedure Health_Update
+        (Scheduler_Id : Positive; Oldest, Deadline, Fault : Health.Seconds; Accepted : out Boolean);
+      function Blocked (Scheduler_Id : Positive) return Boolean;
       procedure Stop (Scheduler_Id : Positive);
       procedure Resume (Scheduler_Id : Positive);
       function Stopping (Scheduler_Id : Positive) return Boolean;
@@ -79,7 +89,7 @@ package body Quality_Manager.Scheduler is
          States.Append
            (Scheduler_State'
               (Scheduler_Id => Scheduler_Id, Pending_Items => <>, Active_Items => <>,
-               Stop_Requested => False));
+               Stop_Requested => False, others => <>));
       end New_Scheduler;
 
       procedure Delete_Scheduler (Scheduler_Id : Positive) is
@@ -180,7 +190,7 @@ package body Quality_Manager.Scheduler is
          State_Index : constant Natural := Find (Scheduler_Id);
       begin
          Found := False;
-         if State_Index = 0 or else States (State_Index).Stop_Requested then
+         if Blocked (Scheduler_Id) or else States (State_Index).Stop_Requested then
             return;
          end if;
          for Index in States (State_Index).Pending_Items.First_Index
@@ -226,6 +236,29 @@ package body Quality_Manager.Scheduler is
          end loop;
       end Release;
 
+      procedure Health_Update
+        (Scheduler_Id : Positive; Oldest, Deadline, Fault : Health.Seconds; Accepted : out Boolean) is
+         use type Health.Seconds;
+         Index : constant Natural := Find (Scheduler_Id);
+      begin
+         Accepted := False;
+         if Index = 0 then return; end if;
+         States (Index).Supervised := True;
+         States (Index).Valid_Until := 0;
+         States (Index).Fault_At := Health.Seconds'Max (States (Index).Fault_At, Fault);
+         if Oldest > States (Index).Fault_At and then Deadline > Clock then
+            States (Index).Valid_Until := Deadline;
+            Accepted := True;
+         end if;
+      end Health_Update;
+
+      function Blocked (Scheduler_Id : Positive) return Boolean is
+         use type Health.Seconds;
+         Index : constant Natural := Find (Scheduler_Id);
+      begin
+         return Index = 0 or else (States (Index).Supervised and then Clock >= States (Index).Valid_Until);
+      end Blocked;
+
       procedure Stop (Scheduler_Id : Positive) is
          Index : constant Natural := Find (Scheduler_Id);
       begin
@@ -245,7 +278,7 @@ package body Quality_Manager.Scheduler is
       function Stopping (Scheduler_Id : Positive) return Boolean is
          Index : constant Natural := Find (Scheduler_Id);
       begin
-         return Index > 0 and then States (Index).Stop_Requested;
+         return Index > 0 and then (States (Index).Stop_Requested or else Blocked (Scheduler_Id));
       end Stopping;
 
       function Pending (Scheduler_Id : Positive) return Natural is
@@ -523,6 +556,11 @@ package body Quality_Manager.Scheduler is
       end if;
    end Take_Next;
 
+   procedure Apply_Health
+     (Item : in out Scheduler_Type; Alerts : in out Storage.Store;
+      Policy : Config.Production_Options; Value : Health.Snapshot;
+      View : out Health.Report; Result : out Results.Operation_Result) is separate;
+
    procedure Require_Capacity (Item : in out Scheduler_Type) is
    begin
       Item.Bounded := True;
@@ -561,6 +599,10 @@ package body Quality_Manager.Scheduler is
         or else Item.Scheduler_Id /= Held.Scheduler_Id or else Held.Coordinator /= Storage.Identity (Item.Database.all)
       then
          Result := Make_Result (Integrity_Error, "scheduler reservation identity mismatch");
+         return;
+      end if;
+      if Queue_State.Blocked (Item.Scheduler_Id) then
+         Result := Make_Result (Not_Ready, "health must be restored before coordinator writes");
          return;
       end if;
       Storage.Capacity_Lease

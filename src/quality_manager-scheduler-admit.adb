@@ -62,7 +62,11 @@ begin
            (Item.Database.all, Storage.Reserve_Capacity, To_String (Selected.Job), Owner,
             Expires, Selected.Fence, Result, Request, Fresh_Only => True);
          if Result.Kind = Success then
-            if Is_Stopping (Item) then
+            if Queue_State.Blocked (Item.Scheduler_Id) then
+               Held := Selected;
+               Result := Make_Result (Interrupted, "health changed during reservation, reconcile before release");
+               return;
+            elsif Is_Stopping (Item) then
                Storage.Capacity_Lease
                  (Item.Database.all, Storage.Release_Capacity, To_String (Selected.Job), Owner,
                   Expires, Selected.Fence, Result);

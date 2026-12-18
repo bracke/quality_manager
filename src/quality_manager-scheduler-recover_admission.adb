@@ -13,6 +13,7 @@ procedure Recover_Admission
    Coordinator : Unbounded_String;
 begin
    if not Item.Bounded or else Item.Database = null or else not Is_Stopping (Item)
+     or else Queue_State.Blocked (Item.Scheduler_Id)
      or else Work = "" or else Project = "" or else Fence = 0 or else Expires = 0 or else Owner'Length /= 64
    then
       Result := Make_Result (Invalid_Request, "recovery requires a stopped bounded queue and exact lease");
@@ -35,6 +36,7 @@ begin
      or else To_String (Row.State) not in "QUEUED" | "CANCELLED"
      or else Row.Terminal /= (Row.State = "CANCELLED")
      or else Coordinator /= Storage.Identity (Item.Database.all) or else not Is_Stopping (Item)
+     or else Queue_State.Blocked (Item.Scheduler_Id)
    then
       Result := Make_Result (Stale_Evidence, "work state or coordinator changed during recovery");
       return;

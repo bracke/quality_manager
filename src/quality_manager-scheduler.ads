@@ -1,3 +1,5 @@
+with Quality_Manager.Config;
+with Quality_Manager.Health;
 with Ada.Containers.Indefinite_Ordered_Sets;
 with Ada.Strings.Unbounded;
 with Interfaces;
@@ -104,6 +106,18 @@ package Quality_Manager.Scheduler is
 
    type Admission is private;
    --  Opaque ownership of one scheduler slot and its capacity lease.
+
+   procedure Apply_Health
+     (Item : in out Scheduler_Type; Alerts : in out Storage.Store;
+      Policy : Config.Production_Options; Value : Health.Snapshot;
+      View : out Health.Report; Result : out Results.Operation_Result);
+   --  Latch admission closed before validating health or publishing any incident.
+   --  @param Item Configured bounded scheduler with stable coordinator.
+   --  @param Alerts Separate supervisor-owned local inbox.
+   --  @param Policy Validated deployment policy.
+   --  @param Value Complete observations including independent coordinator probe.
+   --  @param View Health evaluation and independent assessment availability.
+   --  @param Result Processing status only. Health never grants execution authority.
 
    procedure Require_Capacity (Item : in out Scheduler_Type);
    --  Use after configuration and before scheduling. Disable unreserved selection.
