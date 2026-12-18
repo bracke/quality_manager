@@ -98,9 +98,12 @@ requires TASK-055 generation 1 INV-000059 and the exact health audit.
 The [gating](health-admission.md) audit for TASK-12D-16 (TASK-057)
 requires TASK-056 generation 1 INV-000060 and the exact supervisor audit.
 
+The [supervision](supervision-qualification.md) audit for TASK-12D-17 (TASK-058)
+requires TASK-057 generation 1 INV-000061 and the exact gating audit.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
 `algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration`,
-`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability`, `estimate`, `reservation`, `admission`, `deferral`, `explanation`, `health`, `supervisor` or `gating` for NAME.
+`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability`, `estimate`, `reservation`, `admission`, `deferral`, `explanation`, `health`, `supervisor`, `gating` or `supervision` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
