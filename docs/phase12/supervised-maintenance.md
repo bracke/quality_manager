@@ -1,5 +1,52 @@
 # Supervised maintenance preflight
 
+## Live assessment and planning, 18 December 2026
+
+This entry supersedes the earlier preflight notes. The user timer runs
+in supervised mode. The installation label remains `local-observe`.
+The monitor runs on a separate timer. Operator-signed requests require
+independently checked observations for coordinator progress, state integrity,
+assessment, local model, backup, inbox and capacity. Requests expire after
+five minutes. The driver checks freshness at admission. Active bounded
+owner calls refresh progress while the coordinator polls them.
+
+The five registered native projects now use confined workspaces and qualified
+integration. The verifier remains pinned to the original installed authority
+by its full executable digest. The user timer cannot dispatch remediation
+or authorize integration. Installation and assessment signatures do not
+satisfy those separate gates.
+
+* Ada Quality Summary run 1 lacked current coverage. Run 2 passed that
+  prerequisite. Improve refused planning until the native policy was configured.
+  A [single-use planning grant](supervised-planning-resumption.md) then
+  reconciled the original work. Seven tasks reached `AWAITING_APPROVAL`.
+* Ada Quality run 3 could not build the AUnit subcrate because staging missed
+  its test-only tomllib pin. Ada Quality `a289b46` includes those pins in
+  workspace staging and dependency inspection. All 71 AUnit groups and four
+  snapshot tests passed. Coverage was 14,155 of 15,444 lines (91.65%).
+* Improve run 4 encountered links in a previous ignored Model Runner build.
+  The build was preserved outside the checkout. Both project roots then passed
+  isolated staging. The owner operation reported terminal failure and no
+  worker or lease. Signed reconciliation recorded the failure against run 4.
+  Improve's 141 AUnit tests and three snapshot tests passed in isolation,
+  covering 8,807 of 9,703 production lines (90.76%).
+* Improve run 5 passed the coverage gate. The proof step timed out after
+  selecting the full build. Ada Quality `2948d8d` discovers suffix-named
+  proof projects. GNATprove completed all 437 checks on `improve_spark.gpr`.
+* Quality Manager run 6 selected a generated project copy under `obj` for
+  GNATdoc. That copy was absent from the isolated workspace. The coverage
+  fingerprint also predates this documentation update. A new measurement
+  and assessment are required before using this baseline.
+
+Quality Manager `e873b1f` passed 78 AUnit tests, the owner and SDK checks,
+the release checklist, GNATdoc and journal flow analysis. Its measured coverage
+was 19,876 of 21,639 lines (91.85%). The fifth dedicated-drive backup was
+`scheduled-1797620851` with manifest SHA-256
+`8ac4e362ada3b34c663a474f159cda8bdd0eb691dea41a0b1dd789cecff93660`.
+These observations confer no production qualification credit.
+
+## Earlier setup
+
 On 18 December 2026 the installed observe timer and three owner stores were present.
 The timer's successful dry runs provide no production qualification credit. All five
 project registrations were checked with the separately built Ada Quality scanner
