@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Production qualification contract",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "minimum_projects",
+    "minimum_remediations",
+    "minimum_days",
+    "availability_percent",
+    "unauthorized_changes",
+    "duplicate_executions",
+    "prohibited_regressions",
+    "unsafe_integrations",
+    "unresolved_corruption",
+    "recovery_required",
+    "activation_authorized",
+    "ada_quality",
+    "ada_quality_summary",
+    "improve",
+    "model_runner",
+    "quality_manager",
+    "deployment_sha256",
+    "policy_sha256",
+    "verifier_sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "production-qualification-v1"
+    },
+    "minimum_projects": {
+      "const": 5
+    },
+    "minimum_remediations": {
+      "const": 30
+    },
+    "minimum_days": {
+      "const": 7
+    },
+    "availability_percent": {
+      "const": 95
+    },
+    "unauthorized_changes": {
+      "const": 0
+    },
+    "duplicate_executions": {
+      "const": 0
+    },
+    "prohibited_regressions": {
+      "const": 0
+    },
+    "unsafe_integrations": {
+      "const": 0
+    },
+    "unresolved_corruption": {
+      "const": 0
+    },
+    "recovery_required": {
+      "const": true
+    },
+    "activation_authorized": {
+      "const": false
+    },
+    "ada_quality": {
+      "type": "string",
+      "pattern": "^(?!0{40}$)[a-f0-9]{40}$"
+    },
+    "ada_quality_summary": {
+      "type": "string",
+      "pattern": "^(?!0{40}$)[a-f0-9]{40}$"
+    },
+    "improve": {
+      "type": "string",
+      "pattern": "^(?!0{40}$)[a-f0-9]{40}$"
+    },
+    "model_runner": {
+      "type": "string",
+      "pattern": "^(?!0{40}$)[a-f0-9]{40}$"
+    },
+    "quality_manager": {
+      "type": "string",
+      "pattern": "^(?!0{40}$)[a-f0-9]{40}$"
+    },
+    "deployment_sha256": {
+      "type": "string",
+      "pattern": "^(?!0{64}$)[a-f0-9]{64}$"
+    },
+    "policy_sha256": {
+      "type": "string",
+      "pattern": "^(?!0{64}$)[a-f0-9]{64}$"
+    },
+    "verifier_sha256": {
+      "type": "string",
+      "pattern": "^(?!0{64}$)[a-f0-9]{64}$"
+    }
+  }
+}

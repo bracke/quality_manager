@@ -125,6 +125,7 @@ package body Quality_Manager_Test_Suite is
    procedure Qualify_Candidate_Fixture
      (Store : in out Quality_Manager.Storage.Store; Work_Id : String) is separate;
 
+   procedure Test_Production (Item : in out Fixture) is separate;
    procedure Test_Health (Item : in out Fixture) is separate;
    procedure Test_Admission (Item : in out Fixture) is separate;
    procedure Test_Capacity_Leases (Item : in out Fixture) is separate;
@@ -208,6 +209,7 @@ package body Quality_Manager_Test_Suite is
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
       Result : constant AUnit.Test_Suites.Access_Test_Suite := AUnit.Test_Suites.New_Suite;
    begin
+      Result.Add_Test (Caller.Create ("production qualification contract", Test_Production'Access));
       Result.Add_Test (Caller.Create ("service health decisions", Test_Health'Access));
       Result.Add_Test (Caller.Create ("bounded scheduler admission", Test_Admission'Access));
       Result.Add_Test (Caller.Create ("atomic resource leases", Test_Capacity_Leases'Access));
