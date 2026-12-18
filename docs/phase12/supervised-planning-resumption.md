@@ -41,3 +41,32 @@ the work failed. A new signed request can finish the work transition after
 an interruption between those writes. This action neither calls the producer
 to execute or recover nor invokes Improve. A new assessment requires a
 separate signed grant and fresh health observations.
+
+## Planning capacity
+
+Improve assessment 9 produced 114 proposed tasks when reproduced against a
+disposable copy of the databases. The operator approved a maximum of 256
+tasks per plan, 256 MiB per file and 1 GiB total for working source
+fingerprints. Set these three values in the deployment's Improve configuration.
+Keep the repository defaults unchanged.
+
+```toml
+[quality]
+maximum_source_file_bytes = 268435456
+maximum_source_total_bytes = 1073741824
+
+[planning]
+maximum_tasks_per_plan = 256
+```
+
+Merge the values into their existing sections. Preserve mandatory review
+and the existing limits on findings and response bytes. The coordinator
+rejects an empty plan or more than 256 tasks before saving any task.
+Every accepted task still requires its own approval. A source tree larger
+than the fingerprint limits remains blocked. Never omit authored files
+based on a nested directory name.
+
+An assessment can finish while planning remains unresolved. A capacity
+deferral before dispatch creates no assessment cycle. Check the original
+worker and its reservation before retrying. Expired grants do not release
+capacity reserved for an operation with an unknown outcome.

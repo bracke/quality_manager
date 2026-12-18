@@ -234,6 +234,8 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
    begin
       Reject_Plan ("invalid-json", Quality_Manager.Results.Invalid_Request);
       Reject_Plan ("empty-tasks", Quality_Manager.Results.Negative_Result);
+      Reject_Plan ("boundary", Quality_Manager.Results.Incompatible_Contract);
+      Reject_Plan ("boundary-over", Quality_Manager.Results.Negative_Result);
       Reject_Plan ("bad-task", Quality_Manager.Results.Incompatible_Contract);
       Reject_Plan ("empty-findings", Quality_Manager.Results.Incompatible_Contract);
       Reject_Plan ("duplicate-finding", Quality_Manager.Results.Integrity_Error);
@@ -467,4 +469,3 @@ exception
       Cleanup;
       raise;
 end Test_Maintenance_Cycle;
-

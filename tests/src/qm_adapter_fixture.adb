@@ -237,7 +237,9 @@ procedure QM_Adapter_Fixture is
                   """dry_run"":false,""stored"":true,""tasks"":[]}}");
                Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);
                Done := True; return;
-            elsif Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-bad-task") > 0 then
+            elsif Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-bad-task") > 0
+              or else Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-boundary") > 0
+            then
                Ada.Text_IO.Put
                  ("{""schema_version"":2,""command"":""plan"",""data"":{" &
                   """plan_id"":""PLAN-001"",""revision"":1,""project_id"":7,""run_id"":2," &
@@ -248,7 +250,17 @@ procedure QM_Adapter_Fixture is
                   """native_policy"":""policy-fingerprint""}," &
                   """fingerprint"":""plan-fingerprint"",""content_sha256"":""plan-content-sha256-v2:" &
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""," &
-                  """dry_run"":false,""stored"":true,""tasks"":[1]}}");
+                  """dry_run"":false,""stored"":true,""tasks"":[1");
+               --  Malformed elements distinguish reaching task validation from refusing the array size.
+               if Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-boundary") > 0 then
+                  for Index in 2 .. 256 loop
+                     Ada.Text_IO.Put (",1");
+                  end loop;
+                  if Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-boundary-over") > 0 then
+                     Ada.Text_IO.Put (",1");
+                  end if;
+               end if;
+               Ada.Text_IO.Put ("]}}");
                Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);
                Done := True; return;
             elsif Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-empty-findings") > 0 then
