@@ -282,6 +282,7 @@ package body Quality_Manager.Storage is
 
    function Qualification_Key (Key : String) return Boolean is
      (Ada.Strings.Fixed.Index (Key, "capacity:") = Key'First
+      or else Ada.Strings.Fixed.Index (Key, "production-stage:") = Key'First
       or else Ada.Strings.Fixed.Index (Key, "inbox:") = Key'First
       or else Ada.Strings.Fixed.Index (Key, "portfolio-impact:") = 1
       or else Ada.Strings.Fixed.Index (Key, "portfolio-graph:") = 1
@@ -905,7 +906,7 @@ package body Quality_Manager.Storage is
 
    procedure Inbox_Event
      (Item : in out Store; Id : String; Save : Boolean; Data : in out Ada.Strings.Unbounded.Unbounded_String;
-      Result : out Quality_Manager.Results.Operation_Result) is separate;
+      Result : out Quality_Manager.Results.Operation_Result; Stage : Boolean := False) is separate;
 
    procedure Graph_Generation
      (Item : in out Store; Generation : Positive; Save : Boolean;
