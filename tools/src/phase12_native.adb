@@ -1501,7 +1501,8 @@ procedure Phase12_Native is
                    Deferral_Review,
                    Explanation_Review,
                    Health_Review,
-                   Supervisor_Review);
+                   Supervisor_Review,
+                   Gating_Review);
    package Inventory_Audits is
       function Label (K : Review) return String is
         (case K is
@@ -1526,7 +1527,8 @@ procedure Phase12_Native is
             when Deferral_Review => "deferral",
             when Explanation_Review => "explanation",
             when Health_Review => "health",
-            when Supervisor_Review => "supervisor");
+            when Supervisor_Review => "supervisor",
+            when Gating_Review => "gating");
       function Id (K : Review) return String is
         (case K is
             when Backup_Review => "TASK-12B-09", when Dependency_Review => "TASK-12C-01",
@@ -1550,7 +1552,8 @@ procedure Phase12_Native is
             when Deferral_Review => "TASK-12D-12",
             when Explanation_Review => "TASK-12D-13",
             when Health_Review => "TASK-12D-14",
-            when Supervisor_Review => "TASK-12D-15");
+            when Supervisor_Review => "TASK-12D-15",
+            when Gating_Review => "TASK-12D-16");
       function Kind (K : Review) return String is ("phase12_" & Label (K) & "_inventory");
       function Audit (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-audit.md");
       procedure Register_Fields (K : Review; Fields : in out F.Tasks.Field_Map);

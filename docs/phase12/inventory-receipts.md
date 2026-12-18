@@ -95,9 +95,12 @@ Keep both the explanation and controls audits available.
 The [supervisor](independent-supervisor.md) audit for TASK-12D-15 (TASK-056)
 requires TASK-055 generation 1 INV-000059 and the exact health audit.
 
+The [gating](health-admission.md) audit for TASK-12D-16 (TASK-057)
+requires TASK-056 generation 1 INV-000060 and the exact supervisor audit.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
 `algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration`,
-`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability`, `estimate`, `reservation`, `admission`, `deferral`, `explanation`, `health` or `supervisor` for NAME.
+`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability`, `estimate`, `reservation`, `admission`, `deferral`, `explanation`, `health`, `supervisor` or `gating` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
