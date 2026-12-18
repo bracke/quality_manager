@@ -127,6 +127,26 @@ package Quality_Manager.Scheduler is
      (Item : in out Scheduler_Type; Held : in out Admission; Result : out Results.Operation_Result);
    --  Release only after confirmed completion. A failed release keeps the slot charged.
 
+   function Generation (Held : Admission) return Interfaces.Unsigned_64;
+   --  @return Fence for independent worker reconciliation.
+
+   procedure Recover_Admission
+     (Item : in out Scheduler_Type; Work, Project : String; Kind : Work_Resource;
+      Owner : String; Expires, Fence : Interfaces.Unsigned_64;
+      Confirm : not null access function
+        (Coordinator, Job, Worker : String; Deadline, Generation : Interfaces.Unsigned_64) return Boolean;
+      Result : out Results.Operation_Result);
+   --  Reconcile a deferred or cancelled dispatch while selection is stopped.
+   --  @param Item Stopped bounded queue on the original coordinator.
+   --  @param Work Exact durable work identifier.
+   --  @param Project Queued project key.
+   --  @param Kind Queued resource class.
+   --  @param Owner Worker session digest.
+   --  @param Expires Original expiry.
+   --  @param Fence Original lease generation.
+   --  @param Confirm Independent quiescence check for the exact operation, outside storage locks.
+   --  @param Result Requeue only durable queued work and retire cancelled work.
+
    procedure Dispatch_Due (Item : in out Scheduler_Type);
    --  Perform Dispatch Due.
    --  @param Item Item.

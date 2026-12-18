@@ -428,7 +428,8 @@ package Quality_Manager.Storage is
    procedure Capacity_Lease
      (Item : in out Store; Action : Capacity_Action; Job, Owner : String;
       Expires : Resources.Amount; Fence : in out Resources.Amount;
-      Result : out Results.Operation_Result; Request : Capacity_Request := (others => <>));
+      Result : out Results.Operation_Result; Request : Capacity_Request := (others => <>);
+      Fresh_Only : Boolean := False);
    --  Serialize capacity checks and ownership changes in a coordinator transaction.
    --  @param Item Coordinator for the whole host.
    --  @param Action Reserve, check a live fence or release stopped work.
@@ -437,6 +438,7 @@ package Quality_Manager.Storage is
    --  @param Expires Absolute UTC expiry, retained for replay and fencing.
    --  @param Fence Zero for a new claim, otherwise the generation from the claim.
    --  @param Result No capacity is granted on any failure.
+   --  @param Fresh_Only Reject live replay when selecting new work after restart.
    --  @param Request Required for claims. Rechecked under the write lock.
 
    procedure Acquire_Lease

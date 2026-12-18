@@ -23,7 +23,8 @@ procedure Test_Admission (Item : in out Fixture) is
      (Work, Project : String; Kind : Q.Work_Resource; Request : out S.Capacity_Request;
       Status : out R.Operation_Result) is
    begin
-      if Project /= "project:" & Work or else Kind /= Q.Assessment_Resource or else Mode = 3 then
+      if (Project /= "project:" & Work and then Project /= "quality-project:fixture:1")
+        or else Kind /= Q.Assessment_Resource or else Mode = 3 then
          raise Program_Error;
       end if;
       if Mode = 5 then Q.Request_Stop (Queue); end if;
@@ -41,9 +42,21 @@ procedure Test_Admission (Item : in out Fixture) is
       end if;
       Status := R.Make_Result (R.Success);
    end Resolve;
+   Confirmed : Boolean := False;
+   Deadline : Interfaces.Unsigned_64 := Now + 300;
+   function Stopped (Coordinator, Job, Worker : String; Deadline, Generation : Interfaces.Unsigned_64)
+                     return Boolean is
+     (Coordinator = S.Identity (DB) and then Job'Length = 64 and then Worker = Owner and then
+        Deadline > Now and then Generation > 0 and then Confirmed);
+   procedure Recover (Fence : Interfaces.Unsigned_64; Expected : R.Result_Kind) is
+   begin
+      Q.Recover_Admission (Queue, "work:deferred", "quality-project:fixture:1", Q.Assessment_Resource,
+                           Owner, Deadline, Fence, Stopped'Access, Status);
+      Assert (Status.Kind = Expected, "restart reconciliation " & R.Message (Status));
+   end Recover;
    procedure Take (Value : out Q.Admission) is
    begin
-      Q.Admit (Queue, Owner, Now + 300, Resolve'Access, Value, Status);
+      Q.Admit (Queue, Owner, Deadline, Resolve'Access, Value, Status);
    end Take;
 begin
    if Ada.Directories.Exists (Root) then Ada.Directories.Delete_Tree (Root); end if;
@@ -91,6 +104,50 @@ begin
    Assert (Status.Kind = R.Success, "release first");
    Q.Finish (Queue, Second, Status);
    Assert (Status.Kind = R.Success and then Q.Active_Count (Queue, Q.Assessment_Resource) = 0, "release second");
+   Q.Shutdown (Queue);
+   S.Put (DB, (Kind => S.Work_Item_Record, Entity_Key => To_Unbounded_String ("work:deferred"),
+               State => To_Unbounded_String ("QUEUED"), Generation => 1,
+               Payload => To_Unbounded_String
+                 ("{""quality_database_id"":""fixture"",""quality_project_id"":1,""task"":""__assessment__""}"),
+               others => <>), Status);
+   Assert (Status.Kind = R.Success, "seed deferred work");
+   Q.Initialize (Queue);
+   Q.Configure (Queue, DB'Unchecked_Access);
+   Q.Require_Capacity (Queue);
+   Q.Reconcile (Queue);
+   Take (First);
+   Assert (Status.Kind = R.Success and then Q.Generation (First) = 1, "initial claim");
+   Q.Shutdown (Queue);
+   S.Close (DB, Status);
+   S.Open (DB, Root & "/store.db", True, Status);
+   Assert (Status.Kind = R.Success, "restart");
+   Q.Initialize (Queue);
+   Q.Configure (Queue, DB'Unchecked_Access);
+   Q.Require_Capacity (Queue);
+   Q.Reconcile (Queue);
+   Take (Empty);
+   Assert (Status.Kind = R.Stale_Evidence and then Q.Work_Id (Empty) = "", "duplicate dispatch on restart");
+   Recover (1, R.Invalid_Request);
+   Q.Request_Stop (Queue);
+   Recover (1, R.Not_Ready);
+   Confirmed := True;
+   Recover (2, R.Stale_Evidence);
+   Recover (1, R.Success);
+   Recover (1, R.Success);
+   Assert (Q.Pending_Count (Queue) = 1, "repeated reconciliation duplicated work");
+   Q.Resume (Queue);
+   Deadline := Deadline + 1;
+   Take (Second);
+   Assert (Status.Kind = R.Success and then Q.Generation (Second) = 2, "fenced redispatch");
+   Q.Request_Stop (Queue);
+   S.Transition_Work (DB, "work:deferred", Quality_Manager.Model.Queued, Quality_Manager.Model.Cancelled,
+                      "event:cancel", "confirmed cancellation", "test receipt", Status);
+   Assert (Status.Kind = R.Success, "durable cancellation");
+   Recover (2, R.Success);
+   Q.Resume (Queue);
+   Q.Reconcile (Queue);
+   Assert (Q.Pending_Count (Queue) = 0 and then Q.Active_Count (Queue, Q.Assessment_Resource) = 0,
+           "cancelled work returned to queue");
    Q.Shutdown (Queue);
    S.Close (DB, Status);
 end Test_Admission;

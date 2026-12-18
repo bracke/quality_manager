@@ -421,7 +421,8 @@ package body Quality_Manager.Storage is
    procedure Capacity_Lease
      (Item : in out Store; Action : Capacity_Action; Job, Owner : String;
       Expires : Resources.Amount; Fence : in out Resources.Amount;
-      Result : out Results.Operation_Result; Request : Capacity_Request := (others => <>)) is separate;
+      Result : out Results.Operation_Result; Request : Capacity_Request := (others => <>);
+      Fresh_Only : Boolean := False) is separate;
 
    procedure Portfolio_Leases
      (Item : in out Store; Action : Lease_Action; Graph : Positive; Owner : String;

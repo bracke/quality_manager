@@ -528,6 +528,20 @@ package body Quality_Manager.Scheduler is
       Item.Bounded := True;
    end Require_Capacity;
 
+   function Job_Key (Work, Project : String; Kind : Work_Resource) return String is
+     (Identities.Canonical_Digest
+        ([Identities.Text_Value ("scheduler-capacity-v1"), Identities.Text_Value (Work),
+          Identities.Text_Value (Project), Identities.Text_Value (Kind'Image)]));
+
+   function Generation (Held : Admission) return Interfaces.Unsigned_64 is (Held.Fence);
+
+   procedure Recover_Admission
+     (Item : in out Scheduler_Type; Work, Project : String; Kind : Work_Resource;
+      Owner : String; Expires, Fence : Interfaces.Unsigned_64;
+      Confirm : not null access function
+        (Coordinator, Job, Worker : String; Deadline, Generation : Interfaces.Unsigned_64) return Boolean;
+      Result : out Results.Operation_Result) is separate;
+
    procedure Admit
      (Item : in out Scheduler_Type; Owner : String; Expires : Interfaces.Unsigned_64;
       Resolve : not null access procedure

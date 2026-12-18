@@ -2,7 +2,8 @@ separate (Quality_Manager.Storage)
 procedure Capacity_Lease
      (Item : in out Store; Action : Capacity_Action; Job, Owner : String;
       Expires : Resources.Amount; Fence : in out Resources.Amount;
-      Result : out Results.Operation_Result; Request : Capacity_Request := (others => <>)) is
+      Result : out Results.Operation_Result; Request : Capacity_Request := (others => <>);
+      Fresh_Only : Boolean := False) is
    package C renames Resources.Estimates;
    subtype Amount is Resources.Amount;
    use type C.Budget;
@@ -130,7 +131,8 @@ procedure Capacity_Lease
          if View.Required.Memory > Free.Memory or else View.Required.Disk > Free.Disk
            or else View.Required.CPU > Free.CPU then raise Shortage; end if;
          if Found and then not Existing.Terminal then
-            if Existing.Payload /= Payload (View.Required, Plan_Id) or else Cost /= View.Required then return; end if;
+            if Fresh_Only or else Existing.Payload /= Payload (View.Required, Plan_Id)
+              or else Cost /= View.Required then return; end if;
             Fence := Existing.Generation;
             Result := Make_Result (Success);
             return;

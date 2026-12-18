@@ -55,15 +55,12 @@ begin
          end if;
          Selected := (Scheduler_Id => Item.Scheduler_Id, Coordinator => To_Unbounded_String
                         (Storage.Identity (Item.Database.all)), Work => Value.Candidate.Work_Id,
-                      Job => To_Unbounded_String (Identities.Canonical_Digest
-                        ([Identities.Text_Value ("scheduler-capacity-v1"),
-                          Identities.Text_Value (To_String (Value.Candidate.Work_Id)),
-                          Identities.Text_Value (To_String (Value.Project_Resource)),
-                          Identities.Text_Value (Value.Resource'Image)])),
+                      Job => To_Unbounded_String (Job_Key (To_String (Value.Candidate.Work_Id),
+                                                            To_String (Value.Project_Resource), Value.Resource)),
                       Kind => Value.Resource, Owner => To_Unbounded_String (Owner), Expires => Expires, Fence => 0);
          Storage.Capacity_Lease
            (Item.Database.all, Storage.Reserve_Capacity, To_String (Selected.Job), Owner,
-            Expires, Selected.Fence, Result, Request);
+            Expires, Selected.Fence, Result, Request, Fresh_Only => True);
          if Result.Kind = Success then
             if Is_Stopping (Item) then
                Storage.Capacity_Lease
