@@ -76,9 +76,12 @@ proof and the Model Runner producer artifacts available.
 The [capacity estimate](resource-estimates.md) audit for TASK-12D-09 (TASK-050)
 requires TASK-049 generation 1 INV-000053 and the exact capability audit.
 
+The [reservation](resource-reservations.md) audit for TASK-12D-10 (TASK-051)
+requires TASK-050 generation 1 INV-000054 and the exact estimate audit.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
 `algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration`,
-`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability` or `estimate` for NAME.
+`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability`, `estimate` or `reservation` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
