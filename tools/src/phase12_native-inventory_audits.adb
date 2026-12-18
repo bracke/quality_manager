@@ -36,7 +36,8 @@ package body Inventory_Audits is
          when Supervision_Review => "TASK-058",
          when Contract_Review => "TASK-059",
          when Workflow_Review => "TASK-060",
-         when Stages_Review => "TASK-061");
+         when Stages_Review => "TASK-061",
+         when Metrics_Review => "TASK-062");
    type Review_List is array (Positive range <>) of Review;
    Chain : constant Review_List :=
      [Dependency_Review, Graph_Review, Algorithms_Review, Invalidation_Review,
@@ -107,6 +108,7 @@ package body Inventory_Audits is
    function Proof_Path (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-proof.json");
    function Frozen (K : Review) return String is
      (if K = Drill_Review then "b933679c0a4466a974a99aa524d14c4c2acbb82c787059720ffcf7b01f7cecfb"
+      elsif K = Metrics_Review then "1feccbbd8c37c3db376677eb9edc0f9285e9121805d80a902af9ca81c9517231"
       elsif K = Stages_Review then "31d2786ca5e4edb6276dc2b950fa62ef45b9f8818bd0e85d418d19c530d3a600"
       elsif K = Workflow_Review then "58e5143d6c69a1d0d975d4289ccfdd095fa40e830c8308a28cae5aa95ff04b5b"
       elsif K = Contract_Review then "c9b1003df96c577b5e6a24d8162da02a4ecdc9a771ff0975b6a9d2c4a957d347"
@@ -172,7 +174,8 @@ package body Inventory_Audits is
          when Supervision_Review => Id (Gating_Review),
          when Contract_Review => Id (Supervision_Review),
          when Workflow_Review => Id (Contract_Review),
-         when Stages_Review => Id (Workflow_Review));
+         when Stages_Review => Id (Workflow_Review),
+         when Metrics_Review => Id (Stages_Review));
    function Prior_Audit (K : Review) return String is
      (case K is
          when Backup_Review => Snapshot_Document, when Dependency_Review => Safety_Document,
@@ -205,7 +208,8 @@ package body Inventory_Audits is
          when Supervision_Review => Audit (Gating_Review),
          when Contract_Review => Audit (Supervision_Review),
          when Workflow_Review => Audit (Contract_Review),
-         when Stages_Review => Audit (Workflow_Review));
+         when Stages_Review => Audit (Workflow_Review),
+         when Metrics_Review => Audit (Stages_Review));
    function Prior_Call (K : Review) return String is
      (case K is
          when Backup_Review => "INV-000030", when Dependency_Review => "INV-000022",
@@ -238,7 +242,8 @@ package body Inventory_Audits is
          when Supervision_Review => "INV-000061",
          when Contract_Review => "INV-000062",
          when Workflow_Review => "INV-000063",
-         when Stages_Review => "INV-000064");
+         when Stages_Review => "INV-000064",
+         when Metrics_Review => "INV-000065");
    function Binding (K : Review) return String is
      (Id (K) & " " & Key (K) & " " & Prior (K) & " " & Prior_Call (K)
       & " production_credit=false activation_authorized=false");
@@ -416,6 +421,7 @@ package body Inventory_Audits is
                     when Contract_Review => "threshold",
                     when Workflow_Review => "workflow",
                     when Stages_Review => "stage",
+                    when Metrics_Review => "metrics",
                     when Restore_Review => "restore", when Invalidation_Review => "mutable",
                     when Schedule_Review => "retention", when Algorithms_Review => "closure", when others => "git"),
                 (case K is
@@ -443,6 +449,7 @@ package body Inventory_Audits is
                     when Contract_Review => "revision",
                     when Workflow_Review => "execution",
                     when Stages_Review => "replay",
+                    when Metrics_Review => "replay",
                     when Restore_Review => "staging", when Invalidation_Review => "archive",
                     when Schedule_Review => "prun", when Algorithms_Review => "cycle",
                     when Backup_Review => "uuid", when Publication_Review => "manifest", when others => "mutable"),
@@ -471,6 +478,7 @@ package body Inventory_Audits is
                     when Contract_Review => "safety",
                     when Workflow_Review => "verification",
                     when Stages_Review => "chain",
+                    when Metrics_Review => "safety",
                     when Restore_Review => "identity", when Invalidation_Review => "evidence",
                     when Schedule_Review => "preview", when Algorithms_Review => "reverse",
                     when Backup_Review => "candidate", when Publication_Review => "atomic", when others => "archive")])
@@ -632,7 +640,8 @@ package body Inventory_Audits is
             when Supervision_Review => Kind (Gating_Review),
             when Contract_Review => Kind (Supervision_Review),
             when Workflow_Review => Kind (Contract_Review),
-            when Stages_Review => Kind (Workflow_Review));
+            when Stages_Review => Kind (Workflow_Review),
+            when Metrics_Review => Kind (Stages_Review));
       Required_Key : constant String :=
         (case K is
             when Backup_Review => "TASK-027", when Dependency_Review => "TASK-019",
@@ -665,7 +674,8 @@ package body Inventory_Audits is
             when Supervision_Review => Key (Gating_Review),
             when Contract_Review => Key (Supervision_Review),
             when Workflow_Review => Key (Contract_Review),
-            when Stages_Review => Key (Workflow_Review));
+            when Stages_Review => Key (Workflow_Review),
+            when Metrics_Review => Key (Stages_Review));
       procedure Prerequisites is
 
          Task_Definition : F.Records.Item;
@@ -929,6 +939,8 @@ package body Inventory_Audits is
             elsif K = Publication_Review then "Explain manifest checks, Git evidence, SHA-256 and atomic rename. "
             elsif K = Graph_Review then "Explain mutable Git, archive identities, SHA-256 and generation evidence. "
             elsif K = Drill_Review then "Explain discovery, assessment, restore replay and SHA-256 evidence. "
+            elsif K = Metrics_Review then
+              "Use the words metrics, replay, safety, production, evidence and SHA-256. Explain the checks. "
             elsif K = Stages_Review then
               "Use the words stage, replay, chain, production, evidence and SHA-256. Explain the checks. "
             elsif K = Workflow_Review then
