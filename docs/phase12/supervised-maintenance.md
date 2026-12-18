@@ -5,9 +5,13 @@ The timer's successful dry runs provide no production qualification credit. All 
 project registrations were checked with the separately built Ada Quality scanner
 from `a8daf97`. Quality Manager returned an assessment request. Ada Quality,
 Ada Quality Summary, Improve and Model Runner refused dependency evidence.
-The shared i18n checkout includes a 171,782,898-byte CLDR subset above the
-64 MiB source file limit. Its upstream data also exceeds the 1 GiB aggregate
-limit. Neither limit was waived. An assessment request alone establishes no findings.
+The shared i18n checkout exceeded both original source fingerprint limits.
+
+Ada Quality `f947bcc` increased streamed source fingerprint limits to 256 MiB
+per file and 4 GiB per tree. Both exact boundaries passed and both one-byte
+overruns were refused. All five registered projects returned assessment requests
+with the separately installed `ada-quality-c5e6cd41d358`. The signed timer still
+uses the original executable. An assessment request alone establishes no findings.
 
 ## Driver contract
 
@@ -40,7 +44,7 @@ authority. No live operator grant was created during testing.
 
 ## Remaining operational evidence
 
-The portfolio still needs verified source closure, native onboarding, a coordinated
+The portfolio still needs actual assessments, native onboarding, a coordinated
 backup and current independent health readings. The dedicated backup directory
 was empty at preflight. The [backup inventory](backup-inventory.md) needs all
 registered native holds. Three registrations lack a native workflow. The
