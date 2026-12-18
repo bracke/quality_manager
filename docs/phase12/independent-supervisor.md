@@ -26,7 +26,7 @@ restart or activation authority.
 ## Live user timer on 18 December 2026
 
 The approved supervised assessment and planning timer now runs bundle
-`76734a72f799bd40c37daa9a498d743bac418c78acd9746e47d03c409812d49f`.
+`1b7bed0a44585ca4149f13434a9cb6f5a2857058b3ef4a3161adf24963c6640a`.
 The configuration, deployment policy, evidence and timer schedule are
 unchanged. The prior bundle remains available. When preparing installation,
 save the exact JSON plan without the CLI's trailing newline before hashing
@@ -59,9 +59,25 @@ A checkpoint records progress at inspection only. Long-running work needs
 fresh progress evidence before any additional admission.
 
 The instrumented coordinator suite passed 53 of 53 tests. Coverage was
-50 of 53 lines in the heartbeat package and 147 of 151 in the service.
+50 of 53 lines in the heartbeat package and 154 of 158 in the service.
 The fixture checked a real child, a replaced process, missing evidence,
 invocation and pin substitution and an unsigned pending grant. GNATdoc
 and journal flow analysis passed. The first installed checkpoint matched
 the service manager's recorded PID and invocation. The scheduled observer
 confirmed a successful idle interval. No real job grant was issued.
+
+Two early samples coincided with startup, before the service published
+its checkpoint. The user manager now retries an unsuccessful monitor
+invocation at five-second intervals with at most four starts per
+28 seconds. Only the observer retries. The coordinator receives no
+restart or dispatch authority from this mechanism.
+
+After the [independent source scans](independent-source-scans.md),
+revision `94ea765800858ba96451aeade5c3902316c413f1` separated grant
+waiting from request processing. All 78 AUnit cases passed across
+the coordinator, storage, snapshot contracts, workflow and registration
+suites. The independent Ada Quality coverage inventory measured
+19,843 of 21,525 production lines (92.18 percent) across 92 units.
+The release checklist and candidate checks passed. Candidate actions
+were scripted. Deployment verified the revised heartbeat against the
+user manager and retained the assessment and planning permissions.
