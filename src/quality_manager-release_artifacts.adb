@@ -1,3 +1,4 @@
+with GNAT.SHA256;
 with Ada.Containers.Indefinite_Vectors;
 with Ada.Directories;
 with Ada.Streams;
@@ -449,9 +450,37 @@ package body Quality_Manager.Release_Artifacts is
          Result := Make_Result (Execution_Error, "cannot sign artifact", "qm.artifact.sign");
    end Sign;
 
+   procedure Verify_Internal
+     (Artifact_Path   : String;
+      Public_Key_Path : String;
+      Expected_Public_SHA256, Expected_Artifact_SHA256 : String;
+      Result          : out Operation_Result);
+
    procedure Verify
      (Artifact_Path   : String;
       Public_Key_Path : String;
+      Result          : out Operation_Result) is
+   begin
+      Verify_Internal (Artifact_Path, Public_Key_Path, "", "", Result);
+   end Verify;
+
+   procedure Verify_Exact
+     (Artifact_Path   : String;
+      Public_Key_Path : String;
+      Expected_Public_SHA256, Expected_Artifact_SHA256 : String;
+      Result          : out Operation_Result) is
+   begin
+      if Expected_Public_SHA256'Length /= 64 or else Expected_Artifact_SHA256'Length /= 64 then
+         Result := Make_Result (Invalid_Request);
+         return;
+      end if;
+      Verify_Internal (Artifact_Path, Public_Key_Path, Expected_Public_SHA256, Expected_Artifact_SHA256, Result);
+   end Verify_Exact;
+
+   procedure Verify_Internal
+     (Artifact_Path   : String;
+      Public_Key_Path : String;
+      Expected_Public_SHA256, Expected_Artifact_SHA256 : String;
       Result          : out Operation_Result) is
       Public_Text, Signature_Text : Unbounded_String;
       Public    : Key_Array;
@@ -501,6 +530,14 @@ package body Quality_Manager.Release_Artifacts is
          Result := Make_Result (Integrity_Error, "artifact digest does not match", "qm.artifact.digest");
          return;
       end if;
+      if Expected_Public_SHA256 /= "" and then
+        (GNAT.SHA256.Digest (To_String (Public_Text)) /= Expected_Public_SHA256
+         or else Hex (Actual) /= Expected_Artifact_SHA256
+         or else Signature_Text /= Signature_Content (Public_Id (Public), Hex (Actual), Hex (Signature)))
+      then
+         Result := Make_Result (Integrity_Error, "unexpected authority or artifact", "qm.artifact.binding");
+         return;
+      end if;
       Status := CryptoLib.Ed25519.Verify (Public, Signature, Actual);
       Result :=
         (if Status = CryptoLib.Errors.Ok then Make_Result (Success)
@@ -508,7 +545,7 @@ package body Quality_Manager.Release_Artifacts is
    exception
       when others =>
          Result := Make_Result (Integrity_Error, "cannot verify artifact", "qm.artifact.verify");
-   end Verify;
+   end Verify_Internal;
 
    function TOML_String (Line, Key : String) return String is
       Prefix : constant String := Key & " = """;

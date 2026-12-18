@@ -9,6 +9,7 @@ procedure Test_Production (Item : in out Fixture) is
    package R renames Quality_Manager.Results;
    function Id (Name : String) return P.Text is (To_Unbounded_String (GNAT.SHA256.Digest (Name)));
    Value : P.Binding;
+   procedure Check_Metrics is separate;
 begin
    Assert (P.Fingerprint (Value) = "", "empty contract");
    for Name in P.Repository loop
@@ -95,4 +96,5 @@ begin
       S.Close (DB, Result);
       Ada.Directories.Delete_File (Path);
    end;
+   Check_Metrics;
 end Test_Production;
