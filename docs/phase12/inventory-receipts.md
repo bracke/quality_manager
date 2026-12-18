@@ -107,9 +107,12 @@ requires TASK-058 generation 1 INV-000062 and the exact supervision audit.
 The [workflow](qualification-workflows.md) audit for TASK-12E-02 (TASK-060)
 requires TASK-059 generation 1 INV-000063 and the exact contract audit.
 
+The [stages](qualification-stages.md) audit for TASK-12E-03 (TASK-061)
+requires TASK-060 generation 1 INV-000064 and the exact workflow audit.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
 `algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration`,
-`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability`, `estimate`, `reservation`, `admission`, `deferral`, `explanation`, `health`, `supervisor`, `gating`, `supervision`, `contract` or `workflow` for NAME.
+`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability`, `estimate`, `reservation`, `admission`, `deferral`, `explanation`, `health`, `supervisor`, `gating`, `supervision`, `contract`, `workflow` or `stages` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 
