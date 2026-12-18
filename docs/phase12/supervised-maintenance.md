@@ -44,13 +44,23 @@ authority. No live operator grant was created during testing.
 
 ## Remaining operational evidence
 
-The portfolio still needs actual assessments, native onboarding, a coordinated
-backup and current independent health readings. The dedicated backup directory
-was empty at preflight. The [backup inventory](backup-inventory.md) needs all
-registered native holds. [Workflow inspection](workflow-operator.md) verified and registered Model Runner
-and Quality Manager. The other three plans require separate, signed
-initialize-only grants. The
-[qualification interval](production-qualification.md) has not started.
+All five projects now have [verified native onboarding](workflow-operator.md).
+The first backup attempt stopped during strict Git verification. Model Runner's
+commit graph referenced missing objects. The underlying object check passed,
+the derived graph was rebuilt with unchanged refs and full strict verification
+passed. The scheduler reconciled the interrupted attempt before retrying.
+
+The dedicated drive received recovery point `scheduled-1797594953`.
+The scheduler verified publication and a fresh preview reported one retained
+point. The manifest SHA-256 matched
+`8ed7ac974ff2616e9f31b4a8e3c99a6c34d733db01a93e87c4762a6dd9e43eb3`.
+This was a one-shot publication. Scheduled backup execution and a restore
+exercise remain separate.
+
+The signed deployment still pins the earlier scanner and runs dry checks.
+Actual assessments, independent health readings and supervised operation
+authority are outstanding. The [qualification interval](production-qualification.md)
+has not started.
 
 ## Isolated verification
 

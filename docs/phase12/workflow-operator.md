@@ -61,5 +61,9 @@ and missing production configuration. All five real plans reloaded successfully.
 Model Runner and Quality Manager registered using deployment inspection and
 eligible discovery. Repeating both registrations left the coordinator database
 byte-identical. Ada Quality, Ada Quality Summary and Improve refused missing
-grants without creating native state. No live initialization or production
-qualification credit is claimed.
+grants without creating native state. After explicit operator authorization, each
+plan was freshly prepared, compared with the export, signed for initialization
+only and verified before application. The owner created all three workflows.
+Fresh existing-state requests captured their native identities. All three
+registrations succeeded through the deployment and discovery checks.
+These grants confer no maintenance, execution or integration authority.
