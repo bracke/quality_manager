@@ -1,3 +1,4 @@
+with Quality_Manager.Production.Reports;
 with Quality_Manager.Production.Metrics;
 with Quality_Manager.Release_Artifacts;
 
@@ -5,12 +6,14 @@ separate (Quality_Manager_Test_Suite.Test_Production)
 procedure Check_Metrics is
    package S renames Quality_Manager.Storage;
    package G renames S.Stages;
+   package Reports renames P.Reports;
    package M renames P.Metrics;
    package A renames Quality_Manager.Release_Artifacts;
    Root : constant String := "/tmp/qualification-metrics";
    Secret : constant String := Root & "/test.key";
    Public : constant String := Root & "/test.pub";
    Path : constant String := Root & "/observations";
+   Report : constant String := Root & "/report.json";
    DB : S.Store;
    Contract : P.Binding := Value;
    Result : R.Operation_Result;
@@ -71,6 +74,30 @@ procedure Check_Metrics is
          Assert (Counts.Projects = 5 and then Counts.Remediations = 30 and then Counts.Days = 7
                  and then Counts.Scheduled_Minutes = 140 and then Counts.Available_Minutes = 133
                  and then Counts.Decision_Digest = Saved.Digest, "derive signed threshold boundary");
+         A.Generate_Keypair (Secret & ".alt", Public & ".alt", Result);
+         Assert (Result.Kind = R.Success, "alternate signer");
+         Reports.Export_Report (DB, Binding, Run, Path, Public, Secret & ".alt", Report, Result);
+         Assert (Result.Kind = R.Integrity_Error and then not Ada.Directories.Exists (Report), "wrong signing key");
+         Reports.Export_Report (DB, Binding, Run, Path, Public, Secret, Report, Result);
+         Assert (Result.Kind = R.Success, "signed export " & R.Message (Result));
+         Reports.Verify_Report (DB, Binding, Run, Path, Public, Report, Result);
+         Assert (Result.Kind = R.Success, "independent signed report verification");
+         Reports.Export_Report (DB, Binding, Run, Path, Public, Secret, Report, Result);
+         Assert (Result.Kind = R.Invalid_Request, "no report overwrite");
+         Ada.Directories.Delete_File (Report & ".sig");
+         Reports.Verify_Report (DB, Binding, Run, Path, Public, Report, Result);
+         Assert (Result.Kind /= R.Success, "missing detached signature");
+         Ada.Text_IO.Create (File, Ada.Text_IO.Out_File, Report);
+         Ada.Text_IO.Put_Line (File, "{}");
+         Ada.Text_IO.Close (File);
+         A.Sign (Report, Secret, Result);
+         Assert (Result.Kind = R.Success, "valid signature over substituted report");
+         Reports.Verify_Report (DB, Binding, Run, Path, Public, Report, Result);
+         Assert (Result.Kind = R.Integrity_Error, "reject a signed substitute");
+      elsif Case_Id = Below then
+         Reports.Export_Report (DB, Binding, Run, Path, Public, Secret, Report & ".below", Result);
+         Assert (Result.Kind = R.Negative_Result and then not Ada.Directories.Exists (Report & ".below"),
+                 "no passing report below threshold");
       end if;
       Ada.Directories.Delete_File (Path & ".sig");
    end Check;

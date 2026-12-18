@@ -413,10 +413,9 @@ package body Quality_Manager.Release_Artifacts is
          Valid := False;
    end Load_Private;
 
-   procedure Sign
-     (Artifact_Path    : String;
-      Private_Key_Path : String;
-      Result           : out Operation_Result) is
+   procedure Sign_Internal
+     (Artifact_Path, Private_Key_Path, Expected_Public_SHA256, Content : String;
+      Result : out Operation_Result) is
       Seed, Public, Derived : Key_Array;
       Digest      : Digest_Array;
       Signature   : Signature_Array;
@@ -431,16 +430,31 @@ package body Quality_Manager.Release_Artifacts is
       Status := CryptoLib.Ed25519.Public_Key_From_Seed (Seed, Derived);
       if Status /= CryptoLib.Errors.Ok or else Derived /= Public then
          Result := Make_Result (Integrity_Error, "private key is inconsistent", "qm.artifact.private-key");
-      elsif not Digest_File (Artifact_Path, Digest) then
+      elsif Expected_Public_SHA256 /= ""
+        and then GNAT.SHA256.Digest (Public_Content (Public)) /= Expected_Public_SHA256
+      then
+         Result := Make_Result (Integrity_Error, "unapproved signing authority", "qm.artifact.signer");
+      elsif Expected_Public_SHA256 = "" and then not Digest_File (Artifact_Path, Digest) then
          Result := Make_Result (Not_Found, "artifact is unavailable or unsafe", "qm.artifact.input");
       else
+         if Expected_Public_SHA256 /= "" then
+            Decode_Hex (GNAT.SHA256.Digest (Content), Digest, Valid);
+            if not Valid then raise Constraint_Error; end if;
+         end if;
          Status := CryptoLib.Ed25519.Sign (Seed, Public, Digest, Signature);
          if Status /= CryptoLib.Errors.Ok then
             Result := Make_Result (Execution_Error, "Ed25519 signing failed", "qm.artifact.sign");
          else
-            Write_New_File
-              (Artifact_Path & ".sig",
-               Signature_Content (Public_Id (Public), Hex (Digest), Hex (Signature)), False, Result);
+            if Expected_Public_SHA256 /= "" then
+               Write_New_File (Artifact_Path, Content, False, Result);
+            else
+               Result := Make_Result (Success);
+            end if;
+            if Result.Kind = Success then
+               Write_New_File
+                 (Artifact_Path & ".sig",
+                  Signature_Content (Public_Id (Public), Hex (Digest), Hex (Signature)), False, Result);
+            end if;
          end if;
       end if;
       CryptoLib.Secure_Wipe.Wipe (Seed'Address, Seed'Length);
@@ -448,7 +462,26 @@ package body Quality_Manager.Release_Artifacts is
       when others =>
          CryptoLib.Secure_Wipe.Wipe (Seed'Address, Seed'Length);
          Result := Make_Result (Execution_Error, "cannot sign artifact", "qm.artifact.sign");
+   end Sign_Internal;
+
+   procedure Sign
+     (Artifact_Path    : String;
+      Private_Key_Path : String;
+      Result           : out Operation_Result) is
+   begin
+      Sign_Internal (Artifact_Path, Private_Key_Path, "", "", Result);
    end Sign;
+
+   procedure Write_Signed
+     (Artifact_Path, Private_Key_Path, Expected_Public_SHA256, Content : String;
+      Result : out Quality_Manager.Results.Operation_Result) is
+   begin
+      if Expected_Public_SHA256'Length /= 64 or else Content'Length = 0 then
+         Result := Make_Result (Invalid_Request);
+         return;
+      end if;
+      Sign_Internal (Artifact_Path, Private_Key_Path, Expected_Public_SHA256, Content, Result);
+   end Write_Signed;
 
    procedure Verify_Internal
      (Artifact_Path   : String;

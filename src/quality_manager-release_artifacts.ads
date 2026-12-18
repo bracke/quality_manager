@@ -12,6 +12,11 @@ package Quality_Manager.Release_Artifacts is
       Private_Key_Path : String;
       Result           : out Quality_Manager.Results.Operation_Result);
 
+   procedure Write_Signed
+     (Artifact_Path, Private_Key_Path, Expected_Public_SHA256, Content : String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Create a new artifact and detached signature over exact caller bytes with the pinned key.
+
    procedure Verify
      (Artifact_Path   : String;
       Public_Key_Path : String;
