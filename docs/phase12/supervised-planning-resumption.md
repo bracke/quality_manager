@@ -22,3 +22,22 @@ A failed attempt needs a new signed grant. The existing producer receipt
 must still match the request, source, assessment policy and toolchain.
 Improve reconciles through the original planning journal. The coordinator
 does not create another assessment or select a run by recency.
+
+## Confirming a terminal producer failure
+
+A history record marked interrupted can belong to a terminal failed operation.
+Consult the producer's assessment-operation status for the original operation.
+Never start a second run under that identity.
+
+A request with an additional final `FAILED_RUN` argument exports a distinct
+21-field `reconcile-failure` request. The signed subject binds the work,
+generation and failed run. Dispatch requires the original executing work,
+queued cycle, coordinator journal and persisted source, policy, toolchain
+and producer bindings. The owner must report the same run in terminal
+failed state with no worker or lease. A live or interrupted operation is refused.
+
+Reconciliation records a single-use event, aborts the invocation and marks
+the work failed. A new signed request can finish the work transition after
+an interruption between those writes. This action neither calls the producer
+to execute or recover nor invokes Improve. A new assessment requires a
+separate signed grant and fresh health observations.

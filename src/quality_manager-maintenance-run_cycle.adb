@@ -146,7 +146,7 @@ procedure Run_Cycle
             return;
          end if;
          Claim_Resumption (To_String (Match));
-         if Result.Kind /= Success then return; end if;
+         if Item.Failed_Run > 0 or else Result.Kind /= Success then return; end if;
       end if;
       if Found then
          Quality_Manager.Scheduler.Enqueue_Work
@@ -276,7 +276,7 @@ procedure Run_Cycle
          return;
       end if;
       Result := Make_Result (Success);
-      if not Dry_Run then
+      if not Dry_Run and then Item.Failed_Run = 0 then
          Execute_Queued_Assessments (Item, Result);
       end if;
       if Result.Kind = Success and then not Dry_Run and then Length (Item.Supervised_Id) = 0 then

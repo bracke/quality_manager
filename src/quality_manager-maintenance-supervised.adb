@@ -45,16 +45,19 @@ package body Quality_Manager.Maintenance.Supervised is
         or else not Production.Hex (To_String (Value.Inspection))
         or else not Production.Hex (To_String (Value.Policy_SHA256))
         or else Length (Value.Source) = 0 or else Length (Value.Policy) = 0 or else Length (Value.Toolchain) = 0
+        or else (Value.Operation = Reconcile_Failure) /= (Value.Failed_Run > 0)
         or else (if Value.Operation = Assess_And_Plan then
                     Length (Value.Model_Id) /= 0 or Length (Value.Work_Id) /= 0 or Value.Work_Generation /= 0
-                 elsif Value.Operation = Resume_Planning then
+                 elsif Value.Operation in Resume_Planning | Reconcile_Failure then
                     Length (Value.Model_Id) /= 0 or not Production.Hex (To_String (Value.Work_Id))
                     or Value.Work_Generation = 0
                  else not Production.Hex (To_String (Value.Model_Id)) or Length (Value.Work_Id) = 0
                    or Value.Work_Generation = 0)
       then return ""; end if;
       return "qm-supervised-v1 " & Value.Operation'Image & " " & Canonical_Digest
-        ([Text_Value ("qm-supervised-v1"), Text_Value (Value.Operation'Image), Field (Value.Coordinator),
+        ([Text_Value ("qm-supervised-v1"),
+          Text_Value (Value.Operation'Image & (if Value.Failed_Run > 0 then Value.Failed_Run'Image else "")),
+          Field (Value.Coordinator),
           Field (Value.Deployment_Id), Field (Value.Config_SHA256), Field (Value.Inspection),
           Field (Value.Project.Quality_Database_Id), Number_Value (Seconds (Value.Project.Quality_Project_Id)),
           Field (Value.Project.Canonical_Path), Field (Value.Native_Id), Number_Value (Value.Revision),
@@ -225,6 +228,7 @@ package body Quality_Manager.Maintenance.Supervised is
                      Settings.Maximum_Task_Seconds, Settings.Remediation_Attempts);
          Configure_Coordinator_Lease (Item, Owner, Generation, Settings.Maximum_Task_Seconds + 300);
          Item.Supervised_Id := To_Unbounded_String (Job);
+         Item.Failed_Run := Value.Failed_Run;
          Item.Resume_Work := Value.Work_Id;
          Item.Resume_Generation := Value.Work_Generation;
          Item.Subject := Value.Project;

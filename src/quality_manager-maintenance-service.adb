@@ -49,7 +49,7 @@ package body Quality_Manager.Maintenance.Service is
         (Data, Doc, Error, (Max_Depth => 5, Max_Length => 65_536, Duplicates => Jsonlib.Parsers.Refuse_Duplicates));
       Require (not Jsonlib.Errors.Failed (Error) and then Doc.Kind (Doc.Root) = D.Object_Value
                and then (Doc.Length (Doc.Root) = Count
-                        or else (Kind = "supervised-request" and then Doc.Length (Doc.Root) = 20))
+                        or else (Kind = "supervised-request" and then Doc.Length (Doc.Root) in 20 .. 21))
                and then Doc.Has_Member (Doc.Root, "schema_version")
                and then Doc.Has_Member (Doc.Root, "kind")
                and then Doc.Kind (Doc.Member (Doc.Root, "schema_version")) = D.Integer_Value
@@ -83,9 +83,15 @@ package body Quality_Manager.Maintenance.Service is
       function Get (Name : String) return M.Text is (To_Unbounded_String (Text (Doc, Name)));
    begin
       Parse (Data, "supervised-request", 18, Doc);
-      if Text (Doc, "action") = "resume-planning" then
-         Require (Doc.Length (Doc.Root) = 20);
-         Value.Operation := M.Resume_Planning;
+      if Text (Doc, "action") in "resume-planning" | "reconcile-failure" then
+         if Text (Doc, "action") = "reconcile-failure" then
+            Require (Doc.Length (Doc.Root) = 21);
+            Value.Operation := M.Reconcile_Failure;
+            Value.Failed_Run := Positive (Number (Doc, "run"));
+         else
+            Require (Doc.Length (Doc.Root) = 20);
+            Value.Operation := M.Resume_Planning;
+         end if;
          Value.Work_Id := Get ("work");
          Value.Work_Generation := Number (Doc, "generation");
       else

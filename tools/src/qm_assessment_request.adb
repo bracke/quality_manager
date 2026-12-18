@@ -114,7 +114,12 @@ procedure QM_Assessment_Request is
       Number ("schema_version", 1);
       Text ("kind", "supervised-request");
       if Job.Work_Generation > 0 then
-         Text ("action", "resume-planning");
+         if Job.Failed_Run > 0 then
+            Text ("action", "reconcile-failure");
+            Number ("run", Seconds (Job.Failed_Run));
+         else
+            Text ("action", "resume-planning");
+         end if;
          Text ("work", To_String (Job.Work_Id));
          Number ("generation", Job.Work_Generation);
       else
@@ -140,10 +145,12 @@ procedure QM_Assessment_Request is
    end Export;
 begin
    C.Set_Exit_Status (C.Failure);
-   Require (C.Argument_Count in 5 | 7,
-            "usage: qm_assessment_request CONFIG DEPLOYMENT EVIDENCE QUALITY_UUID PROJECT_ROOT [WORK GENERATION]");
-   if C.Argument_Count = 7 then
-      Job.Operation := M.Resume_Planning;
+   Require (C.Argument_Count in 5 | 7 .. 8,
+            "usage: qm_assessment_request CONFIG DEPLOYMENT EVIDENCE QUALITY_UUID PROJECT_ROOT" &
+            " [WORK GENERATION [FAILED_RUN]]");
+   if C.Argument_Count >= 7 then
+      Job.Operation := (if C.Argument_Count = 8 then M.Reconcile_Failure else M.Resume_Planning);
+      if C.Argument_Count = 8 then Job.Failed_Run := Positive'Value (C.Argument (8)); end if;
       Job.Work_Id := To_Unbounded_String (C.Argument (6));
       Job.Work_Generation := Seconds'Value (C.Argument (7));
    end if;

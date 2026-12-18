@@ -158,6 +158,7 @@ private
       Lease_Seconds : Positive := 3_900;
       Outcome_Unknown : Boolean := False;
       Supervised_Id, Expected_Source, Expected_Policy, Expected_Toolchain : Ada.Strings.Unbounded.Unbounded_String;
+      Failed_Run : Natural := 0;
       Resume_Work : Ada.Strings.Unbounded.Unbounded_String;
       Resume_Generation : Interfaces.Unsigned_64 := 0;
       Subject : Quality_Manager.Identities.Project_Key :=

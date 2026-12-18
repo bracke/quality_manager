@@ -133,6 +133,19 @@ begin
       begin
          Grant.Work_Generation := 2;
          Assert (Resume /= M.Document (Grant), "generation substitution changes grant");
+         Grant.Operation := M.Reconcile_Failure;
+         Assert (M.Document (Grant) = "", "failure reconciliation requires the exact run");
+         Grant.Failed_Run := 4;
+         declare
+            Receipt : constant String := M.Document (Grant);
+         begin
+            Assert (Receipt'Length > 64 and then Receipt /= Resume, "separate signed failure action");
+            Grant.Failed_Run := 5;
+            Assert (M.Document (Grant) /= Receipt, "failure action binds the exact run");
+         end;
+         Grant.Operation := M.Resume_Planning;
+         Assert (M.Document (Grant) = "", "planning refuses a failure identity");
+         Grant.Failed_Run := 0;
          Grant.Model_Id := Id ("model");
          Assert (M.Document (Grant) = "", "planning cannot request model execution");
       end;
