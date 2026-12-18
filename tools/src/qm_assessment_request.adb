@@ -113,7 +113,13 @@ procedure QM_Assessment_Request is
       Doc.Set_Root (Doc.New_Object);
       Number ("schema_version", 1);
       Text ("kind", "supervised-request");
-      Text ("action", "assess-and-plan");
+      if Job.Work_Generation > 0 then
+         Text ("action", "resume-planning");
+         Text ("work", To_String (Job.Work_Id));
+         Number ("generation", Job.Work_Generation);
+      else
+         Text ("action", "assess-and-plan");
+      end if;
       Text ("database", To_String (Job.Project.Quality_Database_Id));
       Number ("project", Seconds (Job.Project.Quality_Project_Id));
       Text ("path", To_String (Job.Project.Canonical_Path));
@@ -134,7 +140,13 @@ procedure QM_Assessment_Request is
    end Export;
 begin
    C.Set_Exit_Status (C.Failure);
-   Require (C.Argument_Count = 5, "usage: qm_assessment_request CONFIG DEPLOYMENT EVIDENCE QUALITY_UUID PROJECT_ROOT");
+   Require (C.Argument_Count in 5 | 7,
+            "usage: qm_assessment_request CONFIG DEPLOYMENT EVIDENCE QUALITY_UUID PROJECT_ROOT [WORK GENERATION]");
+   if C.Argument_Count = 7 then
+      Job.Operation := M.Resume_Planning;
+      Job.Work_Id := To_Unbounded_String (C.Argument (6));
+      Job.Work_Generation := Seconds'Value (C.Argument (7));
+   end if;
    Job.Config_SHA256 := To_Unbounded_String (Config_Hash);
    Quality_Manager.Config.Load_Production (C.Argument (1), C.Argument (2), Settings, Status);
    Check;

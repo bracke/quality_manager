@@ -47,6 +47,9 @@ package body Quality_Manager.Maintenance.Supervised is
         or else Length (Value.Source) = 0 or else Length (Value.Policy) = 0 or else Length (Value.Toolchain) = 0
         or else (if Value.Operation = Assess_And_Plan then
                     Length (Value.Model_Id) /= 0 or Length (Value.Work_Id) /= 0 or Value.Work_Generation /= 0
+                 elsif Value.Operation = Resume_Planning then
+                    Length (Value.Model_Id) /= 0 or not Production.Hex (To_String (Value.Work_Id))
+                    or Value.Work_Generation = 0
                  else not Production.Hex (To_String (Value.Model_Id)) or Length (Value.Work_Id) = 0
                    or Value.Work_Generation = 0)
       then return ""; end if;
@@ -98,7 +101,7 @@ package body Quality_Manager.Maintenance.Supervised is
            or else O.Revision (Preferences) /= Value.Revision or else O.Native_Identity (Preferences) /= Value.Native_Id
            or else Effective.Digest /= Value.Policy_SHA256
            or else Effective.Permissions (Policies.Run_Quality_Check) /= Policies.Allowed
-           or else (Value.Operation = Assess_And_Plan
+           or else (Value.Operation /= Execute_Approved
                     and then Effective.Permissions (Policies.Use_Planning_Model) = Policies.Denied)
            or else (Value.Operation = Execute_Approved
                     and then Effective.Permissions (Policies.Execute_Isolated_Changes) = Policies.Denied)
@@ -222,6 +225,8 @@ package body Quality_Manager.Maintenance.Supervised is
                      Settings.Maximum_Task_Seconds, Settings.Remediation_Attempts);
          Configure_Coordinator_Lease (Item, Owner, Generation, Settings.Maximum_Task_Seconds + 300);
          Item.Supervised_Id := To_Unbounded_String (Job);
+         Item.Resume_Work := Value.Work_Id;
+         Item.Resume_Generation := Value.Work_Generation;
          Item.Subject := Value.Project;
          Item.Expected_Source := Value.Source;
          Item.Expected_Policy := Value.Policy;

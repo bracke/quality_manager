@@ -122,6 +122,24 @@ begin
       Grant.Expires := 3_601;
       Base := To_Unbounded_String (M.Document (Grant));
       Assert (Length (Base) > 64, "complete assessment grant");
+      Grant.Operation := M.Resume_Planning;
+      Assert (M.Document (Grant) = "", "resumption requires exact work");
+      Grant.Work_Id := Id ("measured");
+      Assert (M.Document (Grant) = "", "resumption requires a generation");
+      Grant.Work_Generation := 1;
+      Assert (M.Document (Grant)'Length > 64 and then Base /= M.Document (Grant), "distinct planning grant");
+      declare
+         Resume : constant String := M.Document (Grant);
+      begin
+         Grant.Work_Generation := 2;
+         Assert (Resume /= M.Document (Grant), "generation substitution changes grant");
+         Grant.Model_Id := Id ("model");
+         Assert (M.Document (Grant) = "", "planning cannot request model execution");
+      end;
+      Grant.Operation := M.Assess_And_Plan;
+      Grant.Model_Id := Null_Unbounded_String;
+      Grant.Work_Id := Null_Unbounded_String;
+      Grant.Work_Generation := 0;
       Grant.Revision := 2;
       Assert (Base /= M.Document (Grant), "onboarding substitution changes grant");
       Grant.Expires := 3_602;

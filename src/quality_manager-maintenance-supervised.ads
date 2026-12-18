@@ -6,7 +6,7 @@ with Quality_Manager.Storage;
 --  Single-project supervised maintenance for a trusted deployment driver.
 package Quality_Manager.Maintenance.Supervised is
    subtype Text is Ada.Strings.Unbounded.Unbounded_String;
-   type Action is (Assess_And_Plan, Execute_Approved);
+   type Action is (Assess_And_Plan, Resume_Planning, Execute_Approved);
    type Request is record
       Operation : Action := Assess_And_Plan;
       Project : Identities.Project_Key;
@@ -15,6 +15,7 @@ package Quality_Manager.Maintenance.Supervised is
       Revision, Work_Generation, Issued, Expires : Interfaces.Unsigned_64 := 0;
    end record;
    --  Revision fences the onboarding record. Execution requires the exact queued work and model.
+   --  Planning resumption binds a measured work identity and generation without an execution model.
    --  Source, Policy and Toolchain bind the owner assessment plan.
 
    function Document (Value : Request) return String;

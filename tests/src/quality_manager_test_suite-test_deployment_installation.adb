@@ -587,6 +587,15 @@ begin
          Numeric (Input, "issued", Job.Issued);
          Numeric (Input, "expires", Job.Expires);
          Correct := To_Unbounded_String (Jsonlib.Serializers.To_String (Input));
+         Text (Input, "action", "resume-planning");
+         Write (Folder & "/request.json", Input);
+         Tick (Pin);
+         Assert (Result.Kind = Quality_Manager.Results.Integrity_Error, "resume requires work and generation");
+         Text (Input, "work", GNAT.SHA256.Digest ("measured"));
+         Numeric (Input, "generation", 0);
+         Write (Folder & "/request.json", Input);
+         Tick (Pin);
+         Assert (Result.Kind = Quality_Manager.Results.Integrity_Error, "resume refuses zero generation");
          Text (Input, "action", "execute-approved");
          Text (Input, "model", GNAT.SHA256.Digest ("model"));
          Text (Input, "work_id", "work");

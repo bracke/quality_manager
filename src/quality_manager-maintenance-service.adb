@@ -48,7 +48,8 @@ package body Quality_Manager.Maintenance.Service is
       Jsonlib.Parsers.Parse
         (Data, Doc, Error, (Max_Depth => 5, Max_Length => 65_536, Duplicates => Jsonlib.Parsers.Refuse_Duplicates));
       Require (not Jsonlib.Errors.Failed (Error) and then Doc.Kind (Doc.Root) = D.Object_Value
-               and then Doc.Length (Doc.Root) = Count
+               and then (Doc.Length (Doc.Root) = Count
+                        or else (Kind = "supervised-request" and then Doc.Length (Doc.Root) = 20))
                and then Doc.Has_Member (Doc.Root, "schema_version")
                and then Doc.Has_Member (Doc.Root, "kind")
                and then Doc.Kind (Doc.Member (Doc.Root, "schema_version")) = D.Integer_Value
@@ -82,8 +83,15 @@ package body Quality_Manager.Maintenance.Service is
       function Get (Name : String) return M.Text is (To_Unbounded_String (Text (Doc, Name)));
    begin
       Parse (Data, "supervised-request", 18, Doc);
-      Require (Text (Doc, "action") = "assess-and-plan");
-      Value.Operation := M.Assess_And_Plan;
+      if Text (Doc, "action") = "resume-planning" then
+         Require (Doc.Length (Doc.Root) = 20);
+         Value.Operation := M.Resume_Planning;
+         Value.Work_Id := Get ("work");
+         Value.Work_Generation := Number (Doc, "generation");
+      else
+         Require (Doc.Length (Doc.Root) = 18 and then Text (Doc, "action") = "assess-and-plan");
+         Value.Operation := M.Assess_And_Plan;
+      end if;
       Value.Project := (Get ("database"), Positive (Number (Doc, "project")), Get ("path"));
       Value.Coordinator := Get ("coordinator");
       Value.Deployment_Id := Get ("deployment");

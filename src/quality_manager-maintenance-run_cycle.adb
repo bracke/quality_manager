@@ -113,6 +113,8 @@ procedure Run_Cycle
       Result := Quality_Manager.Scheduler.Last_Result (Item.Queue.all);
    end Save_Assessment_Work;
 
+   procedure Claim_Resumption (Work_Key : String) is separate;
+
    procedure Reuse_Assessment_Work
      (Project : Quality_Manager.Identities.Project_Key; Found : out Boolean) is
       Match : Unbounded_String;
@@ -129,7 +131,7 @@ procedure Run_Cycle
                     (Integrity_Error, "project has multiple pending assessments", "qm.maintenance.assessment-pending");
                   return;
                end if;
-               if Length (Item.Supervised_Id) > 0 then
+               if Length (Item.Supervised_Id) > 0 and then Item.Resume_Work /= Work.Entity_Key then
                   Result := Make_Result (Not_Ready, "another assessment requires reconciliation");
                   return;
                end if;
@@ -138,6 +140,14 @@ procedure Run_Cycle
          end if;
       end loop;
       Found := Length (Match) > 0;
+      if Length (Item.Resume_Work) > 0 then
+         if not Found then
+            Result := Make_Result (Not_Ready, "requested assessment is no longer pending");
+            return;
+         end if;
+         Claim_Resumption (To_String (Match));
+         if Result.Kind /= Success then return; end if;
+      end if;
       if Found then
          Quality_Manager.Scheduler.Enqueue_Work
            (Item.Queue.all, To_String (Match), "quality-project:" &
@@ -183,6 +193,10 @@ procedure Run_Cycle
                return;
             end if;
          end loop;
+      end if;
+      if Length (Item.Resume_Work) > 0 then
+         Reuse_Assessment_Work (Project, Reused);
+         return;
       end if;
       Read_Project_Observation (Item.Database.all, Project, Project_Record, Result);
       if Result.Kind = Success then
