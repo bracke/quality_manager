@@ -655,6 +655,12 @@ package body Quality_Manager.Releases is
          Result := Make_Result (Execution_Error, "cannot write release evidence", "qm.release.export");
    end Write_File;
 
+   procedure Read_Evidence
+     (Item : in out Context; Release_Id : String;
+      Expected : access constant Quality_Manager.Maintenance.Evidence_Identity;
+      Verified_Bundle : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result) is separate;
+
    procedure Export_Evidence
      (Item        : in out Context;
       Release_Id  : String;

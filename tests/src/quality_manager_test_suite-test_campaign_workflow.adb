@@ -1,3 +1,4 @@
+with Quality_Manager.Production.Workflows;
 separate (Quality_Manager_Test_Suite)
 procedure Test_Campaign_Workflow (Item : in out Fixture) is
    pragma Unreferenced (Item);
@@ -202,6 +203,31 @@ begin
      (Result.Kind = Quality_Manager.Results.Success and then Found
       and then To_String (Shared) = "work:shared-campaign",
       "campaign attaches to compatible active remediation instead of duplicating execution");
+   declare
+      package W renames Quality_Manager.Production.Workflows;
+      use type W.Action;
+      Next : W.Action;
+      Reference : Unbounded_String;
+      Source : constant Unbounded_String := To_Unbounded_String ("integrated-source");
+      Policy : constant Unbounded_String := To_Unbounded_String ("policy");
+      Tool : constant Unbounded_String := To_Unbounded_String ("toolchain");
+      Current : Quality_Manager.Maintenance.Evidence_Identity :=
+        (4, True, Source, Source, Policy, Policy, Tool, Tool, False);
+      procedure Inspect (Key : String) is
+      begin
+         W.Observe (Store'Unchecked_Access, Current, Key, "", Next, Reference, Result);
+      end Inspect;
+   begin
+      Inspect ("global:coverage");
+      Assert (Next = W.Follow_Work and then Reference = Shared, "qualification follows shared work");
+      Inspect ("other");
+      Assert (Next = W.Await_Campaign and then Length (Reference) = 0, "missing work cannot dispatch");
+      Inspect ("");
+      Assert (Next = W.Hold and then Result.Kind = Quality_Manager.Results.Invalid_Request, "missing selector");
+      Current.Refresh_Due := True;
+      Inspect ("global:coverage");
+      Assert (Next = W.Refresh_Assessment, "maintenance invalidation precedes campaign selection");
+   end;
    Quality_Manager.Campaigns.Pause (Context, "coverage-90", Result);
    Assert (Result.Kind = Quality_Manager.Results.Success, "campaign pauses without rewriting baselines");
    Quality_Manager.Campaigns.Resume (Context, "coverage-90", Result);
@@ -388,4 +414,3 @@ exception
       Cleanup;
       raise;
 end Test_Campaign_Workflow;
-

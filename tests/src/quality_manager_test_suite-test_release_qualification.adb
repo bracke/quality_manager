@@ -1,3 +1,4 @@
+with Quality_Manager.Production.Workflows;
 with QM_Storage_Faults;
 
 separate (Quality_Manager_Test_Suite)
@@ -686,6 +687,33 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          and then Ada.Strings.Fixed.Index
            (To_String (Candidate.Payload), """source_digest"":""integrated-source""") > 0,
          "release remediation creates and qualifies an exact new candidate generation");
+      declare
+         package W renames Quality_Manager.Production.Workflows;
+         use type W.Action;
+         Next : W.Action;
+         Reference : Unbounded_String;
+         Source : constant Unbounded_String := To_Unbounded_String ("integrated-source");
+         Policy : constant Unbounded_String := To_Unbounded_String ("policy");
+         Tool : constant Unbounded_String := To_Unbounded_String ("toolchain");
+         Current : Quality_Manager.Maintenance.Evidence_Identity :=
+           (4, True, Source, Source, Policy, Policy, Tool, Tool, False);
+         First : Unbounded_String;
+         procedure Inspect is
+         begin
+            W.Observe (Store'Unchecked_Access, Current, "", To_String (Remediation_Id), Next, Reference, Result);
+         end Inspect;
+      begin
+         Inspect;
+         Assert (Next = W.Review_Evidence and then Quality_Manager.Production.Hex (To_String (Reference)),
+                 "qualification resolves verification " & Quality_Manager.Results.Message (Result));
+         First := Reference;
+         Inspect;
+         Assert (Reference = First, "same release evidence on replay");
+         Current.Previous_Policy := Source;
+         Current.Current_Policy := Source;
+         Inspect;
+         Assert (Next = W.Hold and then Result.Kind = Quality_Manager.Results.Stale_Evidence, "changed policy");
+      end;
       for Ambiguous in Boolean loop
          declare
             Copy_Store : aliased Quality_Manager.Storage.Store;
@@ -914,4 +942,3 @@ exception
       Cleanup;
       raise;
 end Test_Release_Qualification;
-

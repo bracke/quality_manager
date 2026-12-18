@@ -66,6 +66,13 @@ package Quality_Manager.Releases is
    --  @field Diagnostic Diagnostic.
    --  @field Bundle_Digest Bundle Digest.
 
+   procedure Read_Evidence
+     (Item : in out Context; Release_Id : String;
+      Expected : access constant Quality_Manager.Maintenance.Evidence_Identity;
+      Verified_Bundle : out Ada.Strings.Unbounded.Unbounded_String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Resolve qualified evidence without writing files or creating missing provenance.
+
    procedure Initialize
      (Item  : out Context;
       Store : Quality_Manager.Scheduler.Store_Access);
