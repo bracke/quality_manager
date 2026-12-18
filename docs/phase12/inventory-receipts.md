@@ -88,9 +88,13 @@ requires TASK-052 generation 1 INV-000056 and the exact admission audit.
 The [explanation](resource-explanations.md) audit for TASK-12D-13 (TASK-054)
 requires TASK-053 generation 1 INV-000057 and the exact deferral audit.
 
+The [health](service-health.md) audit for TASK-12D-14 (TASK-055)
+requires TASK-054 generation 1 INV-000058 and TASK-048 generation 1 INV-000052.
+Keep both the explanation and controls audits available.
+
 Substitute `backup`, `dependency`, `publication`, `graph`, `schedule`,
 `algorithms`, `restore`, `invalidation`, `drill`, `overlay`, `downstream`, `scheduling`, `reports`, `orchestration`,
-`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability`, `estimate`, `reservation`, `admission`, `deferral` or `explanation` for NAME.
+`notification`, `inbox`, `delivery`, `local`, `transport`, `summary`, `controls`, `capability`, `estimate`, `reservation`, `admission`, `deferral`, `explanation` or `health` for NAME.
 Run from the programme root using the qualified sibling checkouts under
 `/home/bent/Projekte/Ada`.
 

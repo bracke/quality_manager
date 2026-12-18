@@ -29,7 +29,8 @@ package body Inventory_Audits is
          when Reservation_Review => "TASK-051",
          when Admission_Review => "TASK-052",
          when Deferral_Review => "TASK-053",
-         when Explanation_Review => "TASK-054");
+         when Explanation_Review => "TASK-054",
+         when Health_Review => "TASK-055");
    type Review_List is array (Positive range <>) of Review;
    Chain : constant Review_List :=
      [Dependency_Review, Graph_Review, Algorithms_Review, Invalidation_Review,
@@ -56,6 +57,7 @@ package body Inventory_Audits is
    function Proof_Path (K : Review) return String is ("docs/phase12/" & Label (K) & "-inventory-proof.json");
    function Frozen (K : Review) return String is
      (if K = Drill_Review then "b933679c0a4466a974a99aa524d14c4c2acbb82c787059720ffcf7b01f7cecfb"
+      elsif K = Health_Review then "89f98e5a428e9c85563ca3cf3611c32d1ad08ce37601519239dbb0d0f1bb9f5f"
       elsif K = Explanation_Review then "287480178a45bd6bf3045484c376ca84d7aee4f1f20f59481f1574f7ef77954f"
       elsif K = Deferral_Review then "908b42d027b66c62e285435653db9e910e20e8c7c12eb6dc5b19ac684ea36a5a"
       elsif K = Admission_Review then "2487e1b73607c88b84e2e520db74bbb0898a52a19b5218b858c37dff39d9e5ba"
@@ -107,7 +109,8 @@ package body Inventory_Audits is
          when Reservation_Review => Id (Estimate_Review),
          when Admission_Review => Id (Reservation_Review),
          when Deferral_Review => Id (Admission_Review),
-         when Explanation_Review => Id (Deferral_Review));
+         when Explanation_Review => Id (Deferral_Review),
+         when Health_Review => Id (Explanation_Review));
    function Prior_Audit (K : Review) return String is
      (case K is
          when Backup_Review => Snapshot_Document, when Dependency_Review => Safety_Document,
@@ -133,7 +136,8 @@ package body Inventory_Audits is
          when Reservation_Review => Audit (Estimate_Review),
          when Admission_Review => Audit (Reservation_Review),
          when Deferral_Review => Audit (Admission_Review),
-         when Explanation_Review => Audit (Deferral_Review));
+         when Explanation_Review => Audit (Deferral_Review),
+         when Health_Review => Audit (Explanation_Review));
    function Prior_Call (K : Review) return String is
      (case K is
          when Backup_Review => "INV-000030", when Dependency_Review => "INV-000022",
@@ -159,7 +163,8 @@ package body Inventory_Audits is
          when Reservation_Review => "INV-000054",
          when Admission_Review => "INV-000055",
          when Deferral_Review => "INV-000056",
-         when Explanation_Review => "INV-000057");
+         when Explanation_Review => "INV-000057",
+         when Health_Review => "INV-000058");
    function Binding (K : Review) return String is
      (Id (K) & " " & Key (K) & " " & Prior (K) & " " & Prior_Call (K)
       & " production_credit=false activation_authorized=false");
@@ -233,6 +238,10 @@ package body Inventory_Audits is
              and then Field ("coverage_sha256") = GNAT.SHA256.Digest (Summary), "changed qualification evidence");
       if K in Drill_Review | Overlay_Review | Downstream_Review | Scheduling_Review | Reports_Review then
          Producer ("ada_quality");
+      end if;
+      if K = Health_Review then
+         Check (Field ("controls_audit_sha256") = GNAT.SHA256.Digest (Read_Text (Audit (Controls_Review))),
+                "changed notification controls audit");
       end if;
       if K = Capability_Review then
          Producer ("hostkit");
@@ -308,6 +317,7 @@ package body Inventory_Audits is
                     when Admission_Review => "scheduler",
                     when Deferral_Review => "restart",
                     when Explanation_Review => "decision",
+                    when Health_Review => "model",
                     when Restore_Review => "restore", when Invalidation_Review => "mutable",
                     when Schedule_Review => "retention", when Algorithms_Review => "closure", when others => "git"),
                 (case K is
@@ -328,6 +338,7 @@ package body Inventory_Audits is
                     when Admission_Review => "capacity",
                     when Deferral_Review => "cancel",
                     when Explanation_Review => "status",
+                    when Health_Review => "integrity",
                     when Restore_Review => "staging", when Invalidation_Review => "archive",
                     when Schedule_Review => "prun", when Algorithms_Review => "cycle",
                     when Backup_Review => "uuid", when Publication_Review => "manifest", when others => "mutable"),
@@ -349,6 +360,7 @@ package body Inventory_Audits is
                     when Admission_Review => "worker",
                     when Deferral_Review => "fence",
                     when Explanation_Review => "reservation",
+                    when Health_Review => "assessment",
                     when Restore_Review => "identity", when Invalidation_Review => "evidence",
                     when Schedule_Review => "preview", when Algorithms_Review => "reverse",
                     when Backup_Review => "candidate", when Publication_Review => "atomic", when others => "archive")])
@@ -503,7 +515,8 @@ package body Inventory_Audits is
             when Reservation_Review => Kind (Estimate_Review),
             when Admission_Review => Kind (Reservation_Review),
             when Deferral_Review => Kind (Admission_Review),
-            when Explanation_Review => Kind (Deferral_Review));
+            when Explanation_Review => Kind (Deferral_Review),
+            when Health_Review => Kind (Explanation_Review));
       Required_Key : constant String :=
         (case K is
             when Backup_Review => "TASK-027", when Dependency_Review => "TASK-019",
@@ -529,7 +542,8 @@ package body Inventory_Audits is
             when Reservation_Review => Key (Estimate_Review),
             when Admission_Review => Key (Reservation_Review),
             when Deferral_Review => Key (Admission_Review),
-            when Explanation_Review => Key (Deferral_Review));
+            when Explanation_Review => Key (Deferral_Review),
+            when Health_Review => Key (Explanation_Review));
       procedure Prerequisites is
 
          Task_Definition : F.Records.Item;
@@ -547,7 +561,8 @@ package body Inventory_Audits is
                Check (F.Records.Get (Task_Definition, "kind") in "phase12_program" | Kind (K),
                       "inventory admission cannot replace an unrelated task kind");
                Check (F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")).Length =
-                        (if K = Drill_Review then 4 elsif K in Notification_Review | Capability_Review then 2
+                        (if K = Drill_Review then 4 elsif K in Notification_Review | Capability_Review
+                         | Health_Review then 2
                          elsif K = Orchestration_Review then Chain'Length else 1),
                       "inventory audit must retain the completed native owner prerequisite");
                for Dependency of F.Lines_Of (F.Records.Get (Task_Definition, "depends_on")) loop
@@ -555,6 +570,7 @@ package body Inventory_Audits is
                          "inventory audit waits for an incomplete native owner audit");
                   declare
                      Definition : F.Records.Item;
+                     Controls : constant Boolean := K = Health_Review and then Dependency = Key (Controls_Review);
                      Configuration : constant Boolean :=
                        K in Notification_Review | Capability_Review and then Dependency = "TASK-020";
                      Service : constant Boolean := K = Drill_Review and then Dependency = "TASK-023";
@@ -566,25 +582,30 @@ package body Inventory_Audits is
                        (if K = Downstream_Review or else Part = Overlay_Review then "2" else "1");
                      Expected_Key : constant String :=
                        (if Configuration then "TASK-020"
+                        elsif Controls then Key (Controls_Review)
                         elsif K = Orchestration_Review then Key (Part)
                         elsif Service or Onboarding or Schedule then Dependency else Required_Key);
                      Expected_Id : constant String :=
                        (if Configuration then Config_Id
+                        elsif Controls then Id (Controls_Review)
                         elsif K = Orchestration_Review then Id (Part)
                         elsif Service then Service_Id elsif Onboarding then Onboarding_Id
                         elsif Schedule then Id (Schedule_Review) else Prior (K));
                      Expected_Kind : constant String :=
                        (if Configuration then Config_Kind
+                        elsif Controls then Kind (Controls_Review)
                         elsif K = Orchestration_Review then Kind (Part)
                         elsif Service then Service_Kind elsif Onboarding then Onboarding_Kind
                         elsif Schedule then Kind (Schedule_Review) else Required_Kind);
                      Expected_Audit : constant String :=
                        (if Configuration then Config_Document
+                        elsif Controls then Audit (Controls_Review)
                         elsif K = Orchestration_Review then Audit (Part)
                         elsif Service then Service_Document elsif Onboarding then Onboarding_Document
                         elsif Schedule then Audit (Schedule_Review) else Prior_Audit (K));
                      Expected_Call : constant String :=
                        (if Configuration then "INV-000023"
+                        elsif Controls then "INV-000052"
                         elsif K = Orchestration_Review then Completed_Call (Part)
                         elsif Service then "INV-000026" elsif Onboarding then "INV-000029"
                         elsif Schedule then "INV-000035" else Prior_Call (K));
@@ -764,6 +785,8 @@ package body Inventory_Audits is
             elsif K = Publication_Review then "Explain manifest checks, Git evidence, SHA-256 and atomic rename. "
             elsif K = Graph_Review then "Explain mutable Git, archive identities, SHA-256 and generation evidence. "
             elsif K = Drill_Review then "Explain discovery, assessment, restore replay and SHA-256 evidence. "
+            elsif K = Health_Review then
+              "Use the words model, integrity, assessment, production, evidence and SHA-256. Explain the checks. "
             elsif K = Explanation_Review then
               "Use the words decision, status, reservation, production, evidence and SHA-256. Explain the checks. "
             elsif K = Deferral_Review then
