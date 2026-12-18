@@ -1,3 +1,4 @@
+with Quality_Manager.Storage.Inbox;
 with GNAT.OS_Lib;
 with Hostkit.Process;
 with Hostkit.Host;
@@ -80,5 +81,56 @@ begin
       OS.Wait_Process (Other, Done);
       Assert (Done and then Child = Other and then Probe.Diagnosis = Gone and then Probe.Check.State = Failed,
               "fresh heartbeat cannot mask a stopped process");
+      declare
+         package B renames Quality_Manager.Storage.Inbox;
+         package S renames Quality_Manager.Storage;
+         package Q renames Quality_Manager.Scheduler;
+         Root : constant String := "/tmp/qm-test-independent-supervision";
+         DB : aliased S.Store;
+         Alerts : S.Store;
+         Queue : Q.Scheduler_Type;
+         Status : R.Operation_Result;
+         Ids : B.Identifiers.Vector;
+         Incident : B.Message;
+         Current : Snapshot := Value;
+         Assessment_View : Report;
+         Sample : constant Observation := Probe;
+      begin
+         if Ada.Directories.Exists (Root) then Ada.Directories.Delete_Tree (Root); end if;
+         Ada.Directories.Create_Directory (Root);
+         S.Open (DB, Root & "/coordinator.db", True, Status);
+         Assert (Status.Kind = R.Success, "supervision fixture");
+         S.Open (Alerts, Root & "/alerts.db", True, Status);
+         Assert (Status.Kind = R.Success, "alert store");
+         Q.Initialize (Queue);
+         Q.Configure (Queue, DB'Unchecked_Access);
+         Q.Require_Capacity (Queue);
+         Current.Store_Id := To_Unbounded_String (S.Identity (DB));
+         Expected.Store_Id := Current.Store_Id;
+         Beat.Source := Expected;
+         Current.Checks := [others => (Available, Sample.Check.Observed, Id)];
+         Current.Checks (Coordinator) := Inspect (Policy, S.Identity (DB), Expected, Beat).Check;
+         Assert (Current.Checks (Coordinator).State = Failed, "independent failure evidence");
+         Q.Apply_Health (Queue, Alerts, Policy, Current, Assessment_View, Status);
+         Assert (Status.Kind = R.Success and then Assessment_View.Status = Unavailable
+                 and then Assessment_View.Independent_Assessment and then Q.Is_Stopping (Queue), "failed supervisor");
+         S.Close (Alerts, Status);
+         S.Open (Alerts, Root & "/alerts.db", True, Status, Require_Existing => True);
+         Q.Apply_Health (Queue, Alerts, Policy, Current, Assessment_View, Status);
+         Assert (Status.Kind = R.Success, "replay incident");
+         B.Pending (Alerts, Ids, 2, Status);
+         Assert (Status.Kind = R.Success and then Natural (Ids.Length) = 1, "incident lost or duplicated");
+         B.Inspect (Alerts, Ids.First_Element, Incident, Status);
+         Assert (Status.Kind = R.Success and then Index (Incident.Evidence, "COORDINATOR=") > 0,
+                 "missing independent failure evidence");
+         Current.Checks (State_Integrity).State := Failed;
+         Q.Apply_Health (Queue, Alerts, Policy, Current, Assessment_View, Status);
+         Assert (Status.Kind = R.Success and then Assessment_View.Status = Unsafe, "unsafe transition");
+         B.Pending (Alerts, Ids, 2, Status);
+         Assert (Status.Kind = R.Success and then Natural (Ids.Length) = 2, "integrity transition lost");
+         Q.Shutdown (Queue);
+         S.Close (DB, Status);
+         S.Close (Alerts, Status);
+      end;
    end;
 end Test_Health;
