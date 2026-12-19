@@ -25,7 +25,7 @@ package body Quality_Manager.Planning is
    use Quality_Manager.Results;
 
    Maximum_JSON     : constant Positive := 16 * 1_024 * 1_024;
-   Maximum_Tasks    : constant Positive := 256;
+   Maximum_Tasks    : constant Positive := 1_024;
    Maximum_Findings : constant Positive := 10_000;
 
    package String_Vectors is new Ada.Containers.Indefinite_Vectors

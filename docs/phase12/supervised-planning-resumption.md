@@ -44,11 +44,12 @@ separate signed grant and fresh health observations.
 
 ## Planning capacity
 
-Improve assessment 9 produced 114 proposed tasks when reproduced against a
-disposable copy of the databases. The operator approved a maximum of 256
-tasks per plan, 256 MiB per file and 1 GiB total for working source
-fingerprints. Set these three values in the deployment's Improve configuration.
-Keep the repository defaults unchanged.
+Model Runner assessment 7 contained 4,755 findings. Grouping by indicator,
+rule and file with at most 50 findings per task gives an estimate of 922
+groups before investigation tasks and deduplication. The approved ceiling
+is 1,024 tasks per plan. Keep the 256 MiB per file and 1 GiB total limits
+for working source fingerprints. Set these values in the deployment's
+Improve configuration. Keep the repository defaults unchanged.
 
 ```toml
 [quality]
@@ -56,15 +57,22 @@ maximum_source_file_bytes = 268435456
 maximum_source_total_bytes = 1073741824
 
 [planning]
-maximum_tasks_per_plan = 256
+maximum_tasks_per_plan = 1024
 ```
 
 Merge the values into their existing sections. Preserve mandatory review
 and the existing limits on findings and response bytes. The coordinator
-rejects an empty plan or more than 256 tasks before saving any task.
+rejects an empty plan or more than 1,024 tasks before saving any task.
 Every accepted task still requires its own approval. A source tree larger
 than the fingerprint limits remains blocked. Never omit authored files
 based on a nested directory name.
+
+For the shared Ada Quality deployment policy, set `process_timeout_seconds`
+to 1800 and `maximum_output_bytes` to 8388608. Run 7 reached the 600-second
+limit during compilation and tests. GNATdoc produced 4,387,705 bytes.
+Retain the coverage threshold and all other quality checks. A policy change
+requires fresh assessments before qualification. Never transfer an earlier
+approval to a new source or policy fingerprint.
 
 An assessment can finish while planning remains unresolved. A capacity
 deferral before dispatch creates no assessment cycle. Check the original

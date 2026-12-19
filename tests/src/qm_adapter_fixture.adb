@@ -253,7 +253,7 @@ procedure QM_Adapter_Fixture is
                   """dry_run"":false,""stored"":true,""tasks"":[1");
                --  Malformed elements distinguish reaching task validation from refusing the array size.
                if Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-boundary") > 0 then
-                  for Index in 2 .. 256 loop
+                  for Index in 2 .. 1_024 loop
                      Ada.Text_IO.Put (",1");
                   end loop;
                   if Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-boundary-over") > 0 then
