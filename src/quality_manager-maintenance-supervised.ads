@@ -26,7 +26,12 @@ package Quality_Manager.Maintenance.Supervised is
    procedure Run
      (Value : Request; Config_Path, Evidence_Path, Grant_Path, Public_Path, Trusted_Key_SHA256 : String;
       Global : Policies.Policy_Set; Checks : Health.Snapshot; Demand : Storage.Capacity_Request;
-      Alerts : in out Storage.Store; Result : out Results.Operation_Result);
+      Alerts : in out Storage.Store; Result : out Results.Operation_Result;
+      Collect : access procedure
+        (Reading : out Health.Snapshot; Cost : out Storage.Capacity_Request;
+         Status : out Results.Operation_Result) := null);
    --  Require independent operator trust, current onboarding, health and a capacity reservation.
    --  The driver supplies authoritative observations separately from the grant. Never integrates changes.
+   --  Collect optionally supplies signed observations after deployment inspection, before opening
+   --  the coordinator store. A failed collection cannot fall back to earlier samples.
 end Quality_Manager.Maintenance.Supervised;

@@ -1,3 +1,4 @@
+with Quality_Manager.Health;
 with Ada.Calendar.Conversions;
 with Quality_Manager.Release_Policy;
 with Quality_Manager.Production.Reports;
@@ -117,12 +118,27 @@ begin
       Config : constant String := "fixtures/phase12-production-config.json";
       Approval : constant String := Root & "/approval";
       Grant : Supervised.Request;
+      Collected : Boolean := False;
+      procedure Refuse
+        (Reading : out Quality_Manager.Health.Snapshot; Cost : out S.Capacity_Request; Status : out R.Operation_Result)
+      is
+      begin
+         Collected := True;
+         Reading := (others => <>);
+         Cost := (others => <>);
+         Status := R.Make_Result (R.Not_Ready);
+      end Refuse;
       procedure Attempt (Expected : R.Result_Kind) is
       begin
          Supervised.Run
            (Grant, Config, "", Approval, Public, To_String (Contract.Verifier),
             Quality_Manager.Policies.Initial_Maximum, (others => <>), (others => <>), DB, Result);
          Assert (Result.Kind = Expected and then not S.Is_Open (DB), "signed request " & Result.Kind'Image);
+         Supervised.Run
+           (Grant, Config, "", Approval, Public, To_String (Contract.Verifier),
+            Quality_Manager.Policies.Initial_Maximum, (others => <>), (others => <>), DB, Result, Refuse'Access);
+         Assert (not Collected and then Result.Kind = Expected and then not S.Is_Open (DB),
+                 "untrusted grants cannot trigger late observation");
       end Attempt;
    begin
       Grant.Project := (Id ("db"), 1, To_Unbounded_String ("/project"));

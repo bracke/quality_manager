@@ -69,7 +69,10 @@ package body Quality_Manager.Maintenance.Supervised is
    procedure Run
      (Value : Request; Config_Path, Evidence_Path, Grant_Path, Public_Path, Trusted_Key_SHA256 : String;
       Global : Policies.Policy_Set; Checks : Health.Snapshot; Demand : Storage.Capacity_Request;
-      Alerts : in out Storage.Store; Result : out Results.Operation_Result) is
+      Alerts : in out Storage.Store; Result : out Results.Operation_Result;
+      Collect : access procedure
+        (Reading : out Health.Snapshot; Cost : out Storage.Capacity_Request;
+         Status : out Results.Operation_Result) := null) is
       Bytes : constant String := Document (Value);
       Job : constant String := GNAT.SHA256.Digest (Bytes);
       Owner : constant String := GNAT.SHA256.Digest
@@ -85,6 +88,7 @@ package body Quality_Manager.Maintenance.Supervised is
       View : Health.Report;
       Generation, Fence, Deadline : Seconds := 0;
       Locked, Reserved, Started, Finished : Boolean := False;
+      Current_Checks : Health.Snapshot := Checks;
       Request_Cost : S.Capacity_Request := Demand;
       Quality : Integrations.Quality.Adapter;
       Planner : Integrations.Improve.Adapter;
@@ -166,12 +170,20 @@ package body Quality_Manager.Maintenance.Supervised is
             Result := Make_Result (Stale_Evidence, "deployment changed");
             return;
          end if;
+         if Collect /= null then
+            Collect (Current_Checks, Request_Cost, Result);
+            if Result.Kind /= Success then return; end if;
+            if not Current then
+               Result := Make_Result (Stale_Evidence, "grant expired during supervised observation");
+               return;
+            end if;
+         end if;
          S.Open (DB, To_String (Settings.Coordinator_Database), True, Result, Require_Existing => True);
          if Result.Kind /= Success then return; end if;
-         if Value.Coordinator /= S.Identity (DB) or else Demand.Model_Id /= Value.Model_Id
-           or else Demand.Work /= (if Value.Operation = Execute_Approved then Resources.Estimates.Agent
+         if Value.Coordinator /= S.Identity (DB) or else Request_Cost.Model_Id /= Value.Model_Id
+           or else Request_Cost.Work /= (if Value.Operation = Execute_Approved then Resources.Estimates.Agent
                                    else Resources.Estimates.Assessment)
-           or else not Demand.Scratch.Known or else Demand.Scratch.Value = 0
+           or else not Request_Cost.Scratch.Known or else Request_Cost.Scratch.Value = 0
          then
             Result := Make_Result (Integrity_Error, "coordinator or work demand differs");
             return;
@@ -179,7 +191,7 @@ package body Quality_Manager.Maintenance.Supervised is
          Scheduler.Initialize (Queue);
          Scheduler.Configure (Queue, DB'Unchecked_Access, 1, 1);
          Scheduler.Require_Capacity (Queue);
-         Scheduler.Apply_Health (Queue, Alerts, Settings.Production, Checks, View, Result);
+         Scheduler.Apply_Health (Queue, Alerts, Settings.Production, Current_Checks, View, Result);
          if Result.Kind /= Success or else not View.Mutation then
             if Result.Kind = Success then Result := Make_Result (Not_Ready, "health refused dispatch"); end if;
             return;
@@ -205,7 +217,9 @@ package body Quality_Manager.Maintenance.Supervised is
          Reserved := True;
          Check_Project;
          if Result.Kind /= Success then return; end if;
-         if not Current or else not Health.Evaluate (Settings.Production, S.Identity (DB), Clock, Checks).Mutation then
+         if not Current or else
+           not Health.Evaluate (Settings.Production, S.Identity (DB), Clock, Current_Checks).Mutation
+         then
             Result := Make_Result (Stale_Evidence, "supervision expired before dispatch");
             return;
          end if;

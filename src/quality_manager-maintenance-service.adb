@@ -157,16 +157,16 @@ package body Quality_Manager.Maintenance.Service is
       function Binding return String is
         (GNAT.SHA256.Digest (GNAT.SHA256.Digest (Read (Config_Path)) & GNAT.SHA256.Digest (Read (Evidence_Path))
                             & GNAT.SHA256.Digest (Read (Policy_Path))));
-      procedure Await_Request (Path, Grant, Public_Path, Key : String) is
+      procedure Await_Request (Path, Grant, Public_Path, Key : String; Status : out Operation_Result) is
       begin
-         Result := Make_Result (Success);
+         Status := Make_Result (Success);
          --  A detached grant can precede the request. Allow the independent
          --  observer to sample this invocation before publishing the request last.
          if Ada.Environment_Variables.Exists ("INVOCATION_ID") and then not Ada.Directories.Exists (Path)
            and then not Hostkit.FS.Is_Link (Path) and then Ada.Directories.Exists (Grant)
          then
-            Release_Artifacts.Verify_Exact (Grant, Public_Path, Key, GNAT.SHA256.Digest (Read (Grant)), Result);
-            if Result.Kind /= Success then return; end if;
+            Release_Artifacts.Verify_Exact (Grant, Public_Path, Key, GNAT.SHA256.Digest (Read (Grant)), Status);
+            if Status.Kind /= Success then return; end if;
             for Attempt in 1 .. 150 loop
                exit when Ada.Directories.Exists (Path) or else Hostkit.FS.Is_Link (Path);
                delay 0.1;
@@ -181,7 +181,7 @@ package body Quality_Manager.Maintenance.Service is
                   and then Ada.Directories.Exists (Directory)
                   and then Hostkit.FS.Canonical_Path (Directory) = Directory
                   and then Ada.Directories.Kind (Directory) = Ada.Directories.Directory);
-         Await_Request (Path, Grant, Public_Path, Key);
+         Await_Request (Path, Grant, Public_Path, Key, Result);
          if Result.Kind /= Success then return False; end if;
          if not Ada.Directories.Exists (Path) and then not Hostkit.FS.Is_Link (Path) then
             Result := Make_Result (Success, "supervised assessment and planning active, no signed request queued");
@@ -193,13 +193,42 @@ package body Quality_Manager.Maintenance.Service is
       procedure Process (Directory, Public_Path, Key : String) is
          Path : constant String := Directory & "/request.json";
          Grant : constant String := Directory & "/grant";
+         Intent : constant String := Directory & "/intent.json";
+         Early : constant Boolean := Ada.Directories.Exists (Intent) or else Hostkit.FS.Is_Link (Intent);
          Snapshot : constant String := Directory & "/observations.json";
          Value : M.Request;
          Checks : Health.Snapshot;
          Cost : S.Capacity_Request;
+
+         procedure Collect
+           (Reading : out Health.Snapshot; Demand : out S.Capacity_Request; Status : out Operation_Result)
+         is
+            Final_Request : M.Request;
+         begin
+            --  The intent can start inspection only. The final request must still be published last.
+            Await_Request (Path, Grant, Public_Path, Key, Status);
+            if Status.Kind /= Success then return; end if;
+            Decode (Read (Path), Final_Request);
+            Require (M.Document (Final_Request) = M.Document (Value) and then Pin = Binding);
+            declare
+               Bytes : constant String := Read (Snapshot);
+            begin
+               Release_Artifacts.Verify_Exact (Snapshot, Public_Path, Key, GNAT.SHA256.Digest (Bytes), Status);
+               if Status.Kind /= Success then return; end if;
+               Observe (Bytes, GNAT.SHA256.Digest (M.Document (Value)), Value, Reading, Demand);
+               --  Keep the independent inbox available until the observer has finished reading it.
+               S.Open (Alerts, To_String (Settings.Production.State_Directory) & "/supervisor.db", True, Status);
+            end;
+         exception
+            when Invalid | Constraint_Error | Ada.IO_Exceptions.Data_Error | Ada.IO_Exceptions.Name_Error
+              | Ada.IO_Exceptions.Use_Error =>
+               Status := Make_Result (Integrity_Error, "invalid signed observation or final request");
+         end Collect;
+
+         Pending : constant String := (if Early then Intent else Path);
       begin
-         if not Queued (Directory, Path, Grant, Public_Path, Key) then return; end if;
-         Decode (Read (Path), Value);
+         if not Queued (Directory, Pending, Grant, Public_Path, Key) then return; end if;
+         Decode (Read (Pending), Value);
          Require (Value.Coordinator = Text (Policy, "coordinator_identity")
                   and then Value.Deployment_Id = Settings.Production.Deployment_Identity
                   and then Value.Config_SHA256 = GNAT.SHA256.Digest (Read (Config_Path))
@@ -210,19 +239,14 @@ package body Quality_Manager.Maintenance.Service is
          begin
             Release_Artifacts.Verify_Exact (Grant, Public_Path, Key, Job, Result);
             if Result.Kind /= Success then return; end if;
-            declare
-               Bytes : constant String := Read (Snapshot);
-            begin
-               Release_Artifacts.Verify_Exact (Snapshot, Public_Path, Key, GNAT.SHA256.Digest (Bytes), Result);
+            if not Early then
+               Collect (Checks, Cost, Result);
                if Result.Kind /= Success then return; end if;
-               Observe (Bytes, Job, Value, Checks, Cost);
-            end;
+            end if;
          end;
          Require (Pin = Binding and then
            Seconds (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock))
              in Value.Issued .. Value.Expires - 1);
-         S.Open (Alerts, To_String (Settings.Production.State_Directory) & "/supervisor.db", True, Result);
-         if Result.Kind /= Success then return; end if;
          declare
             package P renames Integrations.Processes;
             use type P.Cancellation_Check;
@@ -255,8 +279,13 @@ package body Quality_Manager.Maintenance.Service is
             --  Renew only as the coordinator polls its bounded owner process.
             --  A stalled event loop cannot renew through a background task.
             if Invocation /= "" then P.Set_Fence (Progress'Unrestricted_Access); end if;
-            M.Run (Value, Config_Path, Evidence_Path, Grant, Public_Path, Key, Policies.Initial_Maximum,
-                   Checks, Cost, Alerts, Result);
+            if Early then
+               M.Run (Value, Config_Path, Evidence_Path, Grant, Public_Path, Key, Policies.Initial_Maximum,
+                      Checks, Cost, Alerts, Result, Collect'Access);
+            else
+               M.Run (Value, Config_Path, Evidence_Path, Grant, Public_Path, Key, Policies.Initial_Maximum,
+                      Checks, Cost, Alerts, Result);
+            end if;
          end;
       end Process;
    begin

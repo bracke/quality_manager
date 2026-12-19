@@ -70,3 +70,14 @@ An assessment can finish while planning remains unresolved. A capacity
 deferral before dispatch creates no assessment cycle. Check the original
 worker and its reservation before retrying. Expired grants do not release
 capacity reserved for an operation with an unknown outcome.
+
+## Sampling during a long inspection
+
+For a slow deployment inspection, publish the signed grant with a copy of the
+unsigned request JSON named `intent.json` before starting the timer service.
+The grant authenticates the canonical request. The intent permits inspection
+only. Publish fresh signed observations and finally `request.json` with
+the identical canonical subject. The service waits up to 15 seconds after
+inspection for this final file. It checks the signature, deployment pin,
+expiry, health and capacity before dispatch. Missing or mismatched evidence
+refuses the job. Archive the intent with the consumed grant.
