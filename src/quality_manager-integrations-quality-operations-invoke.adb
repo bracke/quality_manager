@@ -53,7 +53,9 @@ begin
    for Argument of Arguments loop Args.Append (Argument); end loop;
    JSON_CLI.Execute
      (To_String (Item.Executable), Args, To_String (Item.Working_Directory), Item.Environment,
-      JSON_CLI.Assessment_Operation_Contract, 1, 3_600, 32_768, Response);
+      JSON_CLI.Assessment_Operation_Contract, 1,
+      (if Command in "start" | "recover" then Item.Assessment_Timeout_Seconds else 3_600),
+      32_768, Response);
    if Diagnostic_Strings.Length (Response.Status.Upstream_Code) > 0 then return; end if;
    if Response.Exit_Status not in 0 | 2 | 3 | 4 then
       declare

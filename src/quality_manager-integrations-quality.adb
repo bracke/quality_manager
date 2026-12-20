@@ -17,12 +17,14 @@ package body Quality_Manager.Integrations.Quality is
       Executable        : String;
       Database_Path     : String;
       Working_Directory : String := "";
-      Policy_Path       : String := "") is
+      Policy_Path       : String := "";
+      Assessment_Timeout_Seconds : Positive := 3_600) is
       Value : Hostkit.UString;
    begin
       Item.Executable := To_Unbounded_String (Executable);
       Item.Database_Path := To_Unbounded_String (Database_Path);
       Item.Policy_Path := To_Unbounded_String (Policy_Path);
+      Item.Assessment_Timeout_Seconds := Assessment_Timeout_Seconds;
       Item.Working_Directory := To_Unbounded_String (Working_Directory);
       if Hostkit.Process.Environment_Value ("PATH", Value) then
          Item.Environment.Append (To_Unbounded_String ("PATH=" & To_String (Value)));

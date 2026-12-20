@@ -16,13 +16,15 @@ package Quality_Manager.Integrations.Quality is
       Executable        : String;
       Database_Path     : String;
       Working_Directory : String := "";
-      Policy_Path       : String := "");
+      Policy_Path       : String := "";
+      Assessment_Timeout_Seconds : Positive := 3_600);
    --  Perform Initialize.
    --  @param Item Item.
    --  @param Executable Executable.
    --  @param Database_Path Database Path.
    --  @param Working_Directory Working Directory.
    --  @param Policy_Path Policy Path.
+   --  @param Assessment_Timeout_Seconds Process deadline for starting or recovering an assessment.
 
    procedure Resolve_Database_Identity
      (Item     : Adapter;
@@ -92,6 +94,7 @@ package Quality_Manager.Integrations.Quality is
 
 private
    type Adapter is record
+      Assessment_Timeout_Seconds : Positive := 3_600;
       Executable        : Ada.Strings.Unbounded.Unbounded_String;
       Database_Path     : Ada.Strings.Unbounded.Unbounded_String;
       Policy_Path       : Ada.Strings.Unbounded.Unbounded_String;

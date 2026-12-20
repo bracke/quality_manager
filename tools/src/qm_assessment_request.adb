@@ -12,6 +12,8 @@ with Jsonlib.Parsers;
 with Jsonlib.Serializers;
 with Quality_Manager.Config;
 with Quality_Manager.Deployment.Evidence;
+with Quality_Manager.Identities;
+with Quality_Manager.Verification;
 with Quality_Manager.Integrations.JSON_CLI;
 with Quality_Manager.Integrations.Quality;
 with Quality_Manager.Maintenance.Supervised;
@@ -60,6 +62,27 @@ procedure QM_Assessment_Request is
 
    function Config_Hash return String is
      (GNAT.SHA256.Digest (Quality_Manager.Release_Policy.Read_Regular_File (C.Argument (1))));
+
+   procedure Inspect_Failed_Assessment is
+      package I renames Quality_Manager.Identities;
+      package V renames Quality_Manager.Verification;
+      Original : V.Assessment_Request;
+      Row : S.Stored_Entity;
+   begin
+      --  Failure reconciliation closes an existing invocation even if the checkout has advanced.
+      S.Read (Store, To_String (Job.Work_Id), Row, Status);
+      Check;
+      Require (Row.State = "EXECUTING" and then Row.Generation = Job.Work_Generation,
+               "failed assessment work state or generation differs");
+      V.Read_Assessment_Request
+        (Store, I.Operation_Identity ("maintenance-assessment", To_String (Job.Work_Id)), Original, Status);
+      Check;
+      Require (Original.Work_Id = Job.Work_Id and then I.Equal (Original.Project, Job.Project),
+               "failed assessment belongs to different work or project");
+      Job.Source := Original.Candidate_Source;
+      Job.Policy := Original.Policy_Fingerprint;
+      Job.Toolchain := Original.Toolchain_Fingerprint;
+   end Inspect_Failed_Assessment;
 
    procedure Inspect_Source is
       Reply : Quality_Manager.Integrations.JSON_CLI.Response;
@@ -178,8 +201,9 @@ begin
    Check;
    Job.Coordinator := To_Unbounded_String (S.Identity (Store));
    O.Read (Store, Job.Project, Preferences, Status);
-   S.Close (Store, Closed);
    Check;
+   if C.Argument_Count = 8 then Inspect_Failed_Assessment; end if;
+   S.Close (Store, Closed);
    Require (Closed.Kind = R.Success and then O.Ready (Preferences)
             and then O.Mode (Preferences) = Quality_Manager.Config.Supervised, "supervised onboarding required");
    Effective := O.Effective (Preferences, Settings.Production.Global_Mode, P.Initial_Maximum);
@@ -188,7 +212,7 @@ begin
    Job.Revision := O.Revision (Preferences);
    Job.Native_Id := To_Unbounded_String (O.Native_Identity (Preferences));
    Job.Policy_SHA256 := Effective.Digest;
-   Inspect_Source;
+   if C.Argument_Count /= 8 then Inspect_Source; end if;
    Require (Config_Hash = Job.Config_SHA256, "configuration changed");
    Export;
    C.Set_Exit_Status (C.Success);

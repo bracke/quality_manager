@@ -32,6 +32,37 @@ procedure Check_Planning_Replay is
       return All_Rows;
    end Snapshot;
 
+   procedure Check_Interruption (After_Save : Boolean) is
+      package P renames Quality_Manager.Integrations.Processes;
+      Prior : constant P.Cancellation_Check := P.Current_Fence;
+      Journal : S.Entity_Vectors.Vector;
+      Status : Quality_Manager.Results.Operation_Result;
+      function Continue_Planning return Boolean is
+      begin
+         S.List (Local, S.Journal_Record, Journal, 10, Status);
+         if Status.Kind /= Quality_Manager.Results.Success then return False; end if;
+         if Journal.Is_Empty or else Journal.First_Element.State /= "RECONCILING" then return True; end if;
+         S.List (Local, S.Work_Item_Record, Rows, 10, Status);
+         return Status.Kind = Quality_Manager.Results.Success and then After_Save and then Rows.Is_Empty;
+      end Continue_Planning;
+   begin
+      P.Set_Fence (Continue_Planning'Unrestricted_Access);
+      Reconcile;
+      P.Set_Fence (Prior);
+      Assert (Result.Kind = Quality_Manager.Results.Interrupted,
+              "planning must stop at a failed progress check");
+      S.List (Local, S.Work_Item_Record, Rows, 10, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success and then
+              Natural (Rows.Length) = Boolean'Pos (After_Save), "interruption preserves the saved prefix");
+      S.List (Local, S.Journal_Record, Journal, 10, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success and then Natural (Journal.Length) = 1
+              and then Journal.First_Element.State = "RECONCILING", "interrupted plan stays reconcilable");
+   exception
+      when others =>
+         P.Set_Fence (Prior);
+         raise;
+   end Check_Interruption;
+
    procedure Check_Replay is
       Before : constant S.Entity_Vectors.Vector := Snapshot;
    begin
@@ -90,8 +121,10 @@ begin
    Assert (Result.Kind = Quality_Manager.Results.Success, "planning replay fixture opens");
    Quality_Manager.Integrations.Improve.Initialize
      (Adapter, "./bin/qm_adapter_fixture", "improve.toml", "quality.db", "improve.db");
+   Check_Interruption (After_Save => False);
+   Check_Interruption (After_Save => True);
    Reconcile;
-   Assert (Result.Kind = Quality_Manager.Results.Success, "initial bound plan is persisted");
+   Assert (Result.Kind = Quality_Manager.Results.Success, "interrupted plan resumed without duplicate work");
    S.List (Local, S.Work_Item_Record, Rows, 10, Result);
    Assert (Result.Kind = Quality_Manager.Results.Success and then Natural (Rows.Length) = 1,
            "one exact remediation exists before replay");

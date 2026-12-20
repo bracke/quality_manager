@@ -9,6 +9,7 @@ with Jsonlib.Documents;
 with Jsonlib.Errors;
 with Jsonlib.Parsers;
 with Quality_Manager.Integrations.JSON_CLI;
+with Quality_Manager.Integrations.Processes;
 with Quality_Manager.Journal;
 with Quality_Manager.Storage.Records;
 with Quality_Manager.Storage.Decoding;
@@ -415,6 +416,12 @@ package body Quality_Manager.Planning is
       end Retain;
    begin
       for Plan_Task of Plan.Tasks loop
+         --  Between durable writes, renew the service heartbeat and check ownership.
+         --  Leave a partial plan reconcilable with its existing immutable work IDs.
+         if not Quality_Manager.Integrations.Processes.Fence_Allows_Execution then
+            Result := Make_Result (Interrupted, "planning interrupted before task", "qm.planning.interrupted");
+            return;
+         end if;
          declare
             Work_Id : constant String := Quality_Manager.Identities.Work_Identity
               (Project, Assessment_Run, To_String (Plan_Task.Finding_Digest),
@@ -587,6 +594,10 @@ package body Quality_Manager.Planning is
          Persist_Tasks
            (Store, Project, Assessment_Run, Candidate_Source, Policy_Digest, Workflow, Plan, Result);
          if Result.Kind = Success and then State = Quality_Manager.Journal.Reconciling then
+            if not Quality_Manager.Integrations.Processes.Fence_Allows_Execution then
+               Result := Make_Result (Interrupted, "planning interrupted before commit", "qm.planning.interrupted");
+               return;
+            end if;
             Quality_Manager.Storage.Advance_Operation
               (Store, Operation, State, Quality_Manager.Journal.Committed,
                External_Id (Plan), "approval-gated remediation work persisted", Result);

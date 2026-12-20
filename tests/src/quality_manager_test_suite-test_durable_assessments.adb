@@ -159,6 +159,20 @@ procedure Test_Durable_Assessments (Item : in out Fixture) is
               "lookup absence is explicit and allocates no work");
       O.Execute (Quality, Producer, "bad worker", "ci", False, Value, Result);
       Assert (Result.Kind = Quality_Manager.Results.Invalid_Request, "invalid worker never executes");
+      declare
+         Limited_Quality : Quality_Manager.Integrations.Quality.Adapter;
+      begin
+         Quality_Manager.Integrations.Quality.Initialize
+           (Limited_Quality, Tool, Temp & "/quality.db", Temp, "policy.toml", Assessment_Timeout_Seconds => 1);
+         Write ("qm_operation_delay.fixture", "delay");
+         for Recover in Boolean loop
+            O.Execute (Limited_Quality, Producer, "worker", "ci", Recover, Value, Result);
+            Assert (Result.Kind = Quality_Manager.Results.Temporarily_Unavailable and then
+                    Quality_Manager.Results.Message (Result) = "process deadline exceeded",
+                    "assessment start and recovery respect the configured process deadline");
+         end loop;
+         Remove ("qm_operation_delay.fixture");
+      end;
       O.Execute (Quality, Producer, "worker", "ci", False, Value, Result);
       Assert (Result.Kind = Quality_Manager.Results.Success and then Value.State = O.Completed_State,
               "start adopts producer completion independently of compliance");

@@ -32,6 +32,15 @@ begin
       "child receives only the explicit environment allowlist");
 
    Request.Environment.Clear;
+   Request.Arguments.Append (To_Unbounded_String ("--list-signal-handling"));
+   Request.Arguments.Append (To_Unbounded_String ("/usr/bin/true"));
+   Quality_Manager.Integrations.Processes.Execute (Request, Result);
+   Assert
+     (Result.Started and then Result.Exit_Status = 0
+      and then Ada.Strings.Fixed.Index (To_String (Result.Error_Output), "INT ") = 0,
+      "the process-group wrapper leaves SIGINT available to the child");
+
+   Request.Arguments.Clear;
    Request.Executable := To_Unbounded_String ("/usr/bin/printf");
    Request.Arguments.Append (To_Unbounded_String ("12345678901234567890"));
    Request.Output_Limit := 8;

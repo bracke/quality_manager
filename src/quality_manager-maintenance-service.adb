@@ -157,7 +157,12 @@ package body Quality_Manager.Maintenance.Service is
       function Binding return String is
         (GNAT.SHA256.Digest (GNAT.SHA256.Digest (Read (Config_Path)) & GNAT.SHA256.Digest (Read (Evidence_Path))
                             & GNAT.SHA256.Digest (Read (Policy_Path))));
-      procedure Await_Request (Path, Grant, Public_Path, Key : String; Status : out Operation_Result) is
+      function Now return Seconds is
+        (Seconds (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)));
+
+      procedure Await_Request
+        (Path, Grant, Public_Path, Key : String; Status : out Operation_Result;
+         Expires : Seconds := Seconds'Last) is
       begin
          Status := Make_Result (Success);
          --  A detached grant can precede the request. Allow the independent
@@ -167,8 +172,16 @@ package body Quality_Manager.Maintenance.Service is
          then
             Release_Artifacts.Verify_Exact (Grant, Public_Path, Key, GNAT.SHA256.Digest (Read (Grant)), Status);
             if Status.Kind /= Success then return; end if;
-            for Attempt in 1 .. 150 loop
+            --  Collection can overlap a slow model probe. Never extend grant validity.
+            for Attempt in 1 .. 900 loop
+               exit when Now >= Expires;
                exit when Ada.Directories.Exists (Path) or else Hostkit.FS.Is_Link (Path);
+               if (Attempt - 1) mod (10 * Settings.Production.Health_Sampling_Seconds) = 0 then
+                  Health.Heartbeats.Publish
+                    (To_String (Settings.Production.State_Directory), Ada.Environment_Variables.Value ("INVOCATION_ID"),
+                     Text (Policy, "deployment_identity"), Text (Policy, "coordinator_identity"), Pin, Status);
+                  if Status.Kind /= Success then return; end if;
+               end if;
                delay 0.1;
             end loop;
             Require (Ada.Directories.Exists (Path));
@@ -206,7 +219,7 @@ package body Quality_Manager.Maintenance.Service is
             Final_Request : M.Request;
          begin
             --  The intent can start inspection only. The final request must still be published last.
-            Await_Request (Path, Grant, Public_Path, Key, Status);
+            Await_Request (Path, Grant, Public_Path, Key, Status, Value.Expires);
             if Status.Kind /= Success then return; end if;
             Decode (Read (Path), Final_Request);
             Require (M.Document (Final_Request) = M.Document (Value) and then Pin = Binding);
@@ -225,6 +238,40 @@ package body Quality_Manager.Maintenance.Service is
                Status := Make_Result (Integrity_Error, "invalid signed observation or final request");
          end Collect;
 
+         --  A timer may run again before the operator archives the signed files.
+         --  A verified cycle acknowledges receipt only. Never dispatch an expired request.
+         procedure Check_Consumed (Job : String) is
+            use type S.Record_Kind;
+            use type M.Action;
+            DB : S.Store;
+            Row : S.Stored_Entity;
+            Final_Request : M.Request;
+            Status : Operation_Result;
+         begin
+            Require (Value.Operation = M.Assess_And_Plan and then Pin = Binding);
+            Decode (Read (Path), Final_Request);
+            Require (M.Document (Final_Request) = M.Document (Value));
+            declare
+               Bytes : constant String := Read (Snapshot);
+            begin
+               Release_Artifacts.Verify_Exact (Snapshot, Public_Path, Key, GNAT.SHA256.Digest (Bytes), Result);
+               if Result.Kind /= Success then return; end if;
+               Observe (Bytes, Job, Value, Checks, Cost);
+            end;
+            S.Open (DB, To_String (Settings.Coordinator_Database), False, Result, Require_Existing => True);
+            if Result.Kind /= Success then return; end if;
+            if S.Identity (DB) = Value.Coordinator then
+               S.Read (DB, "cycle:" & Job, Row, Status);
+            else
+               Status := Make_Result (Integrity_Error, "coordinator identity mismatch");
+            end if;
+            S.Close (DB, Result);
+            if Result.Kind /= Success then return; end if;
+            Require (Status.Kind = Success and then Row.Kind = S.Cycle_Record
+                     and then Row.Terminal and then Row.State = "VERIFIED");
+            Result := Make_Result (Success, "signed assessment cycle already completed");
+         end Check_Consumed;
+
          Pending : constant String := (if Early then Intent else Path);
       begin
          if not Queued (Directory, Pending, Grant, Public_Path, Key) then return; end if;
@@ -239,6 +286,10 @@ package body Quality_Manager.Maintenance.Service is
          begin
             Release_Artifacts.Verify_Exact (Grant, Public_Path, Key, Job, Result);
             if Result.Kind /= Success then return; end if;
+            if Now >= Value.Expires then
+               Check_Consumed (Job);
+               return;
+            end if;
             if not Early then
                Collect (Checks, Cost, Result);
                if Result.Kind /= Success then return; end if;
@@ -276,7 +327,7 @@ package body Quality_Manager.Maintenance.Service is
                return True;
             end Progress;
          begin
-            --  Renew only as the coordinator polls its bounded owner process.
+            --  Renew while polling a bounded owner process or advancing between plan tasks.
             --  A stalled event loop cannot renew through a background task.
             if Invocation /= "" then P.Set_Fence (Progress'Unrestricted_Access); end if;
             if Early then

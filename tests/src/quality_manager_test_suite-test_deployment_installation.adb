@@ -635,6 +635,53 @@ begin
          Text (Sample, "job", GNAT.SHA256.Digest ("other"));
          Write (Folder & "/observations.json", Sample);
          Tick (Pin);
+         Assert (Result.Kind = Quality_Manager.Results.Integrity_Error, "substitute live supervisor data refused");
+         declare
+            package S renames Quality_Manager.Storage;
+            Cycle : S.Stored_Entity;
+         begin
+            Job.Issued := Now - 301;
+            Job.Expires := Now - 1;
+            Jsonlib.Parsers.Parse (To_String (Correct), Input, Error);
+            Numeric (Input, "issued", Job.Issued);
+            Numeric (Input, "expires", Job.Expires);
+            Write (Folder & "/request.json", Input);
+            Write (Folder & "/intent.json", Input);
+            Text (Sample, "job", GNAT.SHA256.Digest (M.Document (Job)));
+            Numeric (Sample, "observed", Now - 2);
+            Ada.Directories.Delete_File (Folder & "/grant");
+            Ada.Directories.Delete_File (Folder & "/grant.sig");
+            Ada.Directories.Delete_File (Folder & "/observations.json");
+            Ada.Directories.Delete_File (Folder & "/observations.json.sig");
+            Signed ("grant", M.Document (Job));
+            Signed ("observations.json", Jsonlib.Serializers.To_String (Sample));
+            Tick (Pin);
+            Assert (Result.Kind /= Quality_Manager.Results.Success, "unknown expired job is refused");
+            Cycle.Kind := S.Cycle_Record;
+            Cycle.Payload := To_Unbounded_String ("fixture");
+            Cycle.Generation := 1;
+            Cycle.Entity_Key := To_Unbounded_String ("cycle:" & GNAT.SHA256.Digest (M.Document (Job)));
+            Cycle.State := To_Unbounded_String ("QUEUED");
+            S.Open (Store, Root & "/state/coordinator.db", True, Result, Require_Existing => True);
+            S.Put_Current (Store, Cycle, Result);
+            Assert (Result.Kind = Quality_Manager.Results.Success,
+                    "record pending cycle " & Quality_Manager.Results.Message (Result));
+            S.Close (Store, Result);
+            Tick (Pin);
+            Assert (Result.Kind /= Quality_Manager.Results.Success, "pending expired job is refused");
+            S.Open (Store, Root & "/state/coordinator.db", True, Result, Require_Existing => True);
+            S.Complete_Cycle (Store, To_String (Cycle.Entity_Key), Quality_Manager.Model.Queued,
+                              "event:fixture-completed", "test completion", "fixture", Result);
+            Assert (Result.Kind = Quality_Manager.Results.Success, "complete test cycle");
+            S.Close (Store, Result);
+            Tick (Pin);
+            Assert (Result.Kind = Quality_Manager.Results.Success and then
+                    Quality_Manager.Results.Message (Result) = "signed assessment cycle already completed",
+                    "an expired signed terminal cycle is acknowledged without dispatch");
+         end;
+         Text (Sample, "job", GNAT.SHA256.Digest ("other"));
+         Write (Folder & "/observations.json", Sample);
+         Tick (Pin);
          Assert (Result.Kind = Quality_Manager.Results.Integrity_Error, "substitute supervisor data refused");
       end;
    end;

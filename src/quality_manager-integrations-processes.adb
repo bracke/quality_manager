@@ -113,6 +113,9 @@ package body Quality_Manager.Integrations.Processes is
          return;
       end if;
       Arguments.Append (To_Unbounded_String ("-i"));
+      --  Hostkit's Linux process-group wrapper backgrounds the command.
+      --  Undo the shell's implicit SIGINT ignore before executing the tool.
+      Arguments.Append (To_Unbounded_String ("--default-signal=INT"));
       for Variable of Value.Environment loop
          Arguments.Append (Variable);
       end loop;

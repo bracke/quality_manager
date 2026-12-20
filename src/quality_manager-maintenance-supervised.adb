@@ -232,7 +232,8 @@ package body Quality_Manager.Maintenance.Supervised is
          end if;
          Integrations.Quality.Initialize
            (Quality, To_String (Settings.Ada_Quality_Executable), To_String (Settings.Quality_Database),
-            Policy_Path => To_String (Settings.Quality_Policy));
+            Policy_Path => To_String (Settings.Quality_Policy),
+            Assessment_Timeout_Seconds => Settings.Maximum_Task_Seconds);
          Integrations.Improve.Initialize
            (Planner, To_String (Settings.Improve_Executable), To_String (Settings.Improve_Config),
             To_String (Settings.Quality_Database), To_String (Settings.Improve_State));

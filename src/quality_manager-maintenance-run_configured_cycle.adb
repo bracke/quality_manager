@@ -44,7 +44,8 @@ procedure Run_Configured_Cycle
         (Scheduler, Store'Unchecked_Access, Settings.Assessment_Workers, Settings.Agent_Workers);
       Quality_Manager.Integrations.Quality.Initialize
         (Quality, To_String (Settings.Ada_Quality_Executable), To_String (Settings.Quality_Database),
-         Policy_Path => To_String (Settings.Quality_Policy));
+         Policy_Path => To_String (Settings.Quality_Policy),
+         Assessment_Timeout_Seconds => Settings.Maximum_Task_Seconds);
       Quality_Manager.Integrations.Improve.Initialize
         (Planner, To_String (Settings.Improve_Executable), To_String (Settings.Improve_Config),
          To_String (Settings.Quality_Database), To_String (Settings.Improve_State));

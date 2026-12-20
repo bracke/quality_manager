@@ -203,6 +203,9 @@ begin
       end if;
    end loop;
    if not Handled then return; end if;
+   if To_String (Action) in "start" | "recover" and then Ada.Directories.Exists ("qm_operation_delay.fixture") then
+      delay 2.0;
+   end if;
    if Ada.Directories.Exists ("qm_operation_reply.json") then
       declare
          Code : constant Integer := Integer'Value (Read ("qm_operation_exit.txt"));
