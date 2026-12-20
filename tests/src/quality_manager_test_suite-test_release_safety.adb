@@ -8,7 +8,7 @@ procedure Test_Release_Safety (Item : in out Fixture) is
    Context : Quality_Manager.Releases.Context;
    Result : Quality_Manager.Results.Operation_Result;
    Checks : Quality_Manager.Releases.Check_Results;
-   Candidate, Release_Id : Unbounded_String;
+   Candidate, Release_Candidate, Release_Id : Unbounded_String;
    Inventory : Quality_Manager.Release_Policy.Inventory;
    Fixture_Root : constant String :=
      (if Ada.Directories.Exists (Ada.Directories.Current_Directory & "/fixtures/release_project")
@@ -421,6 +421,7 @@ begin
 
    --  Freeze the restored policy after adversarial parsing fixtures.
    Commit;
+   Release_Candidate := Candidate;
    Quality_Manager.Releases.Create
      (Context, (To_Unbounded_String ("123e4567-e89b-12d3-a456-426614174000"), 7, To_Unbounded_String (Root)),
       To_String (Candidate), "source", "policy", "toolchain", "config", Release_Id, Result);
@@ -683,18 +684,47 @@ begin
       Before : constant String :=
         Quality_Manager.Release_Policy.Read_Regular_File (To_String (Workspace) & "/state.db");
       Before_Source, After_Source : Unbounded_String;
+
+      --  Verify the real per-workspace identities without leaking them into the AUnit transcript.
+      procedure Check_Preflight (Explicit : Boolean) is
+         Previous : constant Ada.Text_IO.File_Access := Ada.Text_IO.Current_Output;
+         Report : Ada.Text_IO.File_Type;
+         Name : constant String := To_String (Workspace) & "/preflight.txt";
+      begin
+         Ada.Text_IO.Create (Report, Ada.Text_IO.Out_File, Name);
+         Ada.Text_IO.Set_Output (Report);
+         begin
+            Quality_Manager.Releases.Qualify_Configured
+              (To_String (Release_Id), Path ("preflight.toml"), True, Dry_Run => Explicit);
+         exception
+            when others =>
+               Ada.Text_IO.Set_Output (Previous.all);
+               Ada.Text_IO.Close (Report);
+               raise;
+         end;
+         Ada.Text_IO.Set_Output (Previous.all);
+         Ada.Text_IO.Close (Report);
+         declare
+            Text : constant String := Quality_Manager.Release_Policy.Read_Regular_File (Name);
+         begin
+            Assert (Ada.Strings.Fixed.Index
+                      (Text, "Release preflight: " & To_String (Release_Id) & " generation 1" & ASCII.LF &
+                       "Candidate: " & To_String (Release_Candidate) & ASCII.LF) = 1,
+                    "preflight reports the exact stored release and candidate");
+         end;
+         Ada.Directories.Delete_File (Name);
+      end Check_Preflight;
    begin
       Quality_Manager.Reproducibility.Source_Manifest (Root, Root, Before_Source, Result);
       Write ("preflight.toml", "[coordinator]" & ASCII.LF & "database = """ & To_String (Workspace)
         & "/state.db""" & ASCII.LF & "[quality]" & ASCII.LF & "database = ""missing-quality.db"""
         & ASCII.LF & "[integrations]" & ASCII.LF & "ada_quality = ""/no-such-quality-tool"""
         & ASCII.LF & "[autonomy]" & ASCII.LF & "dry_run = true" & ASCII.LF);
-      Quality_Manager.Releases.Qualify_Configured (To_String (Release_Id), Path ("preflight.toml"), True);
+      Check_Preflight (False);
       Write ("preflight.toml", Replaced
         (Quality_Manager.Release_Policy.Read_Regular_File (Path ("preflight.toml")),
          "dry_run = true", "dry_run = false"));
-      Quality_Manager.Releases.Qualify_Configured
-        (To_String (Release_Id), Path ("preflight.toml"), True, Dry_Run => True);
+      Check_Preflight (True);
       Ada.Directories.Delete_File (Path ("preflight.toml"));
       Quality_Manager.Reproducibility.Source_Manifest (Root, Root, After_Source, Result);
       Assert (Before_Source = After_Source and then not Ada.Directories.Exists (Path ("bin")),
