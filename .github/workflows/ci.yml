@@ -41,7 +41,7 @@ jobs:
           key: quality-manager-tools-${{ runner.os }}-gnat-15.2.1-gnatprove-15.1.0-gnatdoc-25.2.0
 
       - name: Set up Alire
-        uses: alire-project/setup-alire@1ff7d9224297858cc9ecce29b08bc6109f93e49a # v6
+        uses: alire-project/setup-alire@7722fe52c9265b4b20b97e21872cf88cf697d249 # v6
         with:
           toolchain: gnat_native=15.2.1 gprbuild
 
