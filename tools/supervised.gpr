@@ -1,0 +1,10 @@
+project Supervised is
+   for Source_Dirs use ("src");
+   for Source_Files use ("check_supervised.adb");
+   for Object_Dir use "obj/supervised";
+   for Exec_Dir use "bin";
+   for Main use ("check_supervised.adb");
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-gnatyM120");
+   end Compiler;
+end Supervised;
