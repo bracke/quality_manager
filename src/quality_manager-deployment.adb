@@ -21,6 +21,9 @@ with Quality_Manager.Storage;
 package body Quality_Manager.Deployment is
    package P renames Quality_Manager.Integrations.Processes;
    package J renames Quality_Manager.Integrations.JSON_CLI;
+   --  Status reads the whole portfolio. Reserve 90 seconds of the assessment
+   --  driver's 450-second export budget for the other deployment probes.
+   Portfolio_Status_Seconds : constant Positive := 360;
    package Paths is new Ada.Containers.Indefinite_Ordered_Sets (String);
    use Quality_Manager.Results;
    use type Jsonlib.Documents.Value_Kind;
@@ -278,7 +281,13 @@ package body Quality_Manager.Deployment is
                   To_Unbounded_String ("--all")];
          Environment.Append (To_Unbounded_String ("PATH=" & Ada.Environment_Variables.Value ("PATH", "/usr/bin:/bin")));
          J.Execute (To_String (Settings.Improve_Executable), Args, "", Environment, J.Improve_Contract,
-                    2, 60, 1_048_576, Response, "command", "status");
+                    2, Portfolio_Status_Seconds, 1_048_576, Response, "command", "status");
+         if Diagnostic_Strings.To_String (Response.Status.Upstream_Code) = "qm.process.timeout" then
+            Result := Make_Result (Temporarily_Unavailable,
+              "Improve status --all exceeded" & Portfolio_Status_Seconds'Image & " seconds", "qm.process.timeout");
+            Valid := False;
+            return;
+         end if;
          if Response.Status.Kind /= Success then Result := Response.Status; Valid := False; return; end if;
          Jsonlib.Parsers.Parse (To_String (Response.Document), Doc, Error);
          if Jsonlib.Errors.Failed (Error) or else not Doc.Has_Member (Doc.Root, "data") then

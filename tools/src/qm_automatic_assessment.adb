@@ -183,8 +183,9 @@ procedure QM_Automatic_Assessment is
                                B (Setting ("quality_id")), B (Root (N))];
       Resume : constant Args := Base & [B (Work), B (Image (Generation))];
    begin
+      --  Allow the 360-second portfolio check and other probes before the request is issued.
       return Run (Tool ("request"), (if Failed > 0 then Resume & B (Trim (Failed'Image))
-                                     elsif Work /= "" then Resume else Base), 200);
+                                     elsif Work /= "" then Resume else Base), 450);
    end Export;
    procedure Verify_Request
      (N : Positive; Data, Grant, Source, Work : String; Generation : Seconds; Failed : Natural) is

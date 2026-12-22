@@ -36,6 +36,19 @@ Create the empty enabled file beside the profile only after authorization.
 Enable quality-manager-automatic.timer in the user manager. The isolated
 system service, timer and path watcher must already be installed.
 
+## Portfolio inspection deadlines
+
+The deployment check gives `improve status --all` 360 seconds to read the
+portfolio. The assessment driver allows 450 seconds for request export,
+including the other probes. The five-minute request lifetime starts after
+inspection. A timeout produces no approval or usable plan.
+
+The driver and request exporter are separate executables. Rebuild both,
+update the request digest and tools path in the profile, then pin the new
+profile digest in the user service. Rebuild the installer, plan worker and
+qualification worker as well, since they link the deployment checks directly.
+The isolated system service uses a separately approved coordinator binary.
+
 ## Operations
 
 Check the user journal for quality-manager-automatic.service and the
