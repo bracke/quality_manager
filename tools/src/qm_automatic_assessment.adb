@@ -168,6 +168,66 @@ procedure QM_Automatic_Assessment is
       A.Verify_Exact (Path, Key ("pub"), Setting ("operator"), Hash (Data), Status);
       Check (Status);
    end Sign;
+   function Current_Report (Data, Source, Toolchain : String) return Boolean is
+      function Field (Name : String) return String is
+         Prefix : constant String := ASCII.LF & Name & "=";
+         Lines : constant String := ASCII.LF & Data & ASCII.LF;
+         First : constant Natural := Ada.Strings.Fixed.Index (Lines, Prefix);
+         Start : constant Positive := First + Prefix'Length;
+      begin
+         if First = 0 or else Ada.Strings.Fixed.Index (Lines, Prefix, Start) /= 0 then return ""; end if;
+         return Lines (Start .. Ada.Strings.Fixed.Index (Lines, "" & ASCII.LF, Start) - 1);
+      end Field;
+   begin
+      return Field ("complete") = "true" and then Field ("inventory") = "gcov-production-lines-v3"
+        and then Field ("source_fingerprint") = Source and then Field ("toolchain_fingerprint") = Toolchain
+        and then Natural'Value (Field ("covered")) <= Positive'Value (Field ("total"));
+   exception
+      when Constraint_Error => return False;
+   end Current_Report;
+
+   function Managed (N : Positive) return Boolean is
+     (N in 3 | 5 and then Profile.Has_Member (Profile.Root, "coverage_refresh_sha"));
+
+   procedure Check_Collector is
+      Dir : constant String := Root (4) & "/tools/";
+   begin
+      Pin (Dir & "phase12-coverage-refresh", Setting ("coverage_refresh_sha"));
+      Pin (Dir & "automatic_integration/coverage_report.gpr", Setting ("coverage_project_sha"));
+      Pin (Dir & "automatic_integration/qm_coverage_report.adb", Setting ("coverage_report_sha"));
+   end Check_Collector;
+
+   function Report_Hash (Path : String) return String is
+     (Hash (if F.Exists (Path) then Read (Path) else "absent"));
+
+   procedure Refresh (N : Positive; Source, Path, Prior : String) is
+      Id : constant String := Trim (N'Image);
+      Dir : constant String := Root (N) & "/coverage";
+      Tools : constant String := Root (4) & "/tools/";
+      Enabled : constant String := Spool & "coverage-enabled";
+      function Safe return Boolean is
+        (F.Exists (Enabled) and then not Hostkit.FS.Is_Link (Enabled)
+         and then not Hostkit.FS.Is_Link (Dir) and then not Hostkit.FS.Is_Link (Path)
+         and then not Hostkit.FS.Is_Link (Path & ".new"));
+   begin
+      Need (Safe and then Idle, "coverage disabled, unsafe destination or assessment busy");
+      Check_Collector;
+      Log ("refreshing coverage for project " & Id & " " & Source);
+      declare
+         Report : constant String := Run
+           (Tools & "phase12-run", [B ("/bin/bash"), B (Tools & "phase12-coverage-refresh"),
+            B (Id), B (Source), B (Setting ("toolchain")), B (Setting ("quality"))], 3_600);
+      begin
+         Need (Report'Length in 1 .. 262_144 and then Current_Report (Report, Source, Setting ("toolchain"))
+               and then Ada.Strings.Fixed.Index (Report, ASCII.LF & "file_") > 0, "invalid coverage result");
+         Need (Safe and then Idle and then Report_Hash (Path) = Prior
+               and then Ada_Quality.Checks.Source_Fingerprint (Root (N)) = Source, "coverage inputs changed");
+         if not F.Exists (Dir) then F.Create_Directory (Dir); end if;
+         Save (Path, Report);
+         Log ("refreshed coverage for project " & Id & " " & Hash (Report));
+      end;
+   end Refresh;
+
    procedure Validate is
    begin
       Need (Hash (Hash (Read (Config)) & Hash (Read (Setting ("evidence"))) & Hash (Read (Setting ("policy"))))
@@ -179,6 +239,7 @@ procedure QM_Automatic_Assessment is
       Pin (Setting ("quality"), Setting ("quality_sha"));
       Pin (Root (4) & "/bin/model_runner", Setting ("runner_sha"));
       Pin (Root (4) & "/tools/phase12-run", Setting ("launcher_sha"));
+      if Managed (3) then Check_Collector; end if;
       Pin (Key ("pub"), Setting ("operator"));
       Need (Show ("User") = Setting ("user") and then Show ("KillMode") = "control-group"
             and then Ada.Strings.Fixed.Index (Show ("ExecStart"), Setting ("binding")) > 0
@@ -588,6 +649,7 @@ procedure QM_Automatic_Assessment is
          else
             Need (Cycle.Terminal and then Cycle.State = "VERIFIED", "unexpected assessment cycle");
          end if;
+         Save (Spool & "incomplete-" & Trim (N'Image), T (Item.Source) & T (Item.Coverage));
          Log ("incomplete assessment " & Job & " retained for bounded retry");
       end Finish_Inconclusive;
 
@@ -748,10 +810,20 @@ procedure QM_Automatic_Assessment is
             declare
                Source : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
                Report : constant String := Root (N) & "/coverage/gcov-summary.txt";
-               Coverage : constant String := Hash (if F.Exists (Report) then Read (Report) else "absent");
+               Coverage : String := Report_Hash (Report);
+               Blocked : constant String := Spool & "incomplete-" & Id;
             begin
                Need (Quality_Manager.Production.Hex (Source, 16), "missing source");
+               if Generation = 0 and then Managed (N) and then (Item.Source /= Source or else Item.Attempts < 3)
+                 and then (not F.Exists (Report)
+                           or else not Current_Report (Read (Report), Source, Setting ("toolchain")))
+               then
+                  Refresh (N, Source, Report, Coverage);
+                  Coverage := Report_Hash (Report);
+               end if;
                if Due (Item, Source, Coverage) then
+                  Need (Generation /= 0 or else Item.Attempts = 0 or else not F.Exists (Blocked)
+                        or else Read (Blocked) /= Source & Coverage, "incomplete assessment inputs unchanged");
                   if Generation = 0 and then Item.Source /= Source then Item := (B (Source), others => <>); end if;
                   if Generation = 0 then Item.Coverage := B (Coverage); end if;
                   Need (Generation = 0 or else Failed > 0 or else Item.Source = Source, "stale planning resumption");
@@ -782,6 +854,17 @@ procedure QM_Automatic_Assessment is
         (Started => True, Exit_Status => 1,
          Error_Output => B ("Another Phase 12 run is active" & ASCII.LF), others => <>);
    begin
+      declare
+         Sample : constant String := "complete=true" & ASCII.LF & "inventory=gcov-production-lines-v3" & ASCII.LF
+           & "source_fingerprint=src" & ASCII.LF & "toolchain_fingerprint=tool" & ASCII.LF
+           & "covered=1" & ASCII.LF & "total=2" & ASCII.LF;
+      begin
+         Need (Current_Report (Sample, "src", "tool"), "valid below-policy report rejected");
+         Need (not Current_Report (Sample, "old", "tool"), "stale report accepted");
+         Need (not Current_Report (Sample, "src", "old"), "stale compiler accepted");
+         Need (not Current_Report (Sample & "total=0", "src", "tool"), "duplicate count accepted");
+         Need (not Current_Report ("", "src", "tool"), "absent report accepted");
+      end;
       Need (Lock_Busy (Probe), "launcher refusal missed");
       Probe.Timed_Out := True;
       Need (not Lock_Busy (Probe), "ambiguous timeout accepted for replay");
@@ -850,8 +933,8 @@ begin
    if C.Argument_Count = 1 and then C.Argument (1) = "--self-test" then
       Self_Test;
    else
-      Need (C.Argument_Count = 3 and then C.Argument (1) in "--check" | "--run",
-            "expected --check or --run, profile and pinned digest");
+      Need (C.Argument_Count = 3 and then C.Argument (1) in "--check" | "--run" | "--refresh",
+            "expected --check, --refresh or --run, profile and pinned digest");
       declare
          Bytes : constant String := Read (C.Argument (2));
       begin
@@ -862,6 +945,21 @@ begin
       if C.Argument (1) = "--check" then
          for N in 1 .. 5 loop
             Log ("project" & N'Image & " " & Ada_Quality.Checks.Source_Fingerprint (Root (N)));
+         end loop;
+      elsif C.Argument (1) = "--refresh" then
+         Need (Managed (3), "coverage collector is not configured");
+         for N in 3 .. 5 loop
+            if Managed (N) then
+               declare
+                  Source : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
+                  Path : constant String := Root (N) & "/coverage/gcov-summary.txt";
+               begin
+                  Need (Quality_Manager.Production.Hex (Source, 16), "missing source");
+                  if not F.Exists (Path) or else not Current_Report (Read (Path), Source, Setting ("toolchain")) then
+                     Refresh (N, Source, Path, Report_Hash (Path));
+                  end if;
+               end;
+            end if;
          end loop;
       else
          Tick;

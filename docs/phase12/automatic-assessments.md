@@ -5,8 +5,15 @@ one job at a time through the isolated assessment service. The next scan
 starts after the last project selected, so a busy project cannot monopolize
 the queue. A scan compares the current Ada Quality source fingerprint with
 the last verified one, initially taken from the reviewed baseline. The
-driver does not refresh coverage. Rebuild stale coverage in the owning
-project before relying on an assessment for qualification.
+driver refreshes missing, incomplete or stale Improve and Quality Manager
+coverage before submission when the profile pins coverage_refresh_sha,
+coverage_project_sha and coverage_report_sha. The coverage-enabled switch
+must be present. The collector builds and tests in phase12-run, checks the
+production inventory and returns counts even when coverage is below policy.
+The driver checks source, toolchain and the previous report before atomic
+publication. A failed refresh defers submission without spending an attempt.
+An incomplete assessment cannot retry with identical source and report.
+Other projects still use their owning project's coverage producer.
 
 The operator must authorize unattended assessment signing before enabling
 the timer. The service uses the existing operator key in place. The
