@@ -96,6 +96,10 @@ procedure QM_Automatic_Assessment is
    function Root (N : Positive) return String is (Setting ("root" & Trim (N'Image)));
    function Key (Suffix : String) return String is (Home & "/.config/quality-manager/install-operator." & Suffix);
    Unit : constant String := "quality-manager-assessment.service";
+   function Lock_Busy (Output : P.Execution_Result) return Boolean is
+     (Output.Started and then not Output.Timed_Out and then not Output.Cancelled
+      and then not Output.Output_Exceeded and then Output.Exit_Status = 1 and then Length (Output.Standard_Output) = 0
+      and then Output.Error_Output = "Another Phase 12 run is active" & ASCII.LF);
    type Args is array (Positive range <>) of U;
    function Run (Exe : String; Params : Args; Timeout : Positive := 60) return String is
       Input : P.Request;
@@ -111,7 +115,13 @@ procedure QM_Automatic_Assessment is
          Input.Environment.Append (B ("XDG_RUNTIME_DIR=" & Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR")));
       end if;
       for Param of Params loop Input.Arguments.Append (Param); end loop;
-      P.Execute (Input, Output);
+      for Attempt in 1 .. 9 loop
+         P.Execute (Input, Output);
+         --  The launcher refuses the lock before starting any model. Never
+         --  replay a started model, an ambiguous error or a timed-out probe.
+         exit when Exe /= Root (4) & "/tools/phase12-run" or else Attempt = 9 or else not Lock_Busy (Output);
+         delay 5.0;
+      end loop;
       Need (Output.Started and then not Output.Timed_Out and then not Output.Cancelled
             and then not Output.Output_Exceeded and then Output.Exit_Status = 0,
             "command failed " & Exe & " "
@@ -658,6 +668,7 @@ procedure QM_Automatic_Assessment is
       Cursor : constant String := (if F.Exists (Path) then Read (Path) else "1");
       First : Positive := Positive'Value (Cursor);
       Had_Error : Boolean := False;
+      Found_Grant : constant Boolean := F.Exists (Queue & "grant");
    begin
       Need (First <= 5, "invalid cursor");
       if not Idle then Log ("worker busy"); return; end if;
@@ -701,6 +712,7 @@ procedure QM_Automatic_Assessment is
             if Item.Original /= "" then
                Need (Idle, "worker busy");
                Clean (Spool & T (Item.Latest));
+               if J = 0 and then Found_Grant then Recover_Reservations; end if;
                Resolve (N, Item, Generation, Failed);
                Save (Progress_Path, Encode (Item));
             end if;
@@ -737,7 +749,16 @@ procedure QM_Automatic_Assessment is
       Item : Progress := (B ("abcdabcdabcdabcd"), Coverage => B (Hash ("report")), others => <>);
       Grant : constant String := "grant" & ASCII.LF;
       Event : S.Stored_Entity;
+      Probe : P.Execution_Result :=
+        (Started => True, Exit_Status => 1,
+         Error_Output => B ("Another Phase 12 run is active" & ASCII.LF), others => <>);
    begin
+      Need (Lock_Busy (Probe), "launcher refusal missed");
+      Probe.Timed_Out := True;
+      Need (not Lock_Busy (Probe), "ambiguous timeout accepted for replay");
+      Probe.Timed_Out := False;
+      Probe.Standard_Output := B ("model output");
+      Need (not Lock_Busy (Probe), "partial model output accepted for replay");
       Event.Kind := S.Event_Record;
       Event.Terminal := True;
       Event.State := B ("EXECUTING->INCONCLUSIVE");
