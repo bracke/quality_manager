@@ -378,6 +378,15 @@ procedure QM_Automatic_Assessment is
      (if Data'Length >= 2 and then Data (Data'Last - 1 .. Data'Last) = ASCII.LF & ASCII.LF
       then Data (Data'First .. Data'Last - 1) else Data);
 
+   --  The service inspects the portfolio before its first heartbeat and again
+   --  before collecting observations. Sample late enough for the second pass,
+   --  leaving time for the bounded model check within the original grant.
+   function Sample_Delay (Started, Pulse, Expires : Seconds) return Seconds is
+   begin
+      if Pulse < Started or else Pulse >= Expires or else Expires - Pulse <= 60 then return 0; end if;
+      return Seconds'Min (Seconds'Max (25, Seconds'Min (Pulse - Started, 120) + 10), Expires - Pulse - 60);
+   end Sample_Delay;
+
    procedure Submit (N : Positive; Path : String; Item : in out Progress; Generation : Seconds; Failed : Natural) is
       Work : constant String := (if Generation = 0 then "" else Work_Id (T (Item.Original)));
       Reply : constant String := Export (N, Work, Generation, Failed);
@@ -387,6 +396,8 @@ procedure QM_Automatic_Assessment is
       Job : constant String := Hash (Grant);
       Folder : constant String := Spool & Job;
       Before, PID : U;
+      Started : Seconds;
+      Expires : constant Seconds := Num (Parse (Data), "expires");
       procedure Publish (Name : String; Target : String := "") is
       begin
          Need (Hostkit.FS.Create_Hard_Link (Folder & "/" & Name, Queue & (if Target = "" then Name else Target)),
@@ -412,14 +423,21 @@ procedure QM_Automatic_Assessment is
       Before := B (Read (State & "/coordinator.pulse"));
       Publish ("grant.sig");
       Publish ("grant");
+      Started := Clock;
       Publish ("request.json", "intent.json");
-      for J in 1 .. 100 loop
-         exit when Read (State & "/coordinator.pulse") /= T (Before);
+      for J in 1 .. 480 loop
+         exit when Clock + 60 >= Expires or else Read (State & "/coordinator.pulse") /= T (Before);
          delay 0.5;
       end loop;
       PID := B (Show ("MainPID"));
       Need (PID /= "0" and then Read (State & "/coordinator.pulse") /= T (Before), "worker did not start");
-      delay 25.0;
+      declare
+         Wait : constant Seconds := Sample_Delay (Started, Clock, Expires);
+      begin
+         Need (Wait > 0, "insufficient time for fresh observations");
+         delay Duration (Wait);
+      end;
+      Need (Show ("MainPID") = T (PID) and then Clock < Expires, "worker changed before observation");
       Sign (Folder & "/observations.json", Observe (N, Job, Folder));
       Need (Show ("MainPID") = T (PID) and then Clock < Num (Parse (Data), "expires"), "worker changed");
       Publish ("observations.json.sig");
@@ -799,6 +817,10 @@ procedure QM_Automatic_Assessment is
       exception
          when Program_Error => null;
       end;
+      Need (Sample_Delay (100, 110, 400) = 25 and then Sample_Delay (100, 192, 400) = 102
+            and then Sample_Delay (100, 300, 400) = 40 and then Sample_Delay (100, 340, 400) = 0
+            and then Sample_Delay (100, 99, 400) = 0 and then Sample_Delay (100, 401, 400) = 0,
+            "observation timing must stay inside the signed window");
       Log ("automatic assessment state tests passed");
    end Self_Test;
 begin
