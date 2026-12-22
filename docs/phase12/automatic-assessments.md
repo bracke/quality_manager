@@ -36,6 +36,13 @@ Create the empty enabled file beside the profile only after authorization.
 Enable quality-manager-automatic.timer in the user manager. The isolated
 system service, timer and path watcher must already be installed.
 
+Pin each changed onboarding revision alongside its effective policy hash
+in the reviewed profile. For project 5, set `revision5` to the positive
+integer returned by onboarding and `policy5` to the corresponding effective
+policy digest. A missing revision retains the original revision 2 pin.
+Recompute the profile digest in the user service. The driver never adopts
+a revision or policy from the unsigned request.
+
 ## Portfolio inspection deadlines
 
 The deployment check gives `improve status --all` 360 seconds to read the

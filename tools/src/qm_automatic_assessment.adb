@@ -46,6 +46,7 @@ procedure QM_Automatic_Assessment is
    package OS renames GNAT.OS_Lib;
    subtype U is Unbounded_String;
    subtype Seconds is Interfaces.Unsigned_64;
+   use type D.Value_Kind;
    use type Seconds, R.Result_Kind, OS.File_Descriptor, S.Record_Kind, O.Operation_State;
    function T (V : U) return String renames To_String;
    function B (V : String) return U renames To_Unbounded_String;
@@ -86,6 +87,15 @@ procedure QM_Automatic_Assessment is
      (if Data'Length > 0 and then Data (Data'Last) = ASCII.LF then Data (Data'First .. Data'Last - 1) else Data);
    Profile : D.Document;
    function Setting (Name : String) return String is (Get (Profile, Name));
+   function Approved_Revision (Doc : D.Document; Id : String) return Seconds is
+      Name : constant String := "revision" & Id;
+   begin
+      --  Existing reviewed profiles predate explicit revision pins.
+      if not Doc.Has_Member (Doc.Root, Name) then return 2; end if;
+      Need (Doc.Kind (Doc.Member (Doc.Root, Name)) = D.Integer_Value
+            and then Doc.As_Integer (Doc.Member (Doc.Root, Name)) > 0, "invalid approved project revision");
+      return Num (Doc, Name);
+   end Approved_Revision;
    function Home return String is (Setting ("home"));
    function State return String is (Home & "/.local/share/quality-manager/state");
    function Queue return String is (State & "/supervision/");
@@ -208,7 +218,7 @@ procedure QM_Automatic_Assessment is
       Job.Source := B (Source);
       Job.Policy := B (Setting ("quality_policy"));
       Job.Toolchain := B (Setting ("toolchain"));
-      Job.Revision := 2;
+      Job.Revision := Approved_Revision (Profile, Id);
       Job.Issued := Num (Doc, "issued");
       Job.Expires := Num (Doc, "expires");
       Need (Grant /= "" and then Grant = M.Document (Job) and then Job.Issued <= Clock
@@ -821,6 +831,18 @@ procedure QM_Automatic_Assessment is
             and then Sample_Delay (100, 300, 400) = 40 and then Sample_Delay (100, 340, 400) = 0
             and then Sample_Delay (100, 99, 400) = 0 and then Sample_Delay (100, 401, 400) = 0,
             "observation timing must stay inside the signed window");
+      declare
+         Pins : constant D.Document := Parse ("{""revision5"":3,""revision1"":0}");
+      begin
+         Need (Approved_Revision (Pins, "5") = 3 and then Approved_Revision (Pins, "4") = 2,
+               "revision pins must be project specific");
+         begin
+            if Approved_Revision (Pins, "1") = 0 then raise Constraint_Error; end if;
+            raise Constraint_Error;
+         exception
+            when Program_Error => null;
+         end;
+      end;
       Log ("automatic assessment state tests passed");
    end Self_Test;
 begin
