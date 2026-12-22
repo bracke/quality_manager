@@ -259,7 +259,8 @@ procedure QM_Automatic_Assessment is
                                      elsif Work /= "" then Resume else Base), 450);
    end Export;
    procedure Verify_Request
-     (N : Positive; Data, Grant, Source, Work : String; Generation : Seconds; Failed : Natural) is
+     (N : Positive; Data, Grant, Source, Work : String; Generation : Seconds; Failed : Natural;
+      Archived : Boolean := False) is
       Doc : constant D.Document := Parse (Data);
       Job : M.Request;
       Id : constant String := Trim (N'Image);
@@ -283,7 +284,8 @@ procedure QM_Automatic_Assessment is
       Job.Issued := Num (Doc, "issued");
       Job.Expires := Num (Doc, "expires");
       Need (Grant /= "" and then Grant = M.Document (Job) and then Job.Issued <= Clock
-            and then Job.Expires = Job.Issued + 300 and then Job.Expires > Clock + 115,
+            and then Job.Expires = Job.Issued + 300
+            and then (if Archived then Failed > 0 and then Job.Expires <= Clock else Job.Expires > Clock + 115),
             "export differs from approved scope or expired");
    end Verify_Request;
 
@@ -417,7 +419,8 @@ procedure QM_Automatic_Assessment is
       end;
       Need (Encode (Item) = Data and then Quality_Manager.Production.Hex (T (Item.Source), 16)
             and then Hex (T (Item.Coverage))
-            and then Item.Attempts <= 3 and then Item.Resumptions <= 3
+            and then Item.Attempts <= 3 and then (Item.Resumptions <= 3
+              or else (Item.Resumptions = 4 and then Item.Original /= "" and then Item.Latest /= Item.Original))
             and then ((Item.Original = "" and then Item.Latest = "")
                       or else (Hex (T (Item.Original)) and then Hex (T (Item.Latest)) and then Item.Attempts > 0)),
             "invalid scheduler state");
@@ -752,6 +755,35 @@ procedure QM_Automatic_Assessment is
       elsif Item.Attempts = 0 then Item.Coverage /= Coverage
       else Item.Attempts in 1 .. 2);
 
+   --  Resolve has already checked the live generation and the owner's
+   --  failed receipt. Only a dispatch interrupted before observation can
+   --  spend this final slot. Submit persists slot four before publication.
+   function Eligible (Item : Progress; Generation : Seconds; Failed : Natural; Observed : Boolean)
+                      return Boolean is
+     (Item.Resumptions = 3 and then Item.Original /= "" and then Item.Latest /= Item.Original
+      and then Generation > 0 and then Failed > 0 and then not Observed);
+
+   function Interrupted (N : Positive; Item : Progress; Generation : Seconds; Failed : Natural)
+                         return Boolean is
+      Folder : constant String := Spool & T (Item.Latest);
+      Observations : constant String := Folder & "/observations.json";
+      Status : R.Operation_Result;
+   begin
+      if Item.Resumptions /= 3
+        or else not Eligible
+          (Item, Generation, Failed, F.Exists (Observations) or else F.Exists (Observations & ".sig")
+           or else Hostkit.FS.Is_Link (Observations) or else Hostkit.FS.Is_Link (Observations & ".sig"))
+      then
+         return False;
+      end if;
+      A.Verify_Exact (Folder & "/grant", Key ("pub"), Setting ("operator"), T (Item.Latest), Status);
+      Check (Status);
+      Verify_Request (N, Read (Folder & "/request.json"), Read (Folder & "/grant"),
+                      T (Item.Source), Work_Id (T (Item.Original)), Generation, Failed, Archived => True);
+      Log ("recovering interrupted failure reconciliation for run" & Failed'Image);
+      return True;
+   end Interrupted;
+
    procedure Tick is
       Generation : Seconds;
       Failed : Natural;
@@ -821,7 +853,7 @@ procedure QM_Automatic_Assessment is
                   Refresh (N, Source, Report, Coverage);
                   Coverage := Report_Hash (Report);
                end if;
-               if Due (Item, Source, Coverage) then
+               if Due (Item, Source, Coverage) or else Interrupted (N, Item, Generation, Failed) then
                   Need (Generation /= 0 or else Item.Attempts = 0 or else not F.Exists (Blocked)
                         or else Read (Blocked) /= Source & Coverage, "incomplete assessment inputs unchanged");
                   if Generation = 0 and then Item.Source /= Source then Item := (B (Source), others => <>); end if;
@@ -830,7 +862,7 @@ procedure QM_Automatic_Assessment is
                   Save (Path, Positive'Image (N mod 5 + 1));
                   Submit (N, Progress_Path, Item, Generation, Failed);
                   return;
-               elsif Item.Attempts = 3 or else Item.Resumptions = 3 then
+               elsif Item.Attempts = 3 or else Item.Resumptions >= 3 then
                   Log ("project " & Id & " exhausted automatic attempts");
                   Had_Error := True;
                end if;
@@ -904,6 +936,23 @@ procedure QM_Automatic_Assessment is
       Item.Resumptions := 3;
       Need (not Due (Decode (Encode (Item)), "1234567890abcdef", Hash ("report")),
             "unresolved attempt bypass");
+      Need (not Eligible (Item, 2, 46, False), "original grant accepted for recovery");
+      Item.Latest := B (Hash ("reconciliation"));
+      Need (Eligible (Decode (Encode (Item)), 2, 46, False)
+            and then not Eligible (Item, 2, 46, True)
+            and then not Eligible (Item, 0, 46, False)
+            and then not Eligible (Item, 2, 0, False), "failure dispatch eligibility");
+      Item.Resumptions := 4;
+      Item := Decode (Encode (Item));
+      Need (not Eligible (Item, 2, 46, False) and then not Due (Item, "changed", Hash ("new")),
+            "dispatch recovery repeated");
+      begin
+         Item.Resumptions := 5;
+         Item := Decode (Encode (Item));
+         raise Constraint_Error;
+      exception
+         when Program_Error => Item.Resumptions := 4;
+      end;
       begin
          Item := Decode (Encode (Item) & "x");
          raise Constraint_Error;

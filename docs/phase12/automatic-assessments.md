@@ -76,6 +76,12 @@ A failed assessment gets at most two additional attempts for that source.
 The driver checks the original producer binding before requesting failure
 reconciliation. It releases capacity only after confirming the signed
 failure event, failed work, closed cycle and reservation generation.
-Unresolved producer outcomes, identity changes and exhausted retries need
-review. A queued planning resumption reuses the measured work generation.
+After three resumptions, one final dispatch is available only for an
+interrupted failure reconciliation. The worker must be idle, the owner
+must still confirm the failed run and the last expired operator signature
+must bind the same work, generation, project and policy. Either archived
+observation file blocks this path. The driver records resumption four
+before publishing a fresh grant. This adds no assessment or planning
+attempts. Unresolved outcomes and exhausted dispatches require review.
+A queued planning resumption reuses the measured work generation.
 The timer cannot sign remediation execution, integration or activation.
