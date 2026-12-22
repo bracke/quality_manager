@@ -21,6 +21,37 @@ procedure Check_Planning_Replay is
          "planning-progress-replay", Result);
    end Reconcile;
 
+   procedure Check_Enrolled (Audit : Boolean) is
+      Name : constant String := Path & ".enrolled-" & Audit'Image;
+      Calls : Natural := 0;
+      procedure Generate (Plan_Id : out Unbounded_String; Revision : out Positive) is
+      begin
+         Calls := Calls + 1;
+         Plan_Id := To_Unbounded_String ("PLAN-001");
+         Revision := 1;
+      end Generate;
+   begin
+      if Ada.Directories.Exists (Name) then Ada.Directories.Delete_File (Name); end if;
+      S.Open (Local, Name, True, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "enrolled plan store opens");
+      Quality_Manager.Integrations.Improve.Initialize
+        (Adapter, "./bin/qm_adapter_fixture", "improve.toml",
+         (if Audit then "planning-audit.db" else "quality.db"), "improve.db");
+      for Attempt in 1 .. 2 loop
+         Quality_Manager.Planning.Generate_Or_Reconcile
+           (Local, Adapter, Project, 2, "candidate-source", "policy", Quality_Manager.Model.Maintenance,
+            "audit-replay", Result, Generate'Access);
+         Assert (Result.Kind = (if Audit then Quality_Manager.Results.Success
+                               else Quality_Manager.Results.Authorization_Required),
+                 "only the audit is eligible on attempt" & Attempt'Image);
+         Assert (Calls = 1, "read the saved revision without regenerating");
+      end loop;
+      S.List (Local, S.Work_Item_Record, Rows, 10, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success and then
+              Natural (Rows.Length) = (if Audit then 1 else 0), "retain only one exact enrolled audit");
+      S.Close (Local, Result);
+   end Check_Enrolled;
+
    function Snapshot return S.Entity_Vectors.Vector is
       All_Rows, Group_Rows : S.Entity_Vectors.Vector;
    begin
@@ -175,4 +206,6 @@ begin
               "audit retains typed evidence and requires approval");
       S.Close (Local, Result);
    end;
+   Check_Enrolled (False);
+   Check_Enrolled (True);
 end Check_Planning_Replay;

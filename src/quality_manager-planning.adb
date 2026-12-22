@@ -118,6 +118,10 @@ package body Quality_Manager.Planning is
              Value (Index) in '0' .. '9' | 'a' .. 'f');
    end Valid_Content_SHA256;
 
+   Reference : constant String := "programme-audit-v1:TASK-12E-07:"
+     & "3a47507105e3014a398840999e1decedaa6e112a4c0faf8d6b5142ae828cedab:"
+     & "fe365fce66e8f0df0fccfe95d179b96d51c3ccc4bb31dd1b86d45cccc869e1ac";
+
    procedure Decode
      (Response         : Quality_Manager.Integrations.JSON_CLI.Response;
       Project          : Quality_Manager.Identities.Project_Key;
@@ -301,9 +305,6 @@ package body Quality_Manager.Planning is
          declare
             Category, Evidence, Kind : Unbounded_String;
             Review : Boolean;
-            Reference : constant String := "programme-audit-v1:TASK-12E-07:"
-              & "3a47507105e3014a398840999e1decedaa6e112a4c0faf8d6b5142ae828cedab:"
-              & "fe365fce66e8f0df0fccfe95d179b96d51c3ccc4bb31dd1b86d45cccc869e1ac";
             function Array_Of_Size (Name : String; Size : Natural) return Boolean is
                Field : constant Jsonlib.Documents.Node := Document.Member (Node, Name);
             begin
@@ -503,12 +504,15 @@ package body Quality_Manager.Planning is
       Policy_Digest    : String;
       Workflow         : Quality_Manager.Model.Workflow_Kind;
       Stable_Id        : String;
-      Result           : out Operation_Result) is
+      Result           : out Operation_Result;
+      Audit_Plan       : access procedure
+        (Plan_Id : out Ada.Strings.Unbounded.Unbounded_String; Revision : out Positive) := null) is
       Operation : constant Quality_Manager.Identities.Operation_Id :=
         Quality_Manager.Identities.Operation_Identity ("improve-plan", Stable_Id);
       Pending   : constant String := "improve-plan:pending";
       Intent    : constant String := Quality_Manager.Identities.Canonical_Digest
-        ([Quality_Manager.Identities.Text_Value ("improve-plan-v1"),
+        ([Quality_Manager.Identities.Text_Value
+            (if Audit_Plan = null then "improve-plan-v1" else "improve-single-audit-v1"),
           Quality_Manager.Identities.Text_Value (To_String (Project.Quality_Database_Id)),
           Quality_Manager.Identities.Number_Value
             (Interfaces.Unsigned_64 (Project.Quality_Project_Id)),
@@ -563,6 +567,19 @@ package body Quality_Manager.Planning is
          end if;
       end Start_Invocation;
 
+      Expected_Id : Unbounded_String;
+      Expected_Revision : Natural := 0;
+
+      procedure Decode_Expected is
+      begin
+         Decode (Response, Project, Assessment_Run, Candidate_Source, Plan, Result);
+         if Result.Kind = Success and then Expected_Revision /= 0 and then
+           (Plan.Plan_Id /= Expected_Id or else Plan.Revision /= Expected_Revision)
+         then
+            Result := Make_Result (Integrity_Error, "unexpected Improve plan identity", "qm.planning.identity");
+         end if;
+      end Decode_Expected;
+
       procedure Read_Existing_Plan is
          Payload : constant String := To_String (Item.Payload);
          Marker  : constant String := "external_id=improve-plan:";
@@ -589,9 +606,10 @@ package body Quality_Manager.Planning is
             while Last <= Payload'Last and then Payload (Last) in '0' .. '9' loop
                Last := Last + 1;
             end loop;
+            Expected_Id := To_Unbounded_String (Payload (Start + Marker'Length .. Split - 1));
+            Expected_Revision := Positive'Value (Payload (Split + 1 .. Last - 1));
             Quality_Manager.Integrations.Improve.Read_Plan
-              (Planner, Payload (Start + Marker'Length .. Split - 1),
-               Natural'Value (Payload (Split + 1 .. Last - 1)), Response);
+              (Planner, To_String (Expected_Id), Expected_Revision, Response);
          end;
       exception
          when Constraint_Error =>
@@ -603,12 +621,18 @@ package body Quality_Manager.Planning is
       procedure Obtain_Plan is
       begin
          if State = Quality_Manager.Journal.Invoking then
-            Quality_Manager.Integrations.Improve.Generate_Plan
-              (Planner,
-               Ada.Strings.Fixed.Trim
-                 (Positive'Image (Project.Quality_Project_Id), Ada.Strings.Both),
-               Assessment_Run, Response);
-            Decode (Response, Project, Assessment_Run, Candidate_Source, Plan, Result);
+            if Audit_Plan = null then
+               Quality_Manager.Integrations.Improve.Generate_Plan
+                 (Planner,
+                  Ada.Strings.Fixed.Trim
+                    (Positive'Image (Project.Quality_Project_Id), Ada.Strings.Both),
+                  Assessment_Run, Response);
+            else
+               Audit_Plan (Expected_Id, Expected_Revision);
+               Quality_Manager.Integrations.Improve.Read_Plan
+                 (Planner, To_String (Expected_Id), Expected_Revision, Response);
+            end if;
+            Decode_Expected;
             if Result.Kind = Success then
                Quality_Manager.Storage.Advance_Operation
                  (Store, Operation, State, Quality_Manager.Journal.Reconciling,
@@ -620,13 +644,20 @@ package body Quality_Manager.Planning is
          else
             Read_Existing_Plan;
             if Result.Kind = Success then
-               Decode (Response, Project, Assessment_Run, Candidate_Source, Plan, Result);
+               Decode_Expected;
             end if;
          end if;
       end Obtain_Plan;
 
       procedure Commit_Plan is
       begin
+         if Audit_Plan /= null and then
+           (Natural (Plan.Tasks.Length) /= 1 or else
+            Plan.Tasks.First_Element.Finding_Identities /= Reference)
+         then
+            Result := Make_Result (Authorization_Required, "expected one exact audit task", "qm.planning.audit-only");
+            return;
+         end if;
          Persist_Tasks
            (Store, Project, Assessment_Run, Candidate_Source, Policy_Digest, Workflow, Plan, Result);
          if Result.Kind = Success and then State = Quality_Manager.Journal.Reconciling then

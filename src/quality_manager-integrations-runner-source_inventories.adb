@@ -138,14 +138,16 @@ package body Quality_Manager.Integrations.Runner.Source_Inventories is
       Value.Present := True;
    end Decode;
 
-   procedure Inspect
+   procedure Capture
      (Item : Adapter; Owner_Executable, Project_Path, Original_Quality_Source : String;
-      Candidate : C.Evidence; Value : out Report; Result : out Operation_Result) is
+      Candidate : C.Evidence; Value : out Report; Result : out Operation_Result; Before_Assessment : Boolean) is
       Arguments : Processes.String_Vectors.Vector;
       Reply : JSON_CLI.Response;
    begin
       Value := (others => <>);
-      Result := C.Validate (Candidate, Quality_Manager.Model.Candidate_Verifying);
+      Result := C.Validate
+        (Candidate, (if Before_Assessment then Quality_Manager.Model.Candidate_Assessing
+                     else Quality_Manager.Model.Candidate_Verifying));
       if Result.Kind /= Success then return; end if;
       if not Safe_Text (Project_Path, 4_096) or else Project_Path (Project_Path'First) /= '/'
         or else not Safe_Text (Original_Quality_Source, 1_024)
@@ -180,7 +182,25 @@ package body Quality_Manager.Integrations.Runner.Source_Inventories is
          Value := (others => <>);
          Result := Make_Result
            (Integrity_Error, "native source inventory is incomplete or substituted", "qm.source-inventory.evidence");
+   end Capture;
+
+   procedure Inspect
+     (Item : Adapter; Owner_Executable, Project_Path, Original_Quality_Source : String;
+      Candidate : C.Evidence; Value : out Report; Result : out Operation_Result) is
+   begin
+      Capture (Item, Owner_Executable, Project_Path, Original_Quality_Source, Candidate, Value, Result, False);
    end Inspect;
+
+   procedure Preflight
+     (Item : Adapter; Owner_Executable, Project_Path, Original_Quality_Source : String;
+      Candidate : C.Evidence;
+      Original_Files, Candidate_Files : out Quality_Manager.Protection.Inventory; Result : out Operation_Result) is
+      Value : Report;
+   begin
+      Capture (Item, Owner_Executable, Project_Path, Original_Quality_Source, Candidate, Value, Result, True);
+      Original_Files := Value.Baseline;
+      Candidate_Files := Value.Candidate_Files;
+   end Preflight;
 
    function Is_Present (Value : Report) return Boolean is (Value.Present);
    function Payload (Value : Report) return String is (To_String (Value.JSON));

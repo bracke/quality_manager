@@ -1,9 +1,14 @@
+with Jsonlib.Documents;
+with Jsonlib.Errors;
+with Jsonlib.Parsers;
+
 separate (Quality_Manager.Storage)
 procedure Read_Candidate
   (Item : in out Store;
    Work_Key : String;
    Value : out Quality_Manager.Candidates.Evidence;
-   Result : out Operation_Result) is
+   Result : out Operation_Result;
+   Fence : access Candidate_Fence := null) is
    Guard : Serialization (Item.Gate'Access);
    pragma Unreferenced (Guard);
    Tx : Database.Transactions.Transaction;
@@ -54,6 +59,7 @@ procedure Read_Candidate
    end Read_Bindings;
 begin
    Value := (others => <>);
+   if Fence /= null then Fence.all := (others => <>); end if;
    Begin_Read (Item, Tx, Result);
    if Result.Kind /= Success then return; end if;
    Read_Bindings;
@@ -77,6 +83,27 @@ begin
          Quality_Manager.Candidates.Qualification_Binding (Decoded), Qualification_Payload, Result);
    end if;
    Database.Transactions.Rollback (Tx);
+   if Result.Kind = Success and then Fence /= null then
+      declare
+         Doc : Jsonlib.Documents.Document;
+         Error : Jsonlib.Errors.Error_Info;
+         function Field (Name : String) return String is (Doc.As_String (Doc.Member (Doc.Root, Name)));
+      begin
+         Jsonlib.Parsers.Parse
+           (To_String (Audit), Doc, Error, (Max_Depth => 16, Max_Length => 1_048_576,
+                                          Duplicates => Jsonlib.Parsers.Refuse_Duplicates));
+         if Jsonlib.Errors.Failed (Error) or else Doc.Length (Doc.Root) /= 4
+           or else Field ("lease_owner") = ""
+           or else Interfaces.Unsigned_64'Value (Field ("lease_generation")) = 0
+           or else Ada.Strings.Fixed.Index (To_String (Audit), ",""evidence"":" & To_String (Payload) & "}") = 0
+         then
+            Result := Make_Result (Integrity_Error, "invalid candidate event fence", "qm.candidate.history");
+            return;
+         end if;
+         Fence.all := (To_Unbounded_String (Field ("lease_owner")),
+                       Interfaces.Unsigned_64'Value (Field ("lease_generation")));
+      end;
+   end if;
    if Result.Kind = Success then Value := Decoded; end if;
 exception
    when Constraint_Error =>

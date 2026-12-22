@@ -236,12 +236,20 @@ package Quality_Manager.Storage is
    --  @param Cause Bounded diagnostic explaining this progress.
    --  @param Result Success only after commit or exact immutable replay.
 
+   type Candidate_Fence is record
+      Owner : Ada.Strings.Unbounded.Unbounded_String;
+      Generation : Interfaces.Unsigned_64 := 0;
+   end record;
+   --  Exact lease in the retained candidate event. This receipt never renews authority.
+
    procedure Read_Candidate
      (Item : in out Store;
       Work_Key : String;
       Value : out Quality_Manager.Candidates.Evidence;
-      Result : out Quality_Manager.Results.Operation_Result);
+      Result : out Quality_Manager.Results.Operation_Result;
+      Fence : access Candidate_Fence := null);
    --  Read candidate evidence and its owning work in one consistent snapshot.
+   --  @param Fence Optional retained owner and generation. Consumers must also verify the live lease.
    --  @param Item Open store.
    --  @param Work_Key Owning work identity.
    --  @param Value Validated references, empty on failure.
@@ -584,6 +592,7 @@ private
       Coordinator, Job, Owner, Primary : Ada.Strings.Unbounded.Unbounded_String;
       Generation : Positive := 1;
       Dispatchable : Boolean := False;
+      Borrowed_Primary : Boolean := False;
       Keys : Fences.Map;
    end record;
    type Lease_Action is (Claim, Verify, Relinquish);

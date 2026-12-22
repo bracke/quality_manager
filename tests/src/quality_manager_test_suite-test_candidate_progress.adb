@@ -178,7 +178,13 @@ begin
    Quality_Manager.Storage.Advance_Candidate
      (Store, Changed, Executing, Awaiting_Candidate, 1, "candidate-owner", Fence, Now, "candidate progress", Result);
    Assert (Result.Kind = Integrity_Error, "recorded native source identity cannot be substituted");
-   Quality_Manager.Storage.Read_Candidate (Store, To_String (Work.Work_Id), Loaded, Result);
+   declare
+      Saved : aliased Quality_Manager.Storage.Candidate_Fence;
+   begin
+      Quality_Manager.Storage.Read_Candidate (Store, To_String (Work.Work_Id), Loaded, Result, Saved'Access);
+      Assert (Result.Kind = Success and then Saved.Owner = "candidate-owner" and then Saved.Generation = Fence,
+              "candidate event retains its exact project fence");
+   end;
    Assert (Result.Kind = Success and then C.Encode (Loaded) = C.Encode (Value), "atomic native evidence retained");
    Advance (Awaiting_Candidate, Candidate_Assessing, Not_Ready);
    Value.Candidate_Id := Digest ("candidate");

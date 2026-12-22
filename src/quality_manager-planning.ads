@@ -1,3 +1,4 @@
+with Ada.Strings.Unbounded;
 with Quality_Manager.Identities;
 with Quality_Manager.Integrations.Improve;
 with Quality_Manager.Model;
@@ -16,7 +17,9 @@ package Quality_Manager.Planning is
       Policy_Digest    : String;
       Workflow         : Quality_Manager.Model.Workflow_Kind;
       Stable_Id        : String;
-      Result           : out Quality_Manager.Results.Operation_Result);
+      Result           : out Quality_Manager.Results.Operation_Result;
+      Audit_Plan       : access procedure
+        (Plan_Id : out Ada.Strings.Unbounded.Unbounded_String; Revision : out Positive) := null);
    --  Perform Generate Or Reconcile.
    --  @param Store Store.
    --  @param Planner Planner.
@@ -27,4 +30,6 @@ package Quality_Manager.Planning is
    --  @param Workflow Workflow.
    --  @param Stable_Id Stable Id.
    --  @param Result Result.
+   --  @param Audit_Plan Optional trusted Improve SDK generator for one documentary audit.
+   --  Its saved revision is independently re-read and scoped before any coordinator work is retained.
 end Quality_Manager.Planning;

@@ -7,6 +7,14 @@ package Quality_Manager.Integrations.Runner.Source_Inventories is
    type Report is private;
    --  Complete native capture with exact execution provenance; absent on every transport or validation refusal.
 
+   procedure Preflight
+     (Item : Adapter; Owner_Executable, Project_Path, Original_Quality_Source : String;
+      Candidate : Quality_Manager.Candidates.Evidence;
+      Original_Files, Candidate_Files : out Quality_Manager.Protection.Inventory;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Check the complete native export before running any candidate assessment.
+   --  The result contains only inventories and cannot substitute for a post-measurement owner report.
+
    procedure Inspect
      (Item : Adapter; Owner_Executable, Project_Path, Original_Quality_Source : String;
       Candidate : Quality_Manager.Candidates.Evidence; Value : out Report;

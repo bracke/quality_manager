@@ -604,7 +604,8 @@ package body Quality_Manager.Storage is
      (Item : in out Store;
       Work_Key : String;
       Value : out Quality_Manager.Candidates.Evidence;
-      Result : out Operation_Result) is separate;
+      Result : out Operation_Result;
+      Fence : access Candidate_Fence := null) is separate;
 
    procedure Read_Retired_Candidate
      (Item : in out Store; Work_Key, Subject : String;

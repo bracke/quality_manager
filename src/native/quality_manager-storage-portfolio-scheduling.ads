@@ -10,6 +10,13 @@ package Quality_Manager.Storage.Portfolio.Scheduling is
    function Fence (Held : Reservation) return Interfaces.Unsigned_64;
    function Work_Id (Held : Reservation) return String;
 
+   procedure Hold_Candidate
+     (Item : in out Store; Generation : Positive; Database_Path, Work, Owner : String;
+      Expires, Original_Fence : Interfaces.Unsigned_64;
+      Held : out Reservation; Result : out Results.Operation_Result);
+   --  Preserve the ended execution lease. Claim only additional graph resources.
+   --  The observation expires with these bounded leases. Do not release the original execution.
+
    procedure Reserve
      (Item : in out Store; Generation : Positive; Database_Path, Work, Owner : String;
       Expires : Interfaces.Unsigned_64; Held : out Reservation; Result : out Results.Operation_Result);

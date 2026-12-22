@@ -38,7 +38,10 @@ project Quality_Manager_Tests is
 
    package Linker is
       case Coverage is
-         when "false" => null;
+         when "false" =>
+            --  The durability test repeatedly copies and hashes this executable
+            --  under strace. Keep debug data out of the installation payload.
+            for Switches ("qm_adapter_fixture.adb") use ("-Wl,--strip-debug");
          when "true"  =>
             for Default_Switches ("Ada") use ("--coverage");
       end case;
