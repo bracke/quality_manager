@@ -25,7 +25,9 @@ with Quality_Manager.Production;
 with Quality_Manager.Release_Artifacts;
 with Quality_Manager.Release_Policy;
 with Quality_Manager.Results;
-with Quality_Manager.Storage;
+with Quality_Manager.Model;
+with Quality_Manager.Storage.Decoding;
+with Quality_Manager.Storage.Schema;
 
 --  User timer. Never publishes a remediation, approves a plan or integrates.
 procedure QM_Automatic_Assessment is
@@ -417,9 +419,14 @@ procedure QM_Automatic_Assessment is
       Clean (Folder);
    end Submit;
 
+   function Incomplete (Event : S.Stored_Entity) return Boolean is
+     (Event.Kind = S.Event_Record and then Event.Terminal
+      and then Event.State = "EXECUTING->INCONCLUSIVE"
+      and then Event.Payload = "cause=assessment evidence is incomplete" & ASCII.LF & "evidence=");
+
    --  Only an exact signed reconciliation receipt permits release of a failed
    --  job's original reservation. Unknown worker outcomes retain their fence.
-   procedure Resolve (Item : in out Progress; Generation : out Seconds; Failed : out Natural) is
+   procedure Resolve (N : Positive; Item : in out Progress; Generation : out Seconds; Failed : out Natural) is
       Job : constant String := T (Item.Original);
       Work : constant String := Work_Id (Job);
       DB : S.Store;
@@ -430,6 +437,30 @@ procedure QM_Automatic_Assessment is
          S.Read (DB, Name, Row, Status);
          Check (Status);
       end Read_Row;
+      procedure Finish_Inconclusive is
+         Assessment : S.Schema.Work_Item;
+      begin
+         S.Decoding.Decode_Work (Row, Assessment, Status);
+         Check (Status);
+         Need (Assessment.Work_Id = Work and then Assessment.Global_Remediation = "assessment:" & Job
+               and then Assessment.Project.Canonical_Path = Root (N), "inconclusive assessment mismatch");
+         Read_Row ("event:" & Work & ":maintenance:blocked");
+         Need (Incomplete (Row), "inconclusive assessment requires review");
+         Read_Row ("capacity:" & Job);
+         Need (Row.Kind = S.Lease_Record and then Row.Terminal and then Idle, "assessment still active");
+         --  Match Maintenance.Reconcile_Cycles for this job only. The work
+         --  stays inconclusive and the attempt still counts against its limit.
+         if not Cycle.Terminal and then Cycle.State = "QUEUED" then
+            S.Complete_Cycle
+              (DB, "cycle:" & Job, Quality_Manager.Model.Queued, "event:" & Job & ":maintenance:completed",
+               "maintenance coordination pass completed", "work:" & Work & ":INCONCLUSIVE", Status);
+            Check (Status);
+         else
+            Need (Cycle.Terminal and then Cycle.State = "VERIFIED", "unexpected assessment cycle");
+         end if;
+         Log ("incomplete assessment " & Job & " retained for bounded retry");
+      end Finish_Inconclusive;
+
       procedure Release_Failure is
          Pos : Positive := 1;
          Fence, Deadline : Seconds;
@@ -493,7 +524,9 @@ procedure QM_Automatic_Assessment is
          Check (Status);
          Read_Row (Work);
          Need (Row.Kind = S.Work_Item_Record and then Cycle.Kind = S.Cycle_Record, "unexpected record");
-         if Cycle.Terminal and then Cycle.State = "VERIFIED" then
+         if Row.State = "INCONCLUSIVE" then
+            Finish_Inconclusive;
+         elsif Cycle.Terminal and then Cycle.State = "VERIFIED" then
             if Row.Terminal and then Row.State = "FAILED" then
                Release_Failure;
             else
@@ -576,7 +609,7 @@ procedure QM_Automatic_Assessment is
             if Item.Original /= "" then
                Need (Idle, "worker busy");
                Clean (Spool & T (Item.Latest));
-               Resolve (Item, Generation, Failed);
+               Resolve (N, Item, Generation, Failed);
                Save (Progress_Path, Encode (Item));
             end if;
             declare
@@ -611,7 +644,18 @@ procedure QM_Automatic_Assessment is
    procedure Self_Test is
       Item : Progress := (B ("abcdabcdabcdabcd"), Coverage => B (Hash ("report")), others => <>);
       Grant : constant String := "grant" & ASCII.LF;
+      Event : S.Stored_Entity;
    begin
+      Event.Kind := S.Event_Record;
+      Event.Terminal := True;
+      Event.State := B ("EXECUTING->INCONCLUSIVE");
+      Event.Payload := B ("cause=assessment evidence is incomplete" & ASCII.LF & "evidence=");
+      Need (Incomplete (Event), "incomplete assessment missed");
+      Event.Terminal := False;
+      Need (not Incomplete (Event), "unfinished event accepted");
+      Event.Terminal := True;
+      Event.Payload := B ("cause=unknown" & ASCII.LF & "evidence=");
+      Need (not Incomplete (Event), "unrelated outcome accepted");
       Need (not Due (Item, T (Item.Source), Hash ("report")), "duplicate");
       Need (Due (Item, "1234567890abcdef", Hash ("report")), "change missed");
       Need (Grant_Line (Grant & ASCII.LF) = Grant and then Grant_Line (Grant) = Grant, "grant framing");
