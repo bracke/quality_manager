@@ -10,4 +10,4 @@ LimitCORE=0
 TimeoutStartSec=4h
 KillMode=control-group
 WorkingDirectory=%h/.config/quality-manager/automatic
-ExecStart=%h/.local/lib/quality-manager/automatic/driver-@BUILD_ID@ --run %h/.config/quality-manager/automatic/profile.json @PROFILE_SHA256@
+ExecStart=/usr/bin/flock -w 1800 -o %t/quality-manager-coordinator.lock %h/.local/lib/quality-manager/automatic/driver-@BUILD_ID@ --run %h/.config/quality-manager/automatic/profile.json @PROFILE_SHA256@

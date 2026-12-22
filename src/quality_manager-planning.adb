@@ -495,6 +495,31 @@ package body Quality_Manager.Planning is
       Result := Make_Result (Success);
    end Persist_Tasks;
 
+   procedure Reconcile_Repair
+     (Store : in out Quality_Manager.Storage.Store;
+      Planner : Quality_Manager.Integrations.Improve.Adapter;
+      Project : Quality_Manager.Identities.Project_Key;
+      Assessment_Run : Positive;
+      Source, Policy, Plan_Id, Content, Task_Id : String;
+      Revision : Positive;
+      Result : out Quality_Manager.Results.Operation_Result) is
+      Reply : Quality_Manager.Integrations.JSON_CLI.Response;
+      Plan : Plan_Result;
+   begin
+      Quality_Manager.Integrations.Improve.Read_Plan (Planner, Plan_Id, Revision, Reply);
+      Decode (Reply, Project, Assessment_Run, Source, Plan, Result);
+      if Result.Kind /= Success then return; end if;
+      if Plan.Plan_Id /= Plan_Id or else Plan.Revision /= Revision or else Plan.Content_SHA256 /= Content
+        or else Plan.Tasks.Length /= 1 or else Plan.Tasks.First_Element.Task_Id /= Task_Id
+        or else Length (Plan.Tasks.First_Element.Finding_Identities) = 0
+        or else Plan.Tasks.First_Element.Finding_Identities = Reference
+      then
+         Result := Make_Result (Integrity_Error, "single repair contract differs", "qm.planning.repair");
+         return;
+      end if;
+      Persist_Tasks (Store, Project, Assessment_Run, Source, Policy, Quality_Manager.Model.Campaign, Plan, Result);
+   end Reconcile_Repair;
+
    procedure Generate_Or_Reconcile
      (Store            : in out Quality_Manager.Storage.Store;
       Planner          : Quality_Manager.Integrations.Improve.Adapter;
