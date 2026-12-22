@@ -1,0 +1,13 @@
+[Unit]
+Description=Assess changed Quality Manager projects through the isolated supervised worker
+ConditionPathExists=%h/.config/quality-manager/isolated-assessment.enabled
+ConditionPathExists=%h/.config/quality-manager/automatic/enabled
+
+[Service]
+Type=oneshot
+UMask=0077
+LimitCORE=0
+TimeoutStartSec=4h
+KillMode=control-group
+WorkingDirectory=%h/.config/quality-manager/automatic
+ExecStart=%h/.local/lib/quality-manager/automatic/driver-@BUILD_ID@ --run %h/.config/quality-manager/automatic/profile.json @PROFILE_SHA256@

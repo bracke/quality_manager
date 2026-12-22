@@ -1,0 +1,54 @@
+# Automatic supervised assessments
+
+The user timer checks five registered projects every five minutes. It runs
+one job at a time through the isolated assessment service. The next scan
+starts after the last project selected, so a busy project cannot monopolize
+the queue. A scan compares the current Ada Quality source fingerprint with
+the last verified one, initially taken from the reviewed baseline. The
+driver does not refresh coverage. Rebuild stale coverage in the owning
+project before relying on an assessment for qualification.
+
+The operator must authorize unattended assessment signing before enabling
+the timer. The service uses the existing operator key in place. The
+assessment worker still cannot read it. The pinned profile fixes the
+registered paths, project identities, onboarding revisions, policies,
+toolchain, executable hashes, coordinator, deployment and backup receipt.
+An installation change requires review and a new profile digest. Source
+changes alone can trigger work. A changed gcov summary also triggers a new assessment so Improve can
+recheck coverage without waiting for a source edit. Evidence changes cannot
+reset an exhausted retry budget. Dependency-only edits do not trigger work.
+
+## Build and installation
+
+Build tools/automatic_assessment.gpr using Alire with the sibling Ada
+Quality project available. Run qm_automatic_assessment --self-test. Install
+the executable under ~/.local/lib/quality-manager/automatic with the name
+driver- followed by the first twelve hex digits of its SHA-256. Install the
+pinned assessment request, capacity and monitor helpers alongside it as
+request, capacity and monitor.
+
+Keep profile.json in ~/.config/quality-manager/automatic with private
+permissions. Use the reviewed deployment profile for this host. Run the
+driver with --check PROFILE SHA256 to verify pins and display current
+source fingerprints without signing. Render the two deploy/systemd/user
+templates with the build ID and full profile digest before loading them.
+Create the empty enabled file beside the profile only after authorization.
+Enable quality-manager-automatic.timer in the user manager. The isolated
+system service, timer and path watcher must already be installed.
+
+## Operations
+
+Check the user journal for quality-manager-automatic.service and the
+system journal for quality-manager-assessment.service. Remove the enabled
+marker or stop the user timer to pause new scans. Let an active assessment
+finish. Keep its state files and signed job directories intact across
+restarts. The driver removes only its own queue links. It retains the
+request and health evidence under the job digest for audit.
+
+A failed assessment gets at most two additional attempts for that source.
+The driver checks the original producer binding before requesting failure
+reconciliation. It releases capacity only after confirming the signed
+failure event, failed work, closed cycle and reservation generation.
+Unresolved producer outcomes, identity changes and exhausted retries need
+review. A queued planning resumption reuses the measured work generation.
+The timer cannot sign remediation execution, integration or activation.

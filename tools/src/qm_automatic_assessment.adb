@@ -1,0 +1,640 @@
+with Ada.Calendar.Conversions;
+with Ada.Command_Line;
+with Ada.Directories;
+with Ada.Exceptions;
+with Ada.Strings.Fixed;
+with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Ada.Text_IO;
+with Ada_Quality.Checks;
+with GNAT.OS_Lib;
+with GNAT.SHA256;
+with Hostkit.FS;
+with Interfaces;
+with Jsonlib.Documents;
+with Jsonlib.Errors;
+with Jsonlib.Parsers;
+with Jsonlib.Serializers;
+with Quality_Manager.Config;
+with Quality_Manager.Frames;
+with Quality_Manager.Identities;
+with Quality_Manager.Integrations.Processes;
+with Quality_Manager.Integrations.Quality.Operations;
+with Quality_Manager.Maintenance.Supervised;
+with Quality_Manager.Production;
+with Quality_Manager.Release_Artifacts;
+with Quality_Manager.Release_Policy;
+with Quality_Manager.Results;
+with Quality_Manager.Storage;
+
+--  User timer. Never publishes a remediation, approves a plan or integrates.
+procedure QM_Automatic_Assessment is
+   package C renames Ada.Command_Line;
+   package F renames Ada.Directories;
+   package D renames Jsonlib.Documents;
+   package P renames Quality_Manager.Integrations.Processes;
+   package Q renames Quality_Manager.Integrations.Quality;
+   package O renames Q.Operations;
+   package M renames Quality_Manager.Maintenance.Supervised;
+   package I renames Quality_Manager.Identities;
+   package R renames Quality_Manager.Results;
+   package S renames Quality_Manager.Storage;
+   package A renames Quality_Manager.Release_Artifacts;
+   package Frames renames Quality_Manager.Frames;
+   package OS renames GNAT.OS_Lib;
+   subtype U is Unbounded_String;
+   subtype Seconds is Interfaces.Unsigned_64;
+   use type Seconds, R.Result_Kind, OS.File_Descriptor, S.Record_Kind, O.Operation_State;
+   function T (V : U) return String renames To_String;
+   function B (V : String) return U renames To_Unbounded_String;
+   function Read (Path : String) return String renames Quality_Manager.Release_Policy.Read_Regular_File;
+   function Hash (Value : String) return String is (GNAT.SHA256.Digest (Value));
+   function Hex (Value : String) return Boolean is (Quality_Manager.Production.Hex (Value));
+   function Trim (V : String) return String is (Ada.Strings.Fixed.Trim (V, Ada.Strings.Both));
+   function Image (V : Seconds) return String is (Trim (V'Image));
+   function Clock return Seconds is (Seconds (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)));
+   procedure Log (Msg : String) renames Ada.Text_IO.Put_Line;
+   procedure Need (Ok : Boolean; Msg : String) is
+   begin
+      if not Ok then raise Program_Error with Msg; end if;
+   end Need;
+   procedure Check (Status : R.Operation_Result) is
+   begin
+      Need (Status.Kind = R.Success, Status.Kind'Image & " " & R.Message (Status));
+   end Check;
+   procedure Load (Bytes : String; Doc : out D.Document) is
+      Error : Jsonlib.Errors.Error_Info;
+   begin
+      Jsonlib.Parsers.Parse
+        (Bytes, Doc, Error, (Max_Depth => 12, Max_Length => 4_194_304,
+                             Duplicates => Jsonlib.Parsers.Refuse_Duplicates));
+      Need (not Jsonlib.Errors.Failed (Error), "invalid JSON");
+   end Load;
+   function Parse (Bytes : String) return D.Document is
+   begin
+      return Doc : D.Document do
+         Load (Bytes, Doc);
+      end return;
+   end Parse;
+   function Get (Doc : D.Document; Name : String) return String is
+     (Doc.As_String (Doc.Member (Doc.Root, Name)));
+   function Num (Doc : D.Document; Name : String) return Seconds is
+     (Seconds (Doc.As_Integer (Doc.Member (Doc.Root, Name))));
+   function Line (Data : String) return String is
+     (if Data'Length > 0 and then Data (Data'Last) = ASCII.LF then Data (Data'First .. Data'Last - 1) else Data);
+   Profile : D.Document;
+   function Setting (Name : String) return String is (Get (Profile, Name));
+   function Home return String is (Setting ("home"));
+   function State return String is (Home & "/.local/share/quality-manager/state");
+   function Queue return String is (State & "/supervision/");
+   function Spool return String is (Home & "/.config/quality-manager/automatic/");
+   function Config return String is (Setting ("release") & "/config/production.json");
+   function Manager return String is (Setting ("release") & "/bin/quality-manager");
+   function Tool (Name : String) return String is (Setting ("tools") & "/" & Name);
+   function Root (N : Positive) return String is (Setting ("root" & Trim (N'Image)));
+   function Key (Suffix : String) return String is (Home & "/.config/quality-manager/install-operator." & Suffix);
+   Unit : constant String := "quality-manager-assessment.service";
+   type Args is array (Positive range <>) of U;
+   function Run (Exe : String; Params : Args; Timeout : Positive := 60) return String is
+      Input : P.Request;
+      Output : P.Execution_Result;
+   begin
+      Input.Executable := B (Exe);
+      Input.Working_Directory := B (Root (4));
+      Input.Timeout_Seconds := Timeout;
+      Input.Environment.Append (B ("HOME=" & Home));
+      Input.Environment.Append (B ("PATH=" & Setting ("path")));
+      Input.Environment.Append (B ("LANG=C.UTF-8"));
+      for Param of Params loop Input.Arguments.Append (Param); end loop;
+      P.Execute (Input, Output);
+      Need (Output.Started and then not Output.Timed_Out and then not Output.Cancelled
+            and then not Output.Output_Exceeded and then Output.Exit_Status = 0,
+            "command failed " & Exe & " "
+            & Slice (Output.Error_Output, 1, Natural'Min (Length (Output.Error_Output), 180)));
+      return T (Output.Standard_Output);
+   end Run;
+   function Show (Field : String) return String is
+     (Line (Run ("/usr/bin/systemctl", [B ("show"), B (Unit), B ("-p"), B (Field), B ("--value")])));
+   function Idle return Boolean is (Show ("ActiveState") in "inactive" | "failed" and then Show ("MainPID") = "0");
+   procedure Pin (Path, Expected : String) is
+      Digest : constant String := Run ("/usr/bin/sha256sum", [B ("--"), B (Path)]);
+   begin
+      Need (Hex (Expected) and then Digest (1 .. 64) = Expected, "changed deployment file " & Path);
+   end Pin;
+   procedure Save (Path, Bytes : String) is
+      Tmp : constant String := Path & ".new";
+      File : OS.File_Descriptor;
+      Ok : Boolean;
+   begin
+      if F.Exists (Tmp) then F.Delete_File (Tmp); end if;
+      File := OS.Create_New_File (Tmp, OS.Binary);
+      Need (File /= OS.Invalid_FD, "cannot create " & Tmp);
+      Ok := OS.Write (File, Bytes'Address, Bytes'Length) = Bytes'Length;
+      OS.Close (File);
+      Need (Ok, "short write");
+      OS.Rename_File (Tmp, Path, Ok);
+      Need (Ok, "cannot publish " & Path);
+   end Save;
+   procedure Sign (Path, Data : String) is
+      Status : R.Operation_Result;
+   begin
+      A.Write_Signed (Path, Key ("key"), Setting ("operator"), Data, Status);
+      Check (Status);
+      A.Verify_Exact (Path, Key ("pub"), Setting ("operator"), Hash (Data), Status);
+      Check (Status);
+   end Sign;
+   procedure Validate is
+   begin
+      Need (Hash (Hash (Read (Config)) & Hash (Read (Setting ("evidence"))) & Hash (Read (Setting ("policy"))))
+            = Setting ("binding"), "deployment binding changed");
+      Pin (Manager, Setting ("manager_sha"));
+      Pin (Tool ("request"), Setting ("request_sha"));
+      Pin (Tool ("capacity"), Setting ("capacity_sha"));
+      Pin (Tool ("monitor"), Setting ("monitor_sha"));
+      Pin (Setting ("quality"), Setting ("quality_sha"));
+      Pin (Root (4) & "/bin/model_runner", Setting ("runner_sha"));
+      Pin (Root (4) & "/tools/phase12-run", Setting ("launcher_sha"));
+      Pin (Key ("pub"), Setting ("operator"));
+      Need (Show ("User") = Setting ("user") and then Show ("KillMode") = "control-group"
+            and then Ada.Strings.Fixed.Index (Show ("ExecStart"), Setting ("binding")) > 0
+            and then Ada.Strings.Fixed.Index (Show ("TemporaryFileSystem"), "size=6442450944") > 0,
+            "isolated assessment worker differs");
+      Need (Line (Run ("/usr/bin/systemctl", [B ("is-active"), B ("quality-manager-assessment.path")])) = "active",
+            "watcher inactive");
+   end Validate;
+
+   function Export (N : Positive; Work : String; Generation : Seconds; Failed : Natural) return String is
+      Base : constant Args := [B (Config), B ("local-observe"), B (Setting ("evidence")),
+                               B (Setting ("quality_id")), B (Root (N))];
+      Resume : constant Args := Base & [B (Work), B (Image (Generation))];
+   begin
+      return Run (Tool ("request"), (if Failed > 0 then Resume & B (Trim (Failed'Image))
+                                     elsif Work /= "" then Resume else Base), 200);
+   end Export;
+   procedure Verify_Request
+     (N : Positive; Data, Grant, Source, Work : String; Generation : Seconds; Failed : Natural) is
+      Doc : constant D.Document := Parse (Data);
+      Job : M.Request;
+      Id : constant String := Trim (N'Image);
+   begin
+      Job.Operation := (if Failed > 0 then M.Reconcile_Failure
+                        elsif Work /= "" then M.Resume_Planning else M.Assess_And_Plan);
+      Job.Failed_Run := Failed;
+      Job.Work_Id := B (Work);
+      Job.Work_Generation := Generation;
+      Job.Project := (B (Setting ("quality_id")), N, B (Root (N)));
+      Job.Coordinator := B (Setting ("coordinator"));
+      Job.Deployment_Id := B ("local-observe");
+      Job.Config_SHA256 := B (Hash (Read (Config)));
+      Job.Inspection := B (Get (Doc, "inspection"));
+      Job.Policy_SHA256 := B (Setting ("policy" & Id));
+      Job.Native_Id := B (Setting ("native" & Id));
+      Job.Source := B (Source);
+      Job.Policy := B (Setting ("quality_policy"));
+      Job.Toolchain := B (Setting ("toolchain"));
+      Job.Revision := 2;
+      Job.Issued := Num (Doc, "issued");
+      Job.Expires := Num (Doc, "expires");
+      Need (Grant /= "" and then Grant = M.Document (Job) and then Job.Issued <= Clock
+            and then Job.Expires = Job.Issued + 300 and then Job.Expires > Clock + 115,
+            "export differs from approved scope or expired");
+   end Verify_Request;
+
+   function Observe (N : Positive; Job, Folder : String) return String is
+      Doc : D.Document;
+      procedure Text (Name, Value : String) is
+      begin
+         Doc.Set_Member (Doc.Root, Name, Doc.New_String (Value));
+      end Text;
+      procedure Number (Name : String; Value : Seconds) is
+      begin
+         Doc.Set_Member (Doc.Root, Name, Doc.New_Integer (Long_Long_Integer (Value)));
+      end Number;
+      procedure Record_Check (Name, Data : String; Digest : String := "") is
+      begin
+         Save (Folder & "/" & Name, Data);
+         Text (Name, (if Digest = "" then Hash (Data) else Digest));
+         Text (Name & "_state", "available");
+      end Record_Check;
+      function Inbox (Name : String) return String is
+         Data : constant String := Run
+           (Manager, [B ("notifications"), B ("list"), B ("--database"), B (State & "/" & Name & ".db")]);
+         Reply : constant D.Document := Parse (Data);
+      begin
+         Need (Reply.Length (Reply.Member (Reply.Root, "notifications")) = 0, "pending notifications");
+         return Data;
+      end Inbox;
+      Sample, Model, Report, Inboxes, Cap : U;
+      Oldest : Seconds := 0;
+      Backup : constant String := Setting ("backup");
+      Digest : constant String := Setting ("manifest");
+   begin
+      Doc.Set_Root (Doc.New_Object);
+      Text ("kind", "supervised-observations");
+      Number ("schema_version", 1);
+      Text ("root", Root (N));
+      Text ("job", Job);
+      declare
+         task Sampler;
+         task body Sampler is
+         begin
+            Sample := B (Run (Tool ("capacity"), [B (Config), B ("local-observe"), B (Root (N)),
+                                                   B ("6442450944"), B ("2")]));
+         exception
+            when E : others => Log (Ada.Exceptions.Exception_Message (E));
+         end Sampler;
+      begin
+         delay 5.0;
+         Model := B (Run (Root (4) & "/tools/phase12-run",
+                         [B (Root (4) & "/bin/model_runner"), B ("run"), B (Setting ("model")),
+                          B ("--backend"), B ("cpu"), B ("--threads"), B ("6"), B ("--raw"),
+                          B ("--prompt"), B ("1 + 1 ="), B ("--temperature"), B ("0"),
+                          B ("--max-tokens"), B ("2")], 45));
+         Oldest := Clock;
+         Need (Trim (Line (T (Model))) = "2", "model probe failed");
+         Cap := B (Run (Setting ("quality"), [B ("assessment-operation"), B ("capabilities")]));
+         declare
+            Reply : constant D.Document := Parse (T (Cap));
+         begin
+            Need (Reply.As_Boolean (Reply.Member (Reply.Root, "registered_source")), "assessment unavailable");
+         end;
+         Need (Hash (Read (Backup & "/manifest.v1")) = Digest
+               and then Ada.Strings.Fixed.Index
+                 (Read (State & "/backup-schedule.v1"), "COMMITTED11: " & Setting ("backup_id") & "64:" & Digest) > 0,
+               "backup evidence differs");
+         Report := B (Run (Manager, [B ("--config"), B (Config), B ("status"), B ("--format"), B ("json")]));
+         Need (Get (Parse (T (Report)), "database_identity") = Setting ("coordinator"), "wrong coordinator");
+         Inboxes := B (Inbox ("coordinator") & " " & Inbox ("supervisor"));
+      end;
+      declare
+         Capacity : constant D.Document := Parse (T (Sample));
+         Monitor : constant String := Line (Run (Tool ("monitor"),
+           [B (Config), B ("local-observe"), B (Setting ("coordinator")), B (Setting ("binding")),
+            B (Hash (Read (Config)))]));
+         Blank : constant Natural := Ada.Strings.Fixed.Index (Monitor, " ", Ada.Strings.Backward);
+         Stamp : constant Seconds := Seconds'Value (Monitor (12 .. Blank - 1));
+         Identity : constant String := Monitor (Blank + 1 .. Monitor'Last);
+         procedure Copy (Name : String) is
+         begin
+            Number (Name, Num (Capacity, Name));
+         end Copy;
+      begin
+         Need (Monitor (1 .. 11) = "RESPONSIVE " and then Hex (Identity) and then Stamp <= Clock,
+               "heartbeat unverified");
+         Need (Get (Capacity, "result") = "SUCCESS" and then Get (Capacity, "config_sha256") = Hash (Read (Config))
+               and then Num (Capacity, "observed") <= Clock, "invalid capacity measurement");
+         Oldest := Seconds'Min (Oldest, Seconds'Min (Stamp, Num (Capacity, "observed")));
+         Copy ("workers"); Copy ("scratch"); Copy ("memory"); Copy ("disk"); Copy ("processors"); Copy ("cpu");
+         Number ("observed", Oldest);
+         Record_Check ("COORDINATOR", Monitor, Identity);
+         Record_Check ("CAPACITY", T (Sample));
+      end;
+      Record_Check ("BACKUP", Backup & " " & Digest, Digest);
+      Record_Check ("LOCAL_INBOX", T (Inboxes));
+      Record_Check ("MODEL", T (Model));
+      Record_Check ("STATE_INTEGRITY", T (Report));
+      Record_Check ("ASSESSMENT", T (Cap));
+      Need (Clock < Oldest + 9, "health evidence too old");
+      return Jsonlib.Serializers.To_String (Doc) & ASCII.LF;
+   end Observe;
+
+   type Progress is record
+      Source, Original, Latest, Coverage : U;
+      Attempts, Resumptions : Natural := 0;
+   end record;
+   function Encode (Item : Progress) return String is
+      Data : U;
+   begin
+      Frames.Put (Data, T (Item.Source));
+      Frames.Put (Data, T (Item.Coverage));
+      Frames.Put (Data, T (Item.Original));
+      Frames.Put (Data, T (Item.Latest));
+      Frames.Put (Data, Item.Attempts'Image);
+      Frames.Put (Data, Item.Resumptions'Image);
+      return T (Data);
+   end Encode;
+   function Decode (Data : String) return Progress is
+      Item : Progress;
+      Pos : Positive := 1;
+   begin
+      Item.Source := B (Frames.Take (Data, Pos));
+      Item.Coverage := B (Frames.Take (Data, Pos));
+      Item.Original := B (Frames.Take (Data, Pos));
+      Item.Latest := B (Frames.Take (Data, Pos));
+      declare
+         Tries : constant String := Frames.Take (Data, Pos);
+         Resumes : constant String := Frames.Take (Data, Pos);
+      begin
+         Item.Attempts := Natural'Value (Tries);
+         Item.Resumptions := Natural'Value (Resumes);
+      end;
+      Need (Encode (Item) = Data and then Quality_Manager.Production.Hex (T (Item.Source), 16)
+            and then Hex (T (Item.Coverage))
+            and then Item.Attempts <= 3 and then Item.Resumptions <= 3
+            and then ((Item.Original = "" and then Item.Latest = "")
+                      or else (Hex (T (Item.Original)) and then Hex (T (Item.Latest)) and then Item.Attempts > 0)),
+            "invalid scheduler state");
+      return Item;
+   end Decode;
+   function Work_Id (Job : String) return String is
+     (I.Canonical_Digest ([I.Text_Value ("maintenance-assessment"), I.Text_Value (Job)]));
+   procedure Clean (Folder : String) is
+      procedure Remove (Name, Target : String) is
+      begin
+         if F.Exists (Queue & Name) then
+            Need (not Hostkit.FS.Is_Link (Queue & Name)
+                  and then Run ("/usr/bin/test", [B (Queue & Name), B ("-ef"), B (Folder & "/" & Target)]) = "",
+                  "foreign queue entry");
+            F.Delete_File (Queue & Name);
+         end if;
+      end Remove;
+   begin
+      Remove ("request.json", "request.json");
+      Remove ("intent.json", "request.json");
+      Remove ("observations.json.sig", "observations.json.sig");
+      Remove ("observations.json", "observations.json");
+      Remove ("grant.sig", "grant.sig");
+      Remove ("grant", "grant");
+   end Clean;
+   function Grant_Line (Data : String) return String is
+      --  Text_IO.Put of an LF-terminated document can append a final empty line.
+      --  Retain exactly one LF. Verify_Request compares the entire canonical grant.
+     (if Data'Length >= 2 and then Data (Data'Last - 1 .. Data'Last) = ASCII.LF & ASCII.LF
+      then Data (Data'First .. Data'Last - 1) else Data);
+
+   procedure Submit (N : Positive; Path : String; Item : in out Progress; Generation : Seconds; Failed : Natural) is
+      Work : constant String := (if Generation = 0 then "" else Work_Id (T (Item.Original)));
+      Reply : constant String := Export (N, Work, Generation, Failed);
+      Split : constant Natural := Ada.Strings.Fixed.Index (Reply, "" & ASCII.LF);
+      Data : constant String := Reply (1 .. Split);
+      Grant : constant String := Grant_Line (Reply (Split + 1 .. Reply'Last));
+      Job : constant String := Hash (Grant);
+      Folder : constant String := Spool & Job;
+      Before, PID : U;
+      procedure Publish (Name : String; Target : String := "") is
+      begin
+         Need (Hostkit.FS.Create_Hard_Link (Folder & "/" & Name, Queue & (if Target = "" then Name else Target)),
+               "cannot publish " & Name);
+      end Publish;
+   begin
+      Verify_Request (N, Data, Grant, T (Item.Source), Work, Generation, Failed);
+      Need (Idle and then not F.Exists (Queue & "grant") and then not F.Exists (Queue & "intent.json")
+            and then not F.Exists (Queue & "request.json"), "worker busy");
+      F.Create_Directory (Folder);
+      Save (Folder & "/request.json", Data);
+      Sign (Folder & "/grant", Grant);
+      if Generation = 0 then
+         Item.Original := B (Job);
+         Item.Attempts := Item.Attempts + 1;
+         Item.Resumptions := 0;
+      else
+         Item.Resumptions := Item.Resumptions + 1;
+      end if;
+      Item.Latest := B (Job);
+      Save (Path, Encode (Item));
+      Log ("signed project" & N'Image & " " & Job);
+      Before := B (Read (State & "/coordinator.pulse"));
+      Publish ("grant.sig");
+      Publish ("grant");
+      Publish ("request.json", "intent.json");
+      for J in 1 .. 100 loop
+         exit when Read (State & "/coordinator.pulse") /= T (Before);
+         delay 0.5;
+      end loop;
+      PID := B (Show ("MainPID"));
+      Need (PID /= "0" and then Read (State & "/coordinator.pulse") /= T (Before), "worker did not start");
+      delay 25.0;
+      Sign (Folder & "/observations.json", Observe (N, Job, Folder));
+      Need (Show ("MainPID") = T (PID) and then Clock < Num (Parse (Data), "expires"), "worker changed");
+      Publish ("observations.json.sig");
+      Publish ("observations.json");
+      Publish ("request.json");
+      Log ("submitted " & Job);
+      while Show ("MainPID") = T (PID) loop delay 5.0; end loop;
+      Clean (Folder);
+   end Submit;
+
+   --  Only an exact signed reconciliation receipt permits release of a failed
+   --  job's original reservation. Unknown worker outcomes retain their fence.
+   procedure Resolve (Item : in out Progress; Generation : out Seconds; Failed : out Natural) is
+      Job : constant String := T (Item.Original);
+      Work : constant String := Work_Id (Job);
+      DB : S.Store;
+      Status : R.Operation_Result;
+      Cycle, Row : S.Stored_Entity;
+      procedure Read_Row (Name : String) is
+      begin
+         S.Read (DB, Name, Row, Status);
+         Check (Status);
+      end Read_Row;
+      procedure Release_Failure is
+         Pos : Positive := 1;
+         Fence, Deadline : Seconds;
+         Owner : U;
+      begin
+         Read_Row ("event:reconcile-failure:" & T (Item.Latest));
+         Need (Row.Kind = S.Event_Record and then Row.Terminal and then Row.State = "FAILURE_CONFIRMED"
+               and then Row.Payload = Work, "failure receipt missing");
+         Read_Row ("capacity:" & Job);
+         Need (Row.Kind = S.Lease_Record and then Row.Generation = 1, "reservation generation differs");
+         if Row.Terminal then return; end if;
+         Owner := B (Frames.Take (T (Row.Payload), Pos));
+         declare
+            Raw : constant String := Frames.Take (T (Row.Payload), Pos);
+         begin
+            Deadline := Seconds'Value (Raw);
+         end;
+         Fence := Row.Generation;
+         Need (Idle, "worker not quiescent");
+         S.Capacity_Lease (DB, S.Release_Capacity, Job, T (Owner), Deadline, Fence, Status);
+         Check (Status);
+         Read_Row ("capacity:" & Job);
+         Need (Row.Terminal, "reservation retained");
+      end Release_Failure;
+      procedure Inspect_Owner is
+         Settings : Quality_Manager.Config.Settings;
+         Quality : Q.Adapter;
+         Encoded : U;
+         Binding : O.Binding;
+         Receipt : O.Snapshot;
+      begin
+         S.Read_Operation_Binding (DB, I.Operation_Identity ("maintenance-assessment", Work),
+                                   S.Producer_Request, Encoded, Status);
+         Check (Status);
+         O.Decode_Request (T (Encoded), Binding, Status);
+         Check (Status);
+         Quality_Manager.Config.Load_Production (Config, "local-observe", Settings, Status);
+         Check (Status);
+         Q.Initialize (Quality, Setting ("quality"), T (Settings.Quality_Database),
+                       Policy_Path => T (Settings.Quality_Policy));
+         O.Lookup (Quality, Binding, Receipt, Status);
+         Check (Status);
+         Need (Receipt.State = O.Failed_State and then Receipt.Run > 0, "producer outcome unresolved");
+         Failed := Receipt.Run;
+      end Inspect_Owner;
+   begin
+      Generation := 0;
+      Failed := 0;
+      S.Open (DB, State & "/coordinator.db", True, Status, Require_Existing => True);
+      Check (Status);
+      Need (S.Identity (DB) = Setting ("coordinator"), "coordinator identity changed");
+      S.Read (DB, "cycle:" & Job, Cycle, Status);
+      if Status.Kind = R.Not_Found then
+         S.Read (DB, Work, Row, Status);
+         Need (Status.Kind = R.Not_Found, "orphan work");
+         S.Read (DB, "capacity:" & Job, Row, Status);
+         Need (Status.Kind = R.Not_Found or else (Status.Kind = R.Success and then Row.Terminal),
+               "outstanding reservation");
+         --  No producer allocation. Preserve the retry limit even on admission errors.
+      else
+         Check (Status);
+         Read_Row (Work);
+         Need (Row.Kind = S.Work_Item_Record and then Cycle.Kind = S.Cycle_Record, "unexpected record");
+         if Cycle.Terminal and then Cycle.State = "VERIFIED" then
+            if Row.Terminal and then Row.State = "FAILED" then
+               Release_Failure;
+            else
+               Need (Row.Terminal and then Row.State = "VERIFIED", "work requires review");
+               Item.Attempts := 0;
+               Log ("verified " & Job);
+            end if;
+         else
+            Need (not Cycle.Terminal and then Cycle.State = "QUEUED" and then not Row.Terminal
+                  and then T (Row.State) in "EXECUTING" | "AWAITING_ASSESSMENT", "cannot resume cycle");
+            Generation := Row.Generation;
+            if Row.State = "EXECUTING" then Inspect_Owner; end if;
+         end if;
+      end if;
+      S.Close (DB, Status);
+      Check (Status);
+      if Generation = 0 then
+         Item.Original := B ("");
+         Item.Latest := B ("");
+         Item.Resumptions := 0;
+      end if;
+   exception
+      when others =>
+         if S.Is_Open (DB) then S.Close (DB, Status); end if;
+         raise;
+   end Resolve;
+
+   function Due (Item : Progress; Source, Coverage : String) return Boolean is
+     (if Item.Original /= "" then Item.Resumptions < 3
+      elsif Item.Source /= Source then True
+      elsif Item.Attempts = 0 then Item.Coverage /= Coverage
+      else Item.Attempts in 1 .. 2);
+
+   procedure Tick is
+      Generation : Seconds;
+      Failed : Natural;
+      Path : constant String := Spool & "cursor";
+      Cursor : constant String := (if F.Exists (Path) then Read (Path) else "1");
+      First : constant Positive := Positive'Value (Cursor);
+      Had_Error : Boolean := False;
+   begin
+      Need (First <= 5, "invalid cursor");
+      if not Idle then Log ("worker busy"); return; end if;
+      for J in 0 .. 4 loop
+         declare
+            N : constant Positive := (First + J - 1) mod 5 + 1;
+            Id : constant String := Trim (N'Image);
+            Progress_Path : constant String := Spool & "state-" & Id;
+            Item : Progress;
+         begin
+            if F.Exists (Progress_Path) then
+               Item := Decode (Read (Progress_Path));
+            else
+               Item.Source := B (Setting ("baseline" & Id));
+               Item.Coverage := B (Setting ("coverage" & Id));
+            end if;
+            Generation := 0;
+            Failed := 0;
+            if Item.Original /= "" then
+               Need (Idle, "worker busy");
+               Clean (Spool & T (Item.Latest));
+               Resolve (Item, Generation, Failed);
+               Save (Progress_Path, Encode (Item));
+            end if;
+            declare
+               Source : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
+               Report : constant String := Root (N) & "/coverage/gcov-summary.txt";
+               Coverage : constant String := Hash (if F.Exists (Report) then Read (Report) else "absent");
+            begin
+               Need (Quality_Manager.Production.Hex (Source, 16), "missing source");
+               if Due (Item, Source, Coverage) then
+                  if Generation = 0 and then Item.Source /= Source then Item := (B (Source), others => <>); end if;
+                  if Generation = 0 then Item.Coverage := B (Coverage); end if;
+                  Need (Generation = 0 or else Failed > 0 or else Item.Source = Source, "stale planning resumption");
+                  Save (Path, Positive'Image (N mod 5 + 1));
+                  Submit (N, Progress_Path, Item, Generation, Failed);
+                  return;
+               elsif Item.Attempts = 3 or else Item.Resumptions = 3 then
+                  Log ("project " & Id & " exhausted automatic attempts");
+                  Had_Error := True;
+               end if;
+            end;
+         exception
+            when E : others =>
+               Log ("project " & Id & " deferred: " & Ada.Exceptions.Exception_Message (E));
+               Had_Error := True;
+               exit when not Idle or else F.Exists (Queue & "grant");
+         end;
+      end loop;
+      Need (not Had_Error, "one or more projects deferred");
+      Log ("five projects current");
+   end Tick;
+
+   procedure Self_Test is
+      Item : Progress := (B ("abcdabcdabcdabcd"), Coverage => B (Hash ("report")), others => <>);
+      Grant : constant String := "grant" & ASCII.LF;
+   begin
+      Need (not Due (Item, T (Item.Source), Hash ("report")), "duplicate");
+      Need (Due (Item, "1234567890abcdef", Hash ("report")), "change missed");
+      Need (Grant_Line (Grant & ASCII.LF) = Grant and then Grant_Line (Grant) = Grant, "grant framing");
+      Need (Grant_Line (Grant & "x") /= Grant, "grant suffix accepted");
+      Need (Due (Item, T (Item.Source), Hash ("fresh")), "new coverage missed");
+      for N in 1 .. 3 loop
+         Item.Attempts := N;
+         Item := Decode (Encode (Item));
+         Need (Due (Item, T (Item.Source), Hash ("report")) = (N < 3), "attempt limit");
+      end loop;
+      Need (not Due (Item, T (Item.Source), Hash ("fresh")), "coverage reset retry limit");
+      Item.Original := B (Hash ("original"));
+      Item.Latest := Item.Original;
+      Item.Resumptions := 3;
+      Need (not Due (Decode (Encode (Item)), "1234567890abcdef", Hash ("report")),
+            "unresolved attempt bypass");
+      begin
+         Item := Decode (Encode (Item) & "x");
+         raise Constraint_Error;
+      exception
+         when Program_Error => null;
+      end;
+      Log ("automatic assessment state tests passed");
+   end Self_Test;
+begin
+   C.Set_Exit_Status (C.Failure);
+   if C.Argument_Count = 1 and then C.Argument (1) = "--self-test" then
+      Self_Test;
+   else
+      Need (C.Argument_Count = 3 and then C.Argument (1) in "--check" | "--run",
+            "expected --check or --run, profile and pinned digest");
+      declare
+         Bytes : constant String := Read (C.Argument (2));
+      begin
+         Need (Hash (Bytes) = C.Argument (3), "profile pin mismatch");
+         Load (Bytes, Profile);
+      end;
+      Validate;
+      if C.Argument (1) = "--check" then
+         for N in 1 .. 5 loop
+            Log ("project" & N'Image & " " & Ada_Quality.Checks.Source_Fingerprint (Root (N)));
+         end loop;
+      else
+         Tick;
+      end if;
+   end if;
+   C.Set_Exit_Status (C.Success);
+exception
+   when E : others =>
+      Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, Ada.Exceptions.Exception_Information (E));
+end QM_Automatic_Assessment;
