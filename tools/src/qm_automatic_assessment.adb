@@ -1,6 +1,7 @@
 with Ada.Calendar.Conversions;
 with Ada.Command_Line;
 with Ada.Directories;
+with Ada.Environment_Variables;
 with Ada.Exceptions;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
@@ -104,6 +105,9 @@ procedure QM_Automatic_Assessment is
       Input.Environment.Append (B ("HOME=" & Home));
       Input.Environment.Append (B ("PATH=" & Setting ("path")));
       Input.Environment.Append (B ("LANG=C.UTF-8"));
+      if Exe = Tool ("monitor") then
+         Input.Environment.Append (B ("XDG_RUNTIME_DIR=" & Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR")));
+      end if;
       for Param of Params loop Input.Arguments.Append (Param); end loop;
       P.Execute (Input, Output);
       Need (Output.Started and then not Output.Timed_Out and then not Output.Cancelled
@@ -528,11 +532,32 @@ procedure QM_Automatic_Assessment is
       Failed : Natural;
       Path : constant String := Spool & "cursor";
       Cursor : constant String := (if F.Exists (Path) then Read (Path) else "1");
-      First : constant Positive := Positive'Value (Cursor);
+      First : Positive := Positive'Value (Cursor);
       Had_Error : Boolean := False;
    begin
       Need (First <= 5, "invalid cursor");
       if not Idle then Log ("worker busy"); return; end if;
+      --  Recover a half-published dispatch before a different project tries to use its queue.
+      --  Clean still requires inode equality for each link before removal.
+      if F.Exists (Queue & "grant") then
+         declare
+            Owner : constant String := Hash (Read (Queue & "grant"));
+            Found : Boolean := False;
+         begin
+            for N in 1 .. 5 loop
+               declare
+                  File : constant String := Spool & "state-" & Trim (N'Image);
+               begin
+                  if F.Exists (File) and then Decode (Read (File)).Latest = Owner then
+                     First := N;
+                     Found := True;
+                     exit;
+                  end if;
+               end;
+            end loop;
+            Need (Found, "foreign queue grant");
+         end;
+      end if;
       for J in 0 .. 4 loop
          declare
             N : constant Positive := (First + J - 1) mod 5 + 1;
