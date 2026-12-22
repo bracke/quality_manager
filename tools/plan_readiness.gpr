@@ -1,0 +1,16 @@
+with "ada_quality";
+with "../quality_manager.gpr";
+
+project Plan_Readiness is
+   for Source_Dirs use ("src");
+   for Source_Files use ("qm_plan_readiness.adb");
+   for Object_Dir use "obj/plan_readiness";
+   for Exec_Dir use "bin";
+   for Main use ("qm_plan_readiness.adb");
+   for Create_Missing_Dirs use "True";
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-gnatVa", "-gnatyM120");
+   end Compiler;
+   package Linker renames Quality_Manager.Linker;
+end Plan_Readiness;

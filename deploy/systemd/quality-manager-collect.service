@@ -1,0 +1,25 @@
+[Unit]
+Description=Collect signed Quality Manager monitor observations for the last UTC day
+
+[Service]
+Type=oneshot
+User=quality-manager-collector
+Group=quality-manager-collector
+SupplementaryGroups=systemd-journal
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX
+EnvironmentFile=/etc/quality-manager/collection.env
+LoadCredential=monitor.key:/etc/quality-manager/monitor.key
+StateDirectory=quality-manager-collection
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/qm_collect_monitor ${MONITOR_UID} ${COMMAND_SHA256} ${RUN_ID} \
+    %d/monitor.key /etc/quality-manager/monitor.pub ${MONITOR_KEY_SHA256} /var/lib/quality-manager-collection
+TimeoutStartSec=8min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=

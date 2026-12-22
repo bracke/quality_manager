@@ -1,0 +1,23 @@
+[Unit]
+Description=Reconcile the qualified remediation evidence for release %i
+
+[Service]
+Type=oneshot
+User=quality-manager-reconciler
+Group=quality-manager-reconciler
+EnvironmentFile=/etc/quality-manager/releases/%i.env
+LoadCredential=reconcile.key:/etc/quality-manager/reconcile.key
+StateDirectory=quality-manager-reconciliation
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/qm_reconcile_release \
+    ${SNAPSHOT} ${STORE_ID} %i ${ASSESSMENT} ${SOURCE} ${POLICY} ${TOOLCHAIN} ${BUNDLE_SHA256} ${RUN_ID} \
+    %d/reconcile.key /etc/quality-manager/reconcile.pub ${KEY_SHA256} /var/lib/quality-manager-reconciliation/%i
+TimeoutStartSec=10min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=

@@ -1,0 +1,10 @@
+[Unit]
+Description=Summarize hourly Quality Manager monitor readings
+
+[Timer]
+OnCalendar=*-*-* *:02:00 UTC
+AccuracySec=30s
+Unit=quality-manager-hourly-diagnostic.service
+
+[Install]
+WantedBy=timers.target

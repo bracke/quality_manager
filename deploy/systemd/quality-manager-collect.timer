@@ -1,0 +1,10 @@
+[Unit]
+Description=Collect Quality Manager observations daily after UTC midnight
+
+[Timer]
+OnCalendar=*-*-* 00:05:00 UTC
+Persistent=true
+Unit=quality-manager-collect.service
+
+[Install]
+WantedBy=timers.target

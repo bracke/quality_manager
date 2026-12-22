@@ -56,6 +56,8 @@ procedure Test_Release_Qualification (Item : in out Fixture) is
    Native_Retry_Marker : constant String := Release_Fixture & "/qm_release_retry_three.fixture";
    No_Assessment_Marker : constant String := Release_Fixture & "/qm_forbid_new_assessment.fixture";
 
+   procedure Check_Reconciliation (Bundle : String := ""; Release : String := "") is separate;
+
    procedure Touch (Path : String) is
       File : Ada.Text_IO.File_Type;
    begin
@@ -373,6 +375,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
    Quality_Manager.Storage.Advance_Operation
      (Store, 300, Quality_Manager.Journal.Prepared, Quality_Manager.Journal.Invoking,
       "release-checks:300", "fixture started", Result);
+   Check_Reconciliation;
    Quality_Manager.Releases.Run_Local_Checks
      (Context, 0, "/project", "commit-2", "source-2", "release-config-1", 9_000,
       False, Recovered_Checks, Result);
@@ -707,6 +710,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
          Assert (Next = W.Review_Evidence and then Quality_Manager.Production.Hex (To_String (Reference)),
                  "qualification resolves verification " & Quality_Manager.Results.Message (Result));
          First := Reference;
+         Check_Reconciliation (To_String (First), To_String (Remediation_Id));
          Inspect;
          Assert (Reference = First, "same release evidence on replay");
          Current.Previous_Policy := Source;

@@ -1,0 +1,15 @@
+[Unit]
+Description=Read-only Quality Manager diagnostic for the previous UTC hour
+ConditionUser=!root
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/lib/quality-manager/qm_collect_monitor-d77a9e042d18 %U dc56f5261dfc49f5538dd0254124987387ba23ebc29ad4d710a2dd896ef082fb --last-hour
+TimeoutStartSec=45
+NoNewPrivileges=true
+PrivateUsers=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX
+UMask=0077

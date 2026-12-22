@@ -1,0 +1,14 @@
+with "../quality_manager.gpr";
+
+project Verify_Qualification is
+   for Source_Dirs use ("src");
+   for Source_Files use ("qm_verify_qualification.adb");
+   for Object_Dir use "obj/verify_qualification";
+   for Exec_Dir use "bin";
+   for Create_Missing_Dirs use "True";
+   for Main use ("qm_verify_qualification.adb");
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnatVa", "-gnatwa", "-gnatwe", "-gnatyM120");
+   end Compiler;
+   package Linker renames Quality_Manager.Linker;
+end Verify_Qualification;

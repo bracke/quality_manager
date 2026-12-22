@@ -1,0 +1,22 @@
+[Unit]
+Description=Verify signed Quality Manager qualification evidence
+
+[Service]
+Type=oneshot
+User=quality-manager-verifier
+Group=quality-manager-verifier
+EnvironmentFile=/etc/quality-manager/verification.env
+ExecStart=/usr/local/bin/qm_verify_qualification \
+    ${STORE} ${LEDGER} ${PUBLIC_KEY} ${REPORT} \
+    ${RUN_ID} ${CONTRACT_SHA256} ${DECISION_SHA256} \
+    ${ADA_QUALITY} ${ADA_QUALITY_SUMMARY} ${IMPROVE} ${MODEL_RUNNER} ${QUALITY_MANAGER} \
+    ${DEPLOYMENT_SHA256} ${POLICY_SHA256} ${VERIFIER_SHA256}
+TimeoutStartSec=5min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=

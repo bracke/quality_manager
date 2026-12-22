@@ -121,8 +121,20 @@ ceiling separately from that default.
 
 The service consumes one request from `STATE/supervision` per invocation.
 The directory must already exist. An empty queue means the service is idle.
-A malformed, expired or unauthorized request fails. Neither an installation
-grant nor an initialization grant authorizes assessment.
+Malformed and unauthorized requests fail. Expired grants cannot start work.
+When the exact signed request and signed observations match a terminal,
+verified assessment cycle in the same coordinator database, the timer
+acknowledges the completed cycle without dispatch. Keep the signed files
+together for archival. All other expired requests fail.
+
+The service waits up to 90 seconds for the final request while publishing
+heartbeats. A signed intent also bounds this wait by its expiration.
+Observation freshness, grant lifetime and capacity limits still apply.
+Assessment start and recovery use the configured maintenance task deadline.
+Allow enough time for builds, both test runs and the full release checker.
+The optional Ada Quality policy key `release_timeout_seconds` controls the
+release process separately. Installation and initialization grants confer
+no assessment authority.
 
 Build `tools/assessment_request.gpr` and run
 `qm_assessment_request CONFIG DEPLOYMENT EVIDENCE QUALITY_UUID PROJECT_ROOT`.

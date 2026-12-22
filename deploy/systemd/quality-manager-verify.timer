@@ -1,0 +1,10 @@
+[Unit]
+Description=Recheck signed Quality Manager evidence hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=quality-manager-verify.service
+
+[Install]
+WantedBy=timers.target

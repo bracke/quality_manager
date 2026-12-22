@@ -3,6 +3,598 @@
 This record distinguishes implemented behaviour, verified acceptance, committed producer contracts and operational
 evidence. The absence of a code gap never substitutes for the absence of production evidence.
 
+## Native programme checkpoint, 18 December 2026
+
+The original 94 registered tasks now have 63 completions and 31 candidates.
+The table below supersedes the pending native statuses in the earlier notes.
+It records native completion only. The production interval has not begun.
+
+| Programme | Native identities | Completion evidence |
+| --- | --- | --- |
+| 12.0 | TASK-001 to TASK-003 | VER-000002, VER-000003, VER-000016 |
+| 12A-01 to 12A-05 | TASK-004 to TASK-008 | VER-000018, VER-000021, VER-000024, VER-000027, VER-000030 |
+| 12A-06 to 12A-10 | TASK-009 to TASK-013 | VER-000034, VER-000037, VER-000040, VER-000043, VER-000046 |
+| 12A-11 to 12A-16 | TASK-014 to TASK-019 | VER-000049, VER-000052, VER-000055, VER-000058, VER-000061, VER-000064 |
+| 12B-01 to 12B-07 | TASK-020 to TASK-026 | VER-000067, VER-000070, VER-000073, VER-000076, VER-000079, VER-000082, VER-000085 |
+| 12B-08 | TASK-027 | VER-000088, independent recheck VER-000089 |
+| 12B-09 | TASK-028 | VER-000091, independent recheck VER-000092 |
+| 12B-10 | TASK-029 | VER-000097, independent recheck VER-000098 |
+| 12B-11 | TASK-030 | VER-000103, independent recheck VER-000104 |
+| 12B-12 | TASK-031 | VER-000109, independent recheck VER-000110 |
+| 12B-13 | TASK-032 | VER-000115, independent recheck VER-000116 |
+| 12C-01 | TASK-033 | VER-000094, independent recheck VER-000095 |
+| 12C-02 | TASK-034 | VER-000100, independent recheck VER-000101 |
+| 12C-03 | TASK-035 | VER-000106, independent recheck VER-000107 |
+| 12C-04 | TASK-036 | VER-000112, independent recheck VER-000113 |
+| 12C-05 | TASK-037 | VER-000119, independent recheck VER-000120 |
+| 12C-06 | TASK-038 | VER-000122, independent recheck VER-000123 |
+| 12C-07 | TASK-039 | VER-000125, independent recheck VER-000126 |
+| 12C-08 | TASK-040 | VER-000128, independent recheck VER-000129 |
+| 12C-09 | TASK-041 | VER-000131, independent recheck VER-000132 |
+| 12D-01 | TASK-042 | VER-000134, independent recheck VER-000135 |
+| 12D-02 | TASK-043 | VER-000137, independent recheck VER-000138 |
+| 12D-03 | TASK-044 | VER-000140, independent recheck VER-000141 |
+| 12D-04 | TASK-045 | VER-000143, independent recheck VER-000144 |
+| 12D-05 | TASK-046 | VER-000146, independent recheck VER-000147 |
+| 12D-06 | TASK-047 | VER-000149, independent recheck VER-000150 |
+| 12D-07 | TASK-048 | VER-000152, independent recheck VER-000153 |
+| 12D-08 | TASK-049 | VER-000155, independent recheck VER-000156 |
+| 12D-09 | TASK-050 | VER-000158, independent recheck VER-000159 |
+| 12D-10 | TASK-051 | VER-000161, independent recheck VER-000162 |
+| 12D-11 | TASK-052 | VER-000164, independent recheck VER-000165 |
+| 12D-12 | TASK-053 | VER-000167, independent recheck VER-000168 |
+| 12D-13 | TASK-054 | VER-000170, independent recheck VER-000171 |
+| 12D-14 | TASK-055 | VER-000173, independent recheck VER-000174 |
+| 12D-15 | TASK-056 | VER-000176, independent recheck VER-000177 |
+| 12D-16 | TASK-057 | VER-000179, independent recheck VER-000180 |
+| 12D-17 | TASK-058 | VER-000182, independent recheck VER-000183 |
+| 12E-01 | TASK-059 | VER-000185, independent recheck VER-000186 |
+| 12E-02 | TASK-060 | VER-000188, independent recheck VER-000189 |
+| 12E-03 | TASK-061 | VER-000191, independent recheck VER-000192 |
+| 12E-04 | TASK-062 | VER-000194, independent recheck VER-000195 |
+| 12E-05 | TASK-063 | VER-000197, independent recheck VER-000198 |
+
+The [snapshot audit](native-snapshot-receipts.md) used controller `4eb0605`
+and model invocation `INV-000030` on generation 1. The controller verified the
+five qualified implementations and the native result `RES-03A739BB10BB4206`.
+The original receipt stays attached to the task. The independent recheck
+passed on the same generation. The captured audit SHA-256 is
+`8c7602147a4bb3a11d59199a98fb84703eef4263c9dcf8f61b76fdd83430ba3d`.
+
+The model's statement about excluding every process from a guarded tree
+overstates the lock guarantee. The [owner contract](../storage-snapshot-quiescence.md)
+excludes writers using the supported owner APIs. Files outside that protocol
+need separate integrity checks. All holds must overlap for the full collection
+interval. A failed acquisition unwinds earlier holds.
+
+The [inventory controller](inventory-receipts.md) at `1af0078` was built
+with GNAT 15.2.1 at `-O1` inside Model Runner's `tools/phase12-run`.
+The installed binary matched the disposable admission test binary at
+SHA-256 `2b368fa487645a2d234f73cb97415a6051c8b9bf2edbcbef8fab79a47d19bcf4`.
+The fixture admitted both tasks and refused completion without captured
+model work. The document checks refused altered fractions and changed
+coverage evidence. Neither live task changed unrelated task histories.
+
+The [backup inventory](backup-inventory.md) at Quality Manager `dba68a0`
+covered 16,369 of 17,672 production lines across 64 units. Generation 1
+used `INV-000031` and returned `RES-E9AE88F59C93134C`. The captured
+[backup audit](backup-inventory-audit.md) has SHA-256
+`d715a9c19ee935f4b7f894ec07d99b36d2290007bf0bf9ff632865a6b8a641b8`.
+
+Two claims in the captured prose need correction. Collection acquires
+the cooperative holds before copying and retains them throughout both
+scans. An inventory alone cannot serve as a recovery point. The UUID
+identifies the mounted filesystem. The configured private directory
+was absent and the mount root allowed writes by other users. Neither
+the tests nor the audit wrote to that drive.
+
+The [dependency inventory](../../../ada_quality/docs/dependency-inventory.md)
+at Ada Quality `9f343b3` covered 14,716 of 16,148 production lines across
+67 units. The installed Ada Quality lock omitted `hostkit` and was
+correctly refused. An isolated solve supplied nine local sources and one
+tool. The installed lock was left unchanged. Generation 1 used `INV-000032`
+and returned `RES-7EB9D07C837D9A24`. The captured
+[dependency audit](dependency-inventory-audit.md) has SHA-256
+`c7a732b238516f8980e02a8ad8522dc24265aa8d9e5c29d39fb72c0e8a3f2d32`.
+
+The measured fraction counts executable production lines. Test code is
+excluded. The controller checks the Ada sources under `src` and requires
+the qualified revision in the owner's history. The reader uses the
+archive hash in the solved lock. It does not download archives or
+verify installed archive bytes. These limits supersede broader claims
+in the captured dependency audit.
+
+### Publication and graph persistence
+
+The [publication and graph APIs](portfolio-publication.md) at `3c69c5c`
+passed strict builds and measured 16,772 of 18,102 production lines
+across 66 units (92.65%). The coordinator passed 47/47 cases, storage
+4/4, cross-owner contracts 6/6 and workflow 3/3. Native candidate,
+scope, owner checks and the release checklist passed. GNATprove analyzed
+the four journal entities with zero checks generated. GNATdoc generated
+the three requested API pages with dependency diagnostics.
+
+The installed controller at `9d9286a` matched the isolated binary at
+SHA-256 `049d767427934ff37c0a2f5d3b17808fadaaad7b3ff00872fd650d2772c5f6ab`.
+The fixture admitted both tasks and rejected altered coverage and
+completion without captured model work. Both live tasks retained seven
+gates. Existing authored files and unrelated task records retained their
+pre-run digests.
+
+* [Publication](publication-inventory-audit.md) ran in generation 1
+  with `INV-000033`, result `RES-5576B1F542297305` and audit SHA-256
+  `c321496cc1fe9fd4f74584cb5c5dfa4c90d56c50518d05fda04b6447f64e8541`.
+* [Graph persistence](graph-inventory-audit.md) ran in generation 1
+  with `INV-000034`, result `RES-FF42D08C43DA2CDA` and audit SHA-256
+  `186148f82d4dd3921d443400f2b32abe189408c448fddd698bac6620c2fa7567`.
+
+Publication used isolated fixtures only. No physical recovery point,
+scheduled backup, restore or production activation was attempted.
+
+### Backup scheduling and dependency queries
+
+The [scheduler and graph algorithms](backup-schedule-and-graph-queries.md)
+at `ff53b73` passed strict builds. Atomic GCOV at `-O1` measured 17,240
+of 18,601 production lines across 67 units (92.68%). The coordinator
+passed 47/47 cases, storage 4/4, cross-owner contracts 7/7, workflow
+3/3 and native registration 5/5. Candidate, scope, owner and release
+checks passed. GNATprove analyzed all four journal entities with no
+checks generated. GNATdoc produced API pages with dependency diagnostics.
+
+Repeated concurrency testing exposed intermittent conflicts between
+readers of the same upstream dependency evidence. Serializing captures
+before owner reads fixed the failures. The same concurrent replay case
+passed three consecutive runs and subsequent final checks.
+
+Controller `cf3029c` matched the isolated executable at SHA-256
+`afeb0963bde599cd15ba5c967c4b7a2ba608e6509c54c29887df6c2cb4129ce8`. The disposable
+fixture accepted both tasks and rejected altered coverage and missing
+captured work. Both live runs passed all seven gates in generation 1.
+Existing authored files and unrelated task histories retained their
+pre-run digests.
+
+* [Scheduling](schedule-inventory-audit.md) used `INV-000035`, result
+  `RES-B7816881F6DA02B0` and audit SHA-256
+  `84694b22e1c223d5827e92b3a94cfb6f02172c5afd6f747d520bba98df595995`.
+* [Algorithms](algorithms-inventory-audit.md) used `INV-000036`, result
+  `RES-5336584F6359C434` and audit SHA-256
+  `87a56db0cacd88fde465118e80ac54ac0470b49b18e6845786375a4156987ddc`.
+
+Scheduling and pruning ran on disposable fixtures only. No timer was
+enabled, no backup drive writes occurred and production remains inactive.
+
+### Restore staging and dependency evidence
+
+The [SDK changes](restore-and-invalidation.md) at `d302d83` covered
+17,427 of 18,863 production lines (92.39% rounded). Strict builds passed,
+as did 47 coordinator, four storage, seven cross-owner, three workflow
+and five native registration tests. An early staging run reported changed
+inputs. The failure did not recur in the final repeated runs. Candidate,
+scope, owner and release checks passed. GNATdoc generated API pages with
+dependency diagnostics. GNATprove analyzed the journal with zero checks.
+
+Controller `6f5fea5` matched the isolated executable at SHA-256
+`e856e5818084fef41dd6b702ac31d62c57f7c4a86cd64623f6aa1658e1fa9d6f`.
+Disposable admission retained seven gates and refused altered coverage,
+incorrect proof digests and absent model results. Both local audits
+completed in generation 1. Existing authored files and unrelated task
+records retained their pre-run digests.
+
+* [Restore staging](restore-inventory-audit.md) used `INV-000037`,
+  result `RES-235B97E228481330` and audit SHA-256
+  `a47cc88d6641bba31815ea4ce219acb7c009f861f6b44c6000c26f0cf83f6b80`.
+* [Invalidation](invalidation-inventory-audit.md) used `INV-000038`,
+  result `RES-07E4CB20387491C1` and audit SHA-256
+  `c35c851a4a9b38b227e7540403a9b66cfca6e9d2518bfc840aff1133551a454d`.
+
+The restore fixture used disposable data. No live restore, production
+activation or backup drive write occurred. The source manifest identifies
+the implementation. Each restore point has its own manifest. The 64-generation
+limit is an implementation bound. Tests exercised four graph generations.
+
+### Recovery drill and candidate overlays
+
+All 13 Phase 12B tasks are complete. The [observation drill and overlay
+adapter](observation-drill-and-overlays.md) at `f17f58d` covered 17,504
+of 18,940 production lines across 68 units. Strict builds and all 67
+AUnit cases passed. The owner fixture also passed with an actual native
+candidate export from a scripted agent. The release checklist passed.
+GNATdoc generated API pages with dependency diagnostics. GNATprove
+analyzed four journal entities and generated no proof checks.
+
+Controller `a34f468` matched the isolated executable at SHA-256
+`877f500e4b5aa2056ff7d4cb024d17bd99379254ad0f95273d412b0e2b166256`.
+Both tasks retained seven gates. Disposable checks refused changed
+coverage, wrong proof digests, a changed service audit and absent work.
+Existing authored files and unrelated task records retained their digests.
+
+* [Observation and recovery](drill-inventory-audit.md) used generation 1,
+  `INV-000039`, result `RES-1BDE737065E81471` and audit SHA-256
+  `80ba1fac1a22f14d085f475f78a8dbf7b6e1eadb5c55eb5d43223493945e0ffd`.
+  Discovery used the CLI. Assessment used the typed owner API with the
+  pinned compiler after a CLI request attempted toolchain provisioning.
+  Replay retained the original operation and exactly one run.
+* [Candidate overlays](overlay-inventory-audit.md) used generation 2,
+  `INV-000041`, result `RES-050756CD40ACD154` and audit SHA-256
+  `b78208aa8e7a6263ef9f8036397f79f70c5b9a13f4b53e96b89822b1daea144f`.
+  `INV-000040` failed `VER-000118` because the audit omitted the required
+  SHA-256 wording. Native task revision and acceptance preserved that
+  history and the execution policy. The retry added the missing explanation.
+
+The adapter supports relative local sibling pins with unchanged manifests.
+The drill used disposable storage. No live restore, dedicated drive write,
+service deployment or production activation occurred.
+
+### Mandatory downstream consumers
+
+[Qualification](downstream-qualification.md) at `d4a954c` covered 17,688
+of 19,141 production lines (92.40%). Both private consumer builds passed.
+The fixture refused missing, rejected, mismatched, unsupported, duplicate
+and expired observations. The stored report survived restart. A later
+graph blocked candidate advancement. The first run exceeded the test
+witness lifetime. The rerun used a 15-minute fixture lifetime and retained
+the expired case. GCOV replaced an obsolete counter for the changed test
+driver outside the production inventory.
+
+Controller `5d7a689` matched the isolated executable at SHA-256
+`87ce5dd72c1361cf0bf2b33baa772cfb2040db5640003662dd5e841d11b2911d`.
+The [audit](downstream-inventory-audit.md) passed all seven gates in
+generation 1 with invocation `INV-000042`, result `RES-22D3F443D92975A2`
+and audit SHA-256
+`63ceba480712dca87965ceddd8fa14720311ba4d706e9cf573dbc33b49b75409`.
+Existing authored files and unrelated task histories retained their
+digests. The fixture simulated the other gates. The audit grants no
+production authority.
+
+### Dependency-aware portfolio scheduling
+
+[Scheduling](portfolio-scheduling.md) at `841f743` covered 17,898 of
+19,376 production lines (92.37%). The 47 coordinator, four storage,
+nine cross-owner, three workflow and five native registration tests
+passed. Two competing workers admitted one overlapping job. Independent
+work proceeded while blocked work retained its priority. The scripted
+dispatch kept the lease generation. Reopening the coordinator preserved
+exclusion. Reacquiring a lease did not revive the old report.
+
+Controller `0bd6e1a` matched the isolated executable at SHA-256
+`361a41a0c8aa56b50ba50a68d79060eb184aa0d15a4edc3039598b15f5d2aae0`.
+The [audit](scheduling-inventory-audit.md) passed all seven gates in
+generation 1 with invocation `INV-000043`, result `RES-788B6CCFFD835E63`
+and audit SHA-256
+`67f780170a4b56e07ff86cf828e9b59dbc7cf14ec0d3774f9c2ac5a6e3e7057a`.
+Existing authored files and unrelated task histories retained their
+digests. The portfolio SDK requires participating workers to use the
+reservation. External writers still need source revalidation. Production
+remains inactive.
+
+### Dependency state and candidate impact
+
+[Dependency reporting](dependency-reports.md) at `31a49bb` covered 18,121
+of 19,606 production lines (92.42%). The 47 coordinator, four storage,
+ten cross-owner, three workflow and five native registration tests passed.
+The CLI pair ran against an isolated registry. Historical generations
+remained readable. The candidate fixture verified both consumers and
+refused substituted identities, an incorrect receipt and expired authority
+after lease release. Only refresh writes a graph.
+
+Controller `c1fcbd2` matched the isolated executable at SHA-256
+`e70032ec5a698f0a5a30bba0aaef4bfb67e6ae6db4f19f924198a70c475b2b43`.
+The [audit](reports-inventory-audit.md) passed all seven gates in
+generation 1 with invocation `INV-000044`, result `RES-79D20EC5F9C03B80`
+and audit SHA-256
+`5f1655c09979e266922acaa76061bada3a4577a9d62a0ea26ac013c0912eea9c`.
+Existing authored files and unrelated task histories retained their
+digests. The reporting CLI was built and tested in isolation. Only the
+audit controller was installed. Production remains inactive.
+
+### Dependency orchestration
+
+[Orchestration qualification](dependency-orchestration.md) at `b845752`
+covered 18,116 of 19,606 Quality Manager production lines (92.40%).
+All 47 coordinator, four storage, eleven cross-owner, three workflow
+and five registration tests passed. The owner fixture rejected a size
+regression and a stale lease during the second consumer check. The new
+holder's receipt survived restart. Ada Quality Summary retained the baseline.
+The upstream measurements were reused after checking the source inventories
+and retained evidence. GNATprove generated zero journal checks. GNATdoc
+produced API pages with dependency diagnostics. The release checklist passed.
+
+Controller `35e9851` matched the isolated executable at SHA-256
+`993d4cfe4fb4461c803b5a1e9660f692c6b66de302b85f4fc2b5683eb408a8e0`.
+It checked all eight prerequisites. The [audit](orchestration-inventory-audit.md)
+passed all seven gates in generation 1 with invocation `INV-000045`,
+result `RES-00083AB7BB8B5713` and audit SHA-256
+`d1859dd82b8b58374889515166e9a5ec25af0f68c23190a583e5b08bfd65a774`.
+Existing authored files and unrelated task histories retained their
+digests during the audit. Only the controller was installed. No service
+activation or backup drive changes occurred.
+
+### Notification identities and severity
+
+[Notification contracts](notification-identities.md) at `04b4c2b` define
+eight event classes. Routine successes feed periodic summaries. A retry
+retains its occurrence ID and must match the independent evidence digest.
+All 71 AUnit tests and the owner fixture passed. The release checker passed.
+Quality Manager covered 18,152 of 19,643 production lines (92.40%).
+GCOV counted 36 of 37 notification lines. It marked the expression
+function `Actionable` uncovered despite assertions for all event classes.
+
+Controller `161005b` matched the isolated executable at SHA-256
+`c5b837d071d393ce9fbf8afb2847be6b46d0c66b63b711444dd6d85a56baf95a`.
+It checked both TASK-020 and TASK-032. The [audit](notification-inventory-audit.md)
+passed all seven gates in generation 1 with invocation `INV-000046`,
+result `RES-E2CB8F0259D1818B` and audit SHA-256
+`c5b402e6df3cec2519bba8bcdaf5943b686a9c984d3bc3cdedbe51c809345645`.
+Existing authored files and unrelated task histories retained their
+digests during the audit. Only the controller was installed. No notices
+were sent. TASK-12D-02 covers inbox persistence.
+
+### Durable notification inbox
+
+[Durable notification inbox](notification-inbox.md) at `ccbe531` covered 18257 of 19754 production lines (92.42%).
+All 72 AUnit tests passed. Concurrent retries retained one occurrence.\nRead-only restart preserved both messages and their evidence. No notifications were sent.
+
+Controller `e6cbf72` matched the isolated executable at SHA-256
+`135663917aabdfc5a0df435120becdae95acd1de6a16b29b333bad0bb98b6ff4`.
+The [audit](inbox-inventory-audit.md) passed all seven gates in generation 1
+with invocation `INV-000047`, result `RES-DB3FB7CE820E66AB` and SHA-256
+`605336643d930214d7f031f3a309d89589a02b1503f929a300a2e597ee5f448e`.
+Unrelated task records and existing authored files retained their digests during the audit.
+
+### Bounded notification delivery
+
+[Bounded notification delivery](notification-delivery.md) at `1708c5d` covered 18348 of 19851 production lines (92.43%).
+All 72 AUnit tests passed. The 75-unit figure covers Quality Manager as a whole.
+The delivery unit covered 89 of 95 lines. No external service was contacted.
+
+Controller `17f9daf` matched the isolated executable at SHA-256
+`6d2f55439f9e19b7ba002c90edf8e431c2368aa5fe040a8ed323d14bad5ce39a`.
+The [audit](delivery-inventory-audit.md) passed all seven gates in generation 1
+with invocation `INV-000048`, result `RES-C9E1E5E20D6B176E` and SHA-256
+`4fb75c7b59121692a178e3034fecdbbb57726dfef81698d1c0c3e873af561760`.
+Unrelated task records and existing authored files retained their digests during the audit.
+
+### Local notification delivery
+
+[Local notification delivery](notification-local.md) at `90ac636` covered 18378 of 19881 production lines (92.44%).
+All eleven actionable classes passed offline publication and 72 AUnit tests passed.
+The deployment digest case passed separately and in the full rerun after fixture builds stopped.
+
+Controller `90a7bc3` matched the isolated executable at SHA-256
+`da2a2cd269f7348dade6cfc6803dc9caa22da1708f4854cd9deb31a10d2a1d3d`.
+The [audit](local-inventory-audit.md) passed all seven gates in generation 1
+with invocation `INV-000049`, result `RES-9321A5B737B7AD34` and SHA-256
+`02abe4e148c9528dcc44573ef210e1228ed4ad1cab4a123c85bab750692cdd07`.
+Unrelated task records and existing authored files retained their digests during the audit.
+
+### Optional notification transports
+
+[Optional notification transports](notification-transports.md) at `6a8f231` covered 18439 of 19945 production lines (92.45%).
+All 72 AUnit tests passed. An isolated driver exercised three channel contracts.
+Live delivery still requires an authorized deployment driver and independent policy verifier.
+
+Controller `4212edf` matched the isolated executable at SHA-256
+`1decc7ecdaa12558187f0142a1deda95b69b48716a104b2613b3fbe449032e43`.
+The [audit](transport-inventory-audit.md) passed all seven gates in generation 1
+with invocation `INV-000050`, result `RES-D52BF0BD615DBE10` and SHA-256
+`594a208d24630cadbf6ea4a19e3ce65cb8881d60cd50ed565457e0442c7be1ab`.
+Unrelated task records and existing authored files retained their digests during the audit.
+
+### Periodic success summaries
+
+[Periodic success summaries](notification-summaries.md) at `8c29d60` covered 18476 of 19983 production lines (92.46%).
+Reordered observations replayed after restart without duplicating either period.
+The reporting owner supplies the complete closed batch. No scheduling was enabled.
+
+Controller `f43d23b` matched the isolated executable at SHA-256
+`279ffbe4f3f858b686ecabef0868fd52877411d99c37888e3450ed6931b2394e`.
+The [audit](summary-inventory-audit.md) passed all seven gates in generation 1
+with invocation `INV-000051`, result `RES-1FE27E01BEB87075` and SHA-256
+`e0ff5451a65fc1eb467a511144e114d8bed5c55a7e2f8483b7ce3c5c920dbbc4`.
+Unrelated task records and existing authored files retained their digests during the audit.
+
+### Notification controls
+
+[Notification controls](notification-controls.md) at `e439a07` covered 18567 of 20075 production lines (92.49%).
+All 72 AUnit tests passed. Exact acknowledgement survived restart, preserved the
+original observation and created neither approvals nor remediation work.
+
+Controller `29f9861` matched the isolated executable at SHA-256
+`a24f4005cdff8cdc5ce8bce1b17ef6df4fadc1bc236f592bcba5c8edbaf14ae3`.
+The [audit](controls-inventory-audit.md) passed all seven gates in generation 1
+with invocation `INV-000052`, result `RES-FF7B7BC5D9AA9D46` and SHA-256
+`110f02a323a49659e1f90847d9e23fd9a9de7d70779ea90afed4251e7ba994bd`.
+Unrelated task records and existing authored files retained their digests during the audit.
+
+### Host and model resource capabilities
+
+[Resource capabilities](resource-capabilities.md) at `9eea9ce` passed 73 AUnit tests and covered
+18625/20136 production lines (92.49%). Controller `7437bd5` matched the isolated executable
+`ffc294e24d2d71c10ba06c3bec09223f75cd9c0ef1ed34bafac6ffcfb28cb437`.
+The [audit](capability-inventory-audit.md) passed all seven gates in generation 1
+with INV-000053, RES-6BFEC1DA89877FCA and SHA-256
+`583986fcdb8c5401351349918b44d9b26425cfc5675f54119e1216adf305b0ee`.
+Unrelated task records and existing authored files retained their digests.
+No scheduling or production authority was granted.
+
+### Conservative capacity estimates
+
+[Conservative capacity estimates](resource-estimates.md) at `0174da1` covered 18739/20245 (92.56%) production lines.
+All 74 AUnit tests passed. Missing or stale capacity defers work.
+The estimate grants no lease or production authority.
+Controller `e7c17a7` matched the isolated executable
+`930f8c6e39f67e4a77352ab89084df5ac6de290f8062b89432d1ac1290faca7e`.
+The [audit](estimate-inventory-audit.md) passed all seven gates in generation 1
+with INV-000054, RES-26FD68004CE40709 and SHA-256
+`601d54bf9c088c0b10ae65be3e3e23b25d74a878732c220ee17085b87b75d30e`.
+
+### Atomic resource reservations
+
+[Atomic resource reservations](resource-reservations.md) at `8a3f11f` covered 18875/20393 (92.56%) production lines.
+All 75 AUnit tests passed after an inbox fixture rerun. Two simultaneous claims
+for one available slot produced one durable fence. Restart preserved ownership.
+Controller `e7ba0e0` matched the isolated executable
+`ee3054e85920bf7b751b2c2afb14c608a21cd1dcca4ebdb7adbab7ed44d79177`.
+The [audit](reservation-inventory-audit.md) passed all seven gates in generation 1
+with INV-000055, RES-1ACDECC142066223 and SHA-256
+`336d1d05255e5f9a7b89071b0392af9d2b711c677819d2cfae08f76404b27554`.
+
+### Resource-bounded scheduler admission
+
+[Resource-bounded scheduler admission](resource-admission.md) at `c3ed915` covered 18937/20464 (92.54%) production lines.
+All 76 AUnit tests passed. Bounded selection preserved worker limits and priority.
+Production scheduling remains inactive.
+Controller `ac7b797` matched the isolated executable
+`f6af037a6d63a03b7d262fb039ef14cc6d137e544fb8f2d9e2b72a4b054aafd9`.
+The [audit](admission-inventory-audit.md) passed all seven gates in generation 1
+with INV-000056, RES-C4C79CFDBB345C1E and SHA-256
+`21587189928ca4d606d25042f0c531605108fc8ef9230205388d9b56b7f84a0d`.
+
+### Deferred and cancelled work recovery
+
+[Deferred and cancelled work recovery](resource-recovery.md) at `9d38b38` covered 18965/20495 (92.53%) production lines.
+All 76 AUnit tests passed. Repeated reconciliation preserved one pending item.
+Cancelled work remained absent after restart reconstruction.
+Controller `fdfa81d` matched the isolated executable
+`ffe8fd480875cc7f751902f6a86cce932c0e04b36e591516b99ccca1ebd392b0`.
+The [audit](deferral-inventory-audit.md) passed all seven gates in generation 1
+with INV-000057, RES-3BFCE4A11F51D3C3 and SHA-256
+`597eeea784d72e63693e1f75525faebd610e3494d9f53ec06d127e2796f97de1`.
+
+### Inspecting resource decisions
+
+[Inspecting resource decisions](resource-explanations.md) at `7654b6b` covered 19091/20630 (92.54%) production lines.
+All 76 AUnit tests passed. The read-only command inspected the decision and
+released reservation together after reopening the coordinator.
+Controller `1454708` matched the isolated executable
+`6dee601fbc56d78da2bd39e87fe134522a24413280c42bba94b5c84218c36ee6`.
+The [audit](explanation-inventory-audit.md) passed all seven gates in generation 1
+with INV-000058, RES-B5944CBCC86A9025 and SHA-256
+`2a662e2103cb399c64ed3f6397f038d500fafb75c8b4cba29785b259ab6f23e2`.
+
+### Service health decisions
+
+[Service health decisions](service-health.md) at `5d71a4f` covered 19119/20659 (92.55%) production lines.
+All 77 AUnit tests passed. Model failure left independent assessment available.
+Integrity failure prevented the health prerequisite for autonomous mutation.
+Controller `b5414dc` matched the isolated executable
+`5104d3a289566c2a3232f42d68eaa3f5df94e436101dc5e0c02254d0d12b2ebc`.
+The [audit](health-inventory-audit.md) passed all seven gates in generation 1
+with INV-000059, RES-1D5F1C383F67E42D and SHA-256
+`94165995706fa40a2f38849a9ec88a28ecdbe2d0c15bb19d2babe63674b51435`.
+
+### Independent coordinator supervision
+
+[Independent coordinator supervision](independent-supervisor.md) at `e4b33e4` covered 19156/20697 (92.55%) production lines.
+All 77 AUnit tests passed. A fresh heartbeat did not hide an exited child.
+The supervisor probe has no activation or restart authority.
+Controller `8e5100c` matched the isolated executable
+`e66ef1fd6b96a87ff7a0d912be2e2b262aff27a2192d189be87a18d8ddcffb75`.
+The [audit](supervisor-inventory-audit.md) passed all seven gates in generation 1
+with INV-000060, RES-FABB7880A5ECF085 and SHA-256
+`9d1e43e11516c204b877b40cd6122d03bbd55f56ecfa3b6e4d6ec7bbea563cee`.
+
+### Health-gated scheduling
+
+[Health-gated scheduling](health-admission.md) at `399f9ec` covered 19193/20741 (92.54%) production lines.
+All 77 AUnit tests passed. A separate local inbox preserved the incidents.
+Manual resume could not override a health failure.
+Controller `0048bf1` matched the isolated executable
+`b1ea775f5f951c7ce7370b1fed9b8f163da119f896c1b6913730ea9ec42834b6`.
+The [audit](gating-inventory-audit.md) passed all seven gates in generation 1
+with INV-000061, RES-7978FE7BC154D4CD and SHA-256
+`7e974aa3d8ddfe75b74ae63cdc5e441cc2e9f4a50f664b23f736802a17b5b44d`.
+
+### Operational supervision qualification
+
+[Operational supervision qualification](supervision-qualification.md) at `c1be4ef` covered 19193/20741 (92.54%) production lines.
+All 77 AUnit tests passed. All sixteen prerequisite audits were verified.
+This completes Phase 12D without production or activation credit.
+Controller `d3cd542` matched the isolated executable
+`a40e01cb97bca6c940d4ba8d892a9be0ad76edca1c01cca1e40dbec698558806`.
+The [audit](supervision-inventory-audit.md) passed all seven gates in generation 1
+with INV-000062, RES-0D4D71516BD6E012 and SHA-256
+`210209bfdbc73f5e8bc12e3e027bddb2e79bc706f91faa9f29d38ecedb97b452`.
+
+### Production qualification contract
+
+[Production qualification contract](qualification-contract.md) at `4da4bd6` covered 19229/20777 (92.55%) production lines.
+All 78 AUnit tests passed. The contract binds all five revisions and the approved
+thresholds. No production observations or authority were inferred.
+Controller `e8cd93b` matched the isolated executable
+`4c834cc53ce0f968c7aa89d23a40f42ed8b5bbd0781b3ff828ae32f0224bb16d`.
+The [audit](contract-inventory-audit.md) passed all seven gates in generation 1
+with INV-000063, RES-860F61A4F1F2FA0F and SHA-256
+`e84ef3c4412c2e2a93d1a039c085fd8471ab0891f812a85a60bbc4232f81cf7c`.
+
+### Qualification workflow coordination
+
+[Qualification workflow coordination](qualification-workflows.md) at `d055b51` covered 19292/20843 (92.56%) production lines.
+All 78 AUnit tests passed. Read-only coordination followed existing campaign work and resolved
+release execution and verification evidence. Changed policy was refused. No operational credit.
+Controller `c99b016` matched the isolated executable
+`38c3c3ff710ce9fac9acf637bddfb877dfc66c76e9b838b4fb1633b03ccfd5ae`.
+The [audit](workflow-inventory-audit.md) passed all seven gates in generation 1
+with INV-000064, RES-79DD095A276C4AC2 and SHA-256
+`de0b309684627e3437bf0d0eaaee27d01d7398eec7210c4a7705ad7344e14262`.
+
+### Immutable qualification stages
+
+[Immutable qualification stages](qualification-stages.md) at `fdb49af` covered 19346/20898 (92.57%) production lines.
+All 78 AUnit tests passed. The full chain survived a read-only restart.
+Replay substitution and unbound stages were refused. No operational credit.
+Controller `e24f92b` matched the isolated executable
+`038b34b8c58e58a92c9173301010693f71cd2726eecde100cbedcd6f9c83cdd5`.
+The [audit](stages-inventory-audit.md) passed all seven gates in generation 1
+with INV-000065, RES-5F2D6CAB33EE537F and SHA-256
+`6a2559a76ef2ad7b79acc85dcb276f8613c1d430affff288933181287f733b60`.
+
+### Authoritative qualification metrics
+
+[Authoritative qualification metrics](qualification-metrics.md) at `c645911` covered 19446/21001 (92.60%) production lines.
+All 78 AUnit tests passed. Signed ledger tests covered the exact availability boundary,
+replay, manual totals and changed authority. Temporary keys have no production authority.
+Controller `1cb6e91` matched the isolated executable
+`9c762a0e9939838bf3552bb984727f0569913aee95f489ea77643fc3324fbc6b`.
+The [audit](metrics-inventory-audit.md) passed all seven gates in generation 1
+with INV-000066, RES-3DCA291B56C3A42D and SHA-256
+`7d6de9002a6acd38091aace7d4f0c823d153e25b603d764155546209ec007811`.
+
+### Signed qualification reports
+
+[Signed qualification reports](qualification-reports.md) at `912c08a` covered 19503/21061 (92.60%) production lines.
+All 78 AUnit tests passed. The verifier rejected even a validly signed substitute report.
+No production service or private operating key was used.
+Controller `6fb010b` matched the isolated executable
+`872945651dbccfc171b00593dbaa4116c51203fd921cb26a3ba9a8c95a9015ef`.
+The [audit](signatures-inventory-audit.md) passed all seven gates in generation 1
+with INV-000067, RES-DB55B0BA6421E4B0 and SHA-256
+`d70d5f35db30c6e571ecbfd482a047311507d26fd7208a9d6ac1d6dc1f05c63b`.
+
+### Production baseline preflight, TASK-064 pending
+
+Later inspection on 18 December supersedes the initial absence recorded below.
+The three owner stores and observe timer now exist. Five projects are registered.
+The [supervised maintenance preflight](supervised-maintenance.md) records the current
+onboarding and backup results and remaining assessment blockers. No baseline is qualified.
+
+#### Initial inspection
+
+Read-only inspection of local-observe found the observe configuration and no deployment root or
+coordinator, Ada Quality or Improve stores at its configured paths. The isolated production doctor
+without an independent evidence document refused readiness with exit 1. The repository legacy
+databases and test identities cannot establish the configured production portfolio.
+
+The configured read-only native evidence helper was built and installed locally after usage and
+missing-project refusals (2 and 6) with no project creation. Installed SHA-256 was
+`1f7b38139487f820ac90844d2b379173dba082ec74c7e03a9ca474f0af95c7a7`.
+An independently approved deployment and [inspection evidence](deployment-inspection.md) are
+needed to establish the store identities, verify the tools and discover eligible projects.
+No service was activated. The observation interval remains unstarted. All 30 following tasks
+depend on this baseline directly or transitively.
+
+## Earlier qualification notes
+
 | Task | State | Evidence / next action |
 | --- | --- | --- |
 | prerequisite review corrections | committed | 6134fed8a975c4d06b36f967de884eb44487320f; prior validation in source-review-remediation.md |
