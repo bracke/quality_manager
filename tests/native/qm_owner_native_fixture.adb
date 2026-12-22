@@ -1,5 +1,6 @@
 with Ada.Command_Line;
 with Ada.Directories;
+with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO;
 with GNAT.SHA256;
@@ -74,6 +75,24 @@ procedure QM_Owner_Native_Fixture is
       F.Stores.Close (Store);
    end Initialize;
 
+   procedure Create_Task is
+      Recovery : F.Stores.Recovery_Report;
+      Fields : F.Tasks.Field_Map;
+      Id : Unbounded_String;
+   begin
+      F.Stores.Open (Store, Root, Recovery, Status);
+      Must;
+      Fields.Include ("title", "Repair the source within the approved scope");
+      Fields.Include ("kind", "remediation");
+      Fields.Include ("acceptance", "Correct src/hello.adb and preserve existing checks");
+      F.Tasks.Create (Store, Change, Fields, "fixture", "", Id, Status);
+      Must;
+      F.Stores.Commit (Store, Change, Status);
+      Must;
+      F.Stores.Close (Store);
+      Ada.Text_IO.Put_Line (To_String (Id));
+   end Create_Task;
+
    type Scripted is new F.Work.Agent_Runner with null record;
    overriding procedure Run
      (Self : Scripted; Prompt_Path, Project : String; Answer : out Unbounded_String; Status : out E.Error_Info);
@@ -82,6 +101,11 @@ procedure QM_Owner_Native_Fixture is
       pragma Unreferenced (Self);
    begin
       pragma Assert (Ada.Directories.Exists (Prompt_Path));
+      if Ada.Command_Line.Argument (1) = "retry" then
+         pragma Assert (Ada.Strings.Fixed.Index
+           (Project_Tools.Files.Read_Raw_File (Prompt_Path), "Rejected candidate ") > 0,
+            "a retry must receive the independent failure in its prompt");
+      end if;
       Project_Tools.Files.Write_Raw_File
         (Project & "/src/hello.adb", Project_Tools.Files.Read_Raw_File (Ada.Command_Line.Argument (4)));
       Answer := To_Unbounded_String ("status: done" & LF & "summary: explicitly scripted owner component fixture");
@@ -101,10 +125,14 @@ procedure QM_Owner_Native_Fixture is
    begin
       F.Stores.Open (Store, Root, Recovery, Status);
       Must;
-      F.Tasks.Move (Store, Change, Native_Task, "accepted", "", Status => Status);
-      Must;
-      F.Stores.Commit (Store, Change, Status);
-      Must;
+      if Ada.Command_Line.Argument (1) = "retry" then
+         pragma Assert (F.Tasks.Ready (Store, Native_Task).Ready, "correction did not restore readiness");
+      else
+         F.Tasks.Move (Store, Change, Native_Task, "accepted", "", Status => Status);
+         Must;
+         F.Stores.Commit (Store, Change, Status);
+         Must;
+      end if;
       F.Tasks.Definition (Store, Native_Task, Definition, Status);
       Must;
       Revision := To_Unbounded_String (F.Records.Fingerprint_Of (Definition));
@@ -138,7 +166,8 @@ procedure QM_Owner_Native_Fixture is
 begin
    pragma Assert (Ada.Command_Line.Argument_Count = 2 or else Ada.Command_Line.Argument_Count = 4);
    if Ada.Command_Line.Argument (1) = "initialize" then Initialize;
-   elsif Ada.Command_Line.Argument (1) = "execute" then Execute;
+   elsif Ada.Command_Line.Argument (1) = "create-task" then Create_Task;
+   elsif Ada.Command_Line.Argument (1) in "execute" | "retry" then Execute;
    else raise Constraint_Error with "unsupported fixture operation";
    end if;
 end QM_Owner_Native_Fixture;

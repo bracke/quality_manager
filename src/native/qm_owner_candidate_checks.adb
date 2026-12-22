@@ -328,6 +328,15 @@ package body QM_Owner_Candidate_Checks is
          Witness (Q.Regression, Q.Quality_Comparison,
                   Verdict.Selection.Status = Ada_Quality.History.Comparison_Available and then Verdict.Changes.Is_Empty,
                   "candidate-comparison:" & RC.Identity (Comparison), RC.Identity (Comparison));
+         if Verdict.Selection.Status /= Ada_Quality.History.Comparison_Available then
+            Observed.Gates (Q.Regression).State := Q.Unresolved;
+         end if;
+         if not IC.Comparable (Target) or else IC.Conclusion (Target).Outcome not in
+           Improve.Model.Verified | Improve.Model.Partially_Resolved | Improve.Model.Still_Failing
+           | Improve.Model.Regressed
+         then
+            Observed.Gates (Q.Target).State := Q.Unresolved;
+         end if;
          Doc.Set_Root (Root);
          Doc.Insert (Root, "schema_version", Doc.New_Integer (1));
          Text ("kind", "owner-candidate-observations-v1");

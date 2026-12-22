@@ -4,7 +4,8 @@ separate (Quality_Manager.Maintenance)
 procedure Verify_Awaiting_Remediations
   (Item             : in out Context;
    Project_Selector : String;
-   Result           : out Operation_Result) is
+   Result           : out Operation_Result;
+   Work_Key : String := "") is
    Values   : Quality_Manager.Storage.Entity_Vectors.Vector;
    Work     : Quality_Manager.Storage.Schema.Work_Item;
    Mapping  : Quality_Manager.Storage.Schema.Dispatch;
@@ -213,6 +214,33 @@ procedure Verify_Awaiting_Remediations
    end Process_Work;
 begin
    Result := Make_Result (Success);
+   if Work_Key /= "" then
+      declare
+         Row : Quality_Manager.Storage.Stored_Entity;
+      begin
+         Renew_Coordinator_Lease (Item, Result);
+         if Result.Kind /= Success then return; end if;
+         Quality_Manager.Storage.Read (Item.Database.all, Work_Key, Row, Result);
+         if Result.Kind /= Success then return; end if;
+         Quality_Manager.Storage.Decoding.Read_Work (Item.Database.all, Work_Key, Work, Result);
+         if Result.Kind /= Success then return; end if;
+         if Row.Kind /= Quality_Manager.Storage.Work_Item_Record or else Row.Terminal
+           or else Work.Project.Canonical_Path /= Project_Selector or else Work.Work_Id /= Work_Key
+           or else To_String (Row.State) not in "AWAITING_ASSESSMENT" | "VERIFYING"
+         then
+            Result := Make_Result (Stale_Evidence, "integrated work changed");
+            return;
+         end if;
+         Quality_Manager.Storage.Read_Candidate (Item.Database.all, Work_Key, Candidate, Result);
+         if Result.Kind /= Success then return; end if;
+         if Length (Candidate.Integration_Operation) = 0 or else Length (Candidate.Qualification_Digest) = 0 then
+            Result := Make_Result (Not_Ready, "no qualified integration to verify");
+            return;
+         end if;
+         Process_Work (Row);
+         return;
+      end;
+   end if;
    Quality_Manager.Storage.List
      (Item.Database.all, Quality_Manager.Storage.Work_Item_Record, Values, 100_000, Result);
    if Result.Kind /= Success then

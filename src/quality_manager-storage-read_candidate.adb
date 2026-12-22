@@ -100,7 +100,7 @@ begin
             Result := Make_Result (Integrity_Error, "invalid candidate event fence", "qm.candidate.history");
             return;
          end if;
-         Fence.all := (To_Unbounded_String (Field ("lease_owner")),
+         Fence.all := (To_Unbounded_String (Field ("cause")), To_Unbounded_String (Field ("lease_owner")),
                        Interfaces.Unsigned_64'Value (Field ("lease_generation")));
       end;
    end if;

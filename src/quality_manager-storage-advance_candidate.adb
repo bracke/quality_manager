@@ -13,7 +13,8 @@ procedure Advance_Candidate
    Lease_Owner : String;
    Lease_Generation, Now : Interfaces.Unsigned_64;
    Cause : String;
-   Result : out Operation_Result) is
+   Result : out Operation_Result;
+   Permit : access constant Correction_Permit := null) is
    use Quality_Manager.Model;
    use Quality_Manager.Identities;
    Guard : Serialization (Item.Gate'Access);
@@ -218,10 +219,14 @@ procedure Advance_Candidate
    procedure Check_Retirement is
    begin
       if not Retiring then return; end if;
-      if Expected_State /= Blocked or else not Unexported (Previous) or else not Unexported (Value)
+      if Expected_State /= Blocked
+        or else (not Unexported (Previous) and then
+                 (Permit = null or else not Permit.Authorized or else Length (Value.Candidate_Id) = 0
+                  or else Length (Value.Qualification_Digest) > 0 or else Length (Value.Integration_Operation) > 0
+                  or else Length (Value.Integrated_Native_Source) > 0 or else Length (Value.Final_Verification) > 0))
         or else Quality_Manager.Candidates.Encode (Previous) /= Payload
       then
-         Reject (Not_Ready, "only the exact blocked unexported observation can be retired",
+         Reject (Not_Ready, "retirement requires an exact eligible blocked observation",
                  "qm.candidate.retry-subject");
          return;
       end if;
@@ -339,6 +344,11 @@ procedure Advance_Candidate
          Status := (if New_Candidate then Entity_Tables.Insert (Tx, Item.DB, Item.Table, Candidate)
                     else Entity_Tables.Update (Tx, Item.DB, Item.Table, Candidate));
       end if;
+      if Database.Status.Is_Ok (Status) and then Retiring and then Permit /= null and then Permit.Authorized then
+         --  A new supervised job has its own owner. Release only this exact live fence in the same commit.
+         Lease.Payload := To_Unbounded_String (Interfaces.Unsigned_64'Image (0));
+         Status := Entity_Tables.Update (Tx, Item.DB, Item.Table, Lease);
+      end if;
       if Database.Status.Is_Ok (Status) then Status := Entity_Tables.Insert (Tx, Item.DB, Item.Table, Event); end if;
       Next_Id := Event.Internal_Id + 1;
       Store_Blob (Item, Tx, Event_Key & ":evidence", Payload, Next_Id, Status);
@@ -357,6 +367,12 @@ procedure Advance_Candidate
    end Commit_Progress;
    Replayed : Boolean;
 begin
+   if Ada.Strings.Fixed.Index (Cause, "repair-v1:") = 1 and then
+     (Permit = null or else not Permit.Authorized)
+   then
+      Result := Make_Result (Authorization_Required, "repair requires independent rejection", "qm.candidate.repair");
+      return;
+   end if;
    Result := Quality_Manager.Transitions.Validate (Expected_State, New_State);
    if Result.Kind /= Success then return; end if;
    Result := Quality_Manager.Candidates.Validate (Value, New_State);

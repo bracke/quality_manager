@@ -107,6 +107,11 @@ package Quality_Manager.Qualification is
    --  Bind all seven witnesses, candidate provenance, policy, fence and bounded validity.
    --  @param Value Complete request.
    --  @return Deterministic length-framed SHA-256; not a claim that the request qualifies.
+   function Check_Witness
+     (Gate : Gate_Kind; Value : Witness; Subject, Policy : Text;
+      Checked_At, Now : Interfaces.Unsigned_64) return Quality_Manager.Results.Operation_Result;
+   --  Check one owner observation without granting qualification. Negative_Result means a verified rejection.
+
    procedure Evaluate
      (Value : Request;
       Now : Interfaces.Unsigned_64;

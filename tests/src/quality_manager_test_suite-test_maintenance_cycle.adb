@@ -56,6 +56,9 @@ begin
    Quality_Manager.Maintenance.Run_Cycle (Context, "", False, Result);
    Assert (Result.Kind = Quality_Manager.Results.Not_Ready,
            "uninitialized maintenance context fails closed");
+   Quality_Manager.Maintenance.Verify_Integrated (Context, "/project", "work", Result);
+   Assert (Result.Kind = Quality_Manager.Results.Invalid_Request,
+           "unfenced final verification refused");
    Quality_Manager.Maintenance.Reconcile_Authorized_Work (Context, "", 1, Result);
    Assert (Result.Kind = Quality_Manager.Results.Not_Ready,
            "uninitialized authorized-work reconciliation fails closed");

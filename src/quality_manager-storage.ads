@@ -214,6 +214,9 @@ package Quality_Manager.Storage is
    --  @param Evidence Evidence.
    --  @param Result Result.
 
+   type Correction_Permit is private;
+   --  Only the correction coordinator can complete an independently rejected export.
+
    procedure Advance_Candidate
      (Item : in out Store;
       Value : Quality_Manager.Candidates.Evidence;
@@ -222,9 +225,11 @@ package Quality_Manager.Storage is
       Lease_Owner : String;
       Lease_Generation, Now : Interfaces.Unsigned_64;
       Cause : String;
-      Result : out Quality_Manager.Results.Operation_Result);
+      Result : out Quality_Manager.Results.Operation_Result;
+      Permit : access constant Correction_Permit := null);
    --  Atomically fence, validate and retain candidate progress, work state and immutable history.
-   --  Blocked -> Queued retires only an unchanged unexported observation; its evidence and attempts remain retained.
+   --  Blocked -> Queued preserves the original evidence and attempt journal.
+   --  @param Permit Required for a rejected export after native reset. Ordinary callers leave this absent.
    --  @param Item Writable store.
    --  @param Value Exact monotonically extended evidence.
    --  @param Expected_State Expected current work state.
@@ -237,6 +242,7 @@ package Quality_Manager.Storage is
    --  @param Result Success only after commit or exact immutable replay.
 
    type Candidate_Fence is record
+      Cause : Ada.Strings.Unbounded.Unbounded_String;
       Owner : Ada.Strings.Unbounded.Unbounded_String;
       Generation : Interfaces.Unsigned_64 := 0;
    end record;
@@ -586,6 +592,9 @@ package Quality_Manager.Storage is
    --  Read the independently retained consumer report for a current portfolio witness.
 
 private
+   type Correction_Permit is record
+      Authorized : Boolean := False;
+   end record;
    package Fences is new Ada.Containers.Indefinite_Ordered_Maps
      (String, Interfaces.Unsigned_64, "=" => Interfaces."=");
    type Portfolio_Reservation is record

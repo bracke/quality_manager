@@ -65,6 +65,7 @@ procedure Test_Candidate_Progress (Item : in out Fixture) is
    end Save_Receipt;
    procedure Test_Qualification_Storage is separate;
    procedure Check_Unqualified_Retry is separate;
+   procedure Check_Correction (Budget : Positive; Regression : Boolean := False) is separate;
 begin
    if Ada.Directories.Exists (Path) then Ada.Directories.Delete_File (Path); end if;
    Quality_Manager.Storage.Open (Store, Path, True, Result);
@@ -327,4 +328,7 @@ begin
    Assert (not C.Preserves (Value, Changed), "recovery rejects original request substitution");
    Quality_Manager.Storage.Close (Store, Result);
    Check_Unqualified_Retry;
+   Check_Correction (1);
+   Check_Correction (2);
+   Check_Correction (2, Regression => True);
 end Test_Candidate_Progress;

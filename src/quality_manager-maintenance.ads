@@ -107,6 +107,15 @@ package Quality_Manager.Maintenance is
    --  @param Dry_Run Dry Run.
    --  @param Result Result.
 
+   procedure Verify_Integrated
+     (Item : in out Context; Project_Path, Work_Id : String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Verify only an enrolled integrated candidate against registered source. Never dispatch other work.
+   --  @param Item Configured coordinator with its live exclusive lease.
+   --  @param Project_Path Enrolled canonical project path.
+   --  @param Work_Id Exact retained work identity.
+   --  @param Result Verification progress or an explicit refusal.
+
    procedure Reconcile_Authorized_Work
      (Item             : in out Context;
       Project_Selector : String;

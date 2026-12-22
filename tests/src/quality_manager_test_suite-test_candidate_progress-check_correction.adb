@@ -1,0 +1,135 @@
+with Quality_Manager.Storage.Corrections;
+with Quality_Manager.Dispatch;
+with Quality_Manager.Qualification;
+
+separate (Quality_Manager_Test_Suite.Test_Candidate_Progress)
+procedure Check_Correction (Budget : Positive; Regression : Boolean := False) is
+   package S renames Quality_Manager.Storage;
+   package R renames S.Corrections;
+   package D renames Quality_Manager.Dispatch;
+   package I renames Quality_Manager.Identities;
+   package Q renames Quality_Manager.Qualification;
+   use type R.Reason;
+   Local : S.Store;
+   Name : constant String := "/tmp/quality-manager-repair" & Budget'Image & ".database";
+   Key : constant String := To_String (Work.Work_Id);
+   Op : I.Operation_Id;
+   Attempt : Positive;
+   Epoch : Interfaces.Unsigned_64 := 0;
+   Revision : Interfaces.Unsigned_64 := 1;
+   Stored : S.Stored_Entity;
+   Subject, Previous : C.Evidence;
+   Gates : Q.Witness_Set;
+   Calls : Natural := 0;
+   First_Id : Unbounded_String;
+   procedure Move_Correction (From, Target : Work_State) is
+   begin
+      S.Advance_Candidate (Local, Subject, From, Target, Revision, "repair-owner", Epoch, Now, "setup", Result);
+      Assert (Result.Kind = Success, "repair fixture " & Message (Result));
+      Revision := Revision + 1;
+   end Move_Correction;
+   procedure Reset
+     (Job : S.Schema.Work_Item; Candidate : C.Evidence; Why : R.Reason; Id : String; Status : out Operation_Result) is
+   begin
+      Assert (Job.Work_Id = Key and then C.Encode (Candidate) = C.Encode (Subject)
+              and then Why = (if Regression then R.Introduced_Regression else R.Missed_Target)
+              and then Id'Length = 64, "reset exact rejected subject");
+      Calls := Calls + 1;
+      if Calls = 1 then
+         First_Id := To_Unbounded_String (Id);
+         Status := Make_Result (Interrupted, "simulated loss of native acknowledgement");
+      else
+         Assert (First_Id = Id, "restart retains native idempotency key");
+         Status := Make_Result (Success);
+      end if;
+   end Reset;
+begin
+   if Ada.Directories.Exists (Name) then Ada.Directories.Delete_File (Name); end if;
+   S.Open (Local, Name, True, Result);
+   S.Records.Save (Local, Work, Result);
+   Assert (Result.Kind = Success, "repair work");
+   S.Records.Save (Local, Mapping, Result);
+   Assert (Result.Kind = Success, "repair dispatch");
+   D.Next_Execution_Attempt (Local, To_String (Mapping.Dispatch_Id), Attempt, Op, Result);
+   Assert (Result.Kind = Success and then Attempt = 1, "initial execution");
+   S.Records.Save (Local, S.Schema.Attempt'
+     (I.Attempt_Id (Op), Attempt, Mapping.Dispatch_Id, To_Unbounded_String (D.Operation_Name (Op)),
+      0, 0, 60, Satisfied), Result);
+   Assert (Result.Kind = Success, "count initial execution");
+   S.Read (Local, Key, Stored, Result);
+   Subject.Work_Id := Work.Work_Id;
+   Subject.Work_Digest := To_Unbounded_String (C.Work_Digest (To_String (Stored.Payload)));
+   Subject.Native := Value.Native;
+   Subject.Native.Operation_Id := To_Unbounded_String (D.Operation_Name (Op));
+   S.Acquire_Exclusive_Lease (Local, Resource ("project-execution:"), "repair-owner", Now, Now + 900, Epoch, Result);
+   Move_Correction (Executing, Awaiting_Candidate);
+   Subject.Candidate_Id := Digest ("rejected");
+   Subject.Manifest_Digest := Digest ("manifest");
+   Subject.Request_Digest := Digest ("request");
+   Subject.Candidate_Source := Digest ("source");
+   Move_Correction (Awaiting_Candidate, Candidate_Assessing);
+   Subject.Assessment_Run := 123;
+   Move_Correction (Candidate_Assessing, Candidate_Verifying);
+   Subject.Preliminary_Report := "preliminary-candidate-sha256-v1:" & Digest ("preliminary");
+   for Gate in Q.Gate_Kind loop
+      Gates (Gate) :=
+        (1, Q.Expected_Producer (Gate), Q.Satisfied, To_Unbounded_String (C.Qualification_Binding (Subject)),
+         To_Unbounded_String (Q.Policy_Binding ("policy", "")), Subject.Preliminary_Report, Digest ("report"),
+         Now, Now + 600);
+   end loop;
+   Gates (Q.Target).State := Q.Rejected;
+   Gates (Q.Regression).State := Q.Unresolved;
+   R.Reject (Local, Subject, Gates, Budget, Result);
+   Assert (Result.Kind = Not_Ready, "missing regression evidence cannot trigger correction");
+   Gates (Q.Regression).State := Q.Satisfied;
+   Gates (Q.Target).Producer := Q.Coding_Model;
+   R.Reject (Local, Subject, Gates, Budget, Result);
+   Assert (Result.Kind = Not_Ready, "self-reported failure cannot trigger reset");
+   Gates (Q.Target).Producer := Q.Improve_Acceptance;
+   S.Advance_Candidate (Local, Subject, Candidate_Verifying, Blocked, Revision,
+                        "repair-owner", Epoch, Now, "repair-v1:forged", Result);
+   Assert (Result.Kind = Authorization_Required, "generic progress cannot forge repair intent");
+   Gates (Q.Scope).State := Q.Rejected;
+   R.Reject (Local, Subject, Gates, Budget, Result);
+   Assert (Result.Kind /= Success, "out-of-scope change cannot trigger retry");
+   Gates (Q.Scope).State := Q.Satisfied;
+   Gates (Q.Target).Valid_Until := Now;
+   R.Reject (Local, Subject, Gates, Budget, Result);
+   Assert (Result.Kind /= Success, "expired target cannot trigger retry");
+   Gates (Q.Target).Valid_Until := Now + 600;
+   if Regression then
+      Subject.Target_Satisfied := True;
+      Gates (Q.Target).State := Q.Satisfied;
+      for Gate in Q.Gate_Kind loop
+         Gates (Gate).Subject_Digest := To_Unbounded_String (C.Qualification_Binding (Subject));
+      end loop;
+      R.Reject (Local, Subject, Gates, Budget, Result);
+      Assert (Result.Kind = Invalid_Request, "a passing assessment cannot trigger repair");
+      Gates (Q.Regression).State := Q.Rejected;
+   end if;
+   R.Reject (Local, Subject, Gates, Budget, Result);
+   if Budget = 1 then
+      Assert (Result.Kind = Resource_Limit, "stop at the persistent execution limit " & Message (Result));
+      R.Resume (Local, Key, Budget, Reset'Access, Result);
+      Assert (Result.Kind /= Success and then Calls = 0, "no native reset after exhaustion");
+      S.Read (Local, Key, Stored, Result);
+      Assert (Stored.State = Needs_Intervention'Image, "exhaustion visible to operator");
+   else
+      Assert (Result.Kind = Success, "record independent rejection " & Message (Result));
+      R.Resume (Local, Key, Budget, Reset'Access, Result);
+      Assert (Result.Kind = Interrupted, "interrupted correction remains resumable");
+      S.Close (Local, Result);
+      S.Open (Local, Name, True, Result);
+      R.Resume (Local, Key, Budget, Reset'Access, Result);
+      Assert (Result.Kind = Success and then Calls = 2, "resume rejected candidate " & Message (Result));
+      S.Read_Retired_Candidate (Local, Key, C.Subject_Digest (Subject), Previous, Result);
+      Assert (Result.Kind = Success and then C.Encode (Previous) = C.Encode (Subject), "preserve rejected evidence");
+      S.Read (Local, Key, Stored, Result);
+      Assert (Stored.State = Queued'Image, "retry the original publication");
+      D.Next_Execution_Attempt (Local, To_String (Mapping.Dispatch_Id), Attempt, Op, Result);
+      Assert (Result.Kind = Success and then Attempt = 2, "attempt count did not reset");
+      S.Acquire_Exclusive_Lease (Local, Resource ("project-execution:"), "new-owner", Now, Now + 900, Epoch, Result);
+      Assert (Result.Kind = Success, "next supervised job can acquire a fresh fence");
+   end if;
+   S.Close (Local, Result);
+end Check_Correction;

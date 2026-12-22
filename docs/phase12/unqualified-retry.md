@@ -32,3 +32,14 @@ The controlled AUnit regressions reproduce the previously active unexported obse
 beyond an exhausted budget before the repair. They cover fenced retirement, substitution and exported-subject
 refusal, a distinct next observation, immutable old replay, read-only historical recovery, lease ownership and
 preserved attempt counts. These fixtures are separate from genuine model-backed Phase 12 acceptance.
+
+## Correction after independent rejection
+
+An exported candidate has a separate correction path. Storage requires a fresh
+independent rejection for the exact candidate or a failed enrolled audit output
+check. It records a pending correction before requesting a native retry.
+The native worker accepts only the matching generation and records feedback for
+the next attempt. An interruption can replay that same request. Retirement keeps
+the previous evidence and consumes the existing attempt budget. Exhaustion
+requires intervention. Integration still requires its own authorization and
+registered-source verification.

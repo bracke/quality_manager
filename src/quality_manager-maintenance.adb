@@ -506,7 +506,20 @@ package body Quality_Manager.Maintenance is
    procedure Verify_Awaiting_Remediations
      (Item             : in out Context;
       Project_Selector : String;
-      Result           : out Operation_Result) is separate;
+      Result           : out Operation_Result;
+      Work_Key : String := "") is separate;
+
+   procedure Verify_Integrated
+     (Item : in out Context; Project_Path, Work_Id : String; Result : out Operation_Result) is
+   begin
+      if Item.Database = null or else Length (Item.Lease_Owner) = 0 or else Item.Lease_Generation = 0
+        or else Project_Path = "" or else Work_Id = ""
+      then
+         Result := Make_Result (Invalid_Request, "missing enrolled verification identity");
+         return;
+      end if;
+      Verify_Awaiting_Remediations (Item, Project_Path, Result, Work_Id);
+   end Verify_Integrated;
 
    procedure Recover_Failed_Remediations
      (Item : in out Context; Project_Selector : String; Now : Interfaces.Unsigned_64;
