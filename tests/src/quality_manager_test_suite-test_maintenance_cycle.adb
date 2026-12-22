@@ -238,6 +238,7 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
       Reject_Plan ("boundary-over", Quality_Manager.Results.Negative_Result);
       Reject_Plan ("bad-task", Quality_Manager.Results.Incompatible_Contract);
       Reject_Plan ("empty-findings", Quality_Manager.Results.Incompatible_Contract);
+      Reject_Plan ("audit-extra", Quality_Manager.Results.Incompatible_Contract);
       Reject_Plan ("duplicate-finding", Quality_Manager.Results.Integrity_Error);
    end;
    declare

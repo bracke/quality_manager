@@ -298,6 +298,42 @@ package body Quality_Manager.Planning is
               (Incompatible_Contract, "Improve task identity is invalid", "qm.planning.task");
             return;
          end if;
+         declare
+            Category, Evidence, Kind : Unbounded_String;
+            Review : Boolean;
+            Reference : constant String := "programme-audit-v1:TASK-12E-07:"
+              & "3a47507105e3014a398840999e1decedaa6e112a4c0faf8d6b5142ae828cedab:"
+              & "fe365fce66e8f0df0fccfe95d179b96d51c3ccc4bb31dd1b86d45cccc869e1ac";
+            function Array_Of_Size (Name : String; Size : Natural) return Boolean is
+               Field : constant Jsonlib.Documents.Node := Document.Member (Node, Name);
+            begin
+               return Jsonlib.Documents.Is_Present (Field)
+                 and then Document.Kind (Field) = Jsonlib.Documents.Array_Value
+                 and then Document.Length (Field) = Size;
+            end Array_Of_Size;
+         begin
+            if String_Field (Document, Node, "category", Category) and then Category = "programme-audit-v1" then
+               --  Keep operational evidence distinct from AQ finding identities.
+               --  It still uses the normal approval, dispatch and qualification path.
+               if not String_Field (Document, Node, "evidence", Evidence) or else Evidence /= Reference
+                 or else not String_Field (Document, Node, "candidate_kind", Kind) or else Kind /= "investigation"
+                 or else not Boolean_Field (Document, Node, "requires_review", Review) or else not Review
+                 or else not Array_Of_Size ("findings", 0) or else not Array_Of_Size ("depends_on", 0)
+                 or else not Array_Of_Size ("files", 1)
+                 or else Document.Kind (Document.Element (Document.Member (Node, "files"), 1))
+                   /= Jsonlib.Documents.String_Value
+                 or else Document.As_String (Document.Element (Document.Member (Node, "files"), 1))
+                   /= "docs/phase12/supervised-audit.md"
+                 or else (for some Other of Plan.Tasks => Other.Finding_Identities = Reference)
+               then
+                  Result := Make_Result (Incompatible_Contract, "invalid programme audit", "qm.planning.audit");
+                  return;
+               end if;
+               Values.Append (Reference);
+               Append_Task (Task_Id, Values);
+               return;
+            end if;
+         end;
          Findings := Document.Member (Node, "findings");
          Read_Findings (Findings, Values);
          if Result.Kind = Success then

@@ -263,7 +263,9 @@ procedure QM_Adapter_Fixture is
                Ada.Text_IO.Put ("]}}");
                Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);
                Done := True; return;
-            elsif Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-empty-findings") > 0 then
+            elsif Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-empty-findings") > 0
+              or else Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-audit") > 0
+            then
                Ada.Text_IO.Put
                  ("{""schema_version"":2,""command"":""plan"",""data"":{" &
                   """plan_id"":""PLAN-001"",""revision"":1,""project_id"":7,""run_id"":2," &
@@ -274,7 +276,15 @@ procedure QM_Adapter_Fixture is
                   """native_policy"":""policy-fingerprint""}," &
                   """fingerprint"":""plan-fingerprint"",""content_sha256"":""plan-content-sha256-v2:" &
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""," &
-                  """dry_run"":false,""stored"":true,""tasks"":[{""id"":""IMP-001"",""findings"":[]}]}}");
+                  """dry_run"":false,""stored"":true,""tasks"":[{""id"":""IMP-001"",""findings"":[]" &
+                  (if Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-audit") = 0 then ""
+                   else ",""category"":""programme-audit-v1"",""candidate_kind"":""investigation""," &
+                     """requires_review"":true,""depends_on"":[],""evidence"":""programme-audit-v1:TASK-12E-07:" &
+                     "3a47507105e3014a398840999e1decedaa6e112a4c0faf8d6b5142ae828cedab:" &
+                     "fe365fce66e8f0df0fccfe95d179b96d51c3ccc4bb31dd1b86d45cccc869e1ac""," &
+                     """files"":[""docs/phase12/supervised-audit.md""" &
+                     (if Ada.Strings.Fixed.Index (To_String (Database_Path), "audit-extra") > 0
+                      then ",""src/main.adb""" else "") & "]") & "}]}}");
                Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Success);
                Done := True; return;
             elsif Ada.Strings.Fixed.Index (To_String (Database_Path), "planning-duplicate-finding") > 0 then

@@ -155,4 +155,24 @@ begin
    end;
    S.Close (Local, Result);
    Assert (Result.Kind = Quality_Manager.Results.Success, "read-only replay store closes");
+   declare
+      Audit_Path : constant String := Path & ".audit";
+      Loaded : S.Schema.Work_Item;
+   begin
+      if Ada.Directories.Exists (Audit_Path) then Ada.Directories.Delete_File (Audit_Path); end if;
+      S.Open (Local, Audit_Path, True, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "audit planning store opens");
+      Quality_Manager.Integrations.Improve.Initialize
+        (Adapter, "./bin/qm_adapter_fixture", "improve.toml", "planning-audit.db", "improve.db");
+      Reconcile;
+      Assert (Result.Kind = Quality_Manager.Results.Success, "audit plan accepted");
+      S.List (Local, S.Work_Item_Record, Rows, 10, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success and then Natural (Rows.Length) = 1, "one audit");
+      S.Decoding.Read_Work (Local, To_String (Rows.First_Element.Entity_Key), Loaded, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success
+              and then Loaded.State = Quality_Manager.Model.Awaiting_Approval
+              and then Index (Loaded.Finding_Identities, "programme-audit-v1:TASK-12E-07:") = 1,
+              "audit retains typed evidence and requires approval");
+      S.Close (Local, Result);
+   end;
 end Check_Planning_Replay;
