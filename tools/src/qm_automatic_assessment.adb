@@ -419,6 +419,97 @@ procedure QM_Automatic_Assessment is
       Clean (Folder);
    end Submit;
 
+   function Completed (Event : S.Stored_Entity; Work, Outcome : String) return Boolean is
+     (Outcome in "VERIFIED" | "FAILED"
+      and then Event.Kind = S.Event_Record and then Event.Terminal and then Event.State = "QUEUED->VERIFIED"
+      and then Event.Payload = "cause=maintenance coordination pass completed" & ASCII.LF
+        & "evidence=work:" & Work & ":" & Outcome);
+
+   --  An older supervised job may have finished under a separate resumption
+   --  grant. Only its original fenced reservation can still be outstanding.
+   procedure Recover_Reservations is
+      DB : S.Store;
+      Status : R.Operation_Result;
+      Leases, Events : S.Entity_Vectors.Vector;
+      Loaded : Boolean := False;
+      function Confirmed (Work : String) return Boolean is
+         Prefix : constant String := "event:reconcile-failure:";
+      begin
+         if not Loaded then
+            S.List (DB, S.Event_Record, Events, 100_000, Status);
+            Check (Status);
+            Loaded := True;
+         end if;
+         for Event of Events loop
+            if Event.Terminal and then Event.State = "FAILURE_CONFIRMED" and then Event.Payload = Work
+              and then Index (Event.Entity_Key, Prefix) = 1
+              and then Hex (Slice (Event.Entity_Key, Prefix'Length + 1, Length (Event.Entity_Key)))
+            then
+               return True;
+            end if;
+         end loop;
+         return False;
+      end Confirmed;
+      procedure Inspect (Lease : S.Stored_Entity; Job : String) is
+         Work : constant String := Work_Id (Job);
+         Cycle, Row, Event : S.Stored_Entity;
+         Item : S.Schema.Work_Item;
+         Pos : Positive := 1;
+         Fence : Seconds := Lease.Generation;
+      begin
+         S.Read (DB, "cycle:" & Job, Cycle, Status);
+         if Status.Kind = R.Not_Found then return; end if;
+         Check (Status);
+         if Cycle.Kind /= S.Cycle_Record or else not Cycle.Terminal or else Cycle.State /= "VERIFIED" then
+            return;
+         end if;
+         S.Read (DB, Work, Row, Status);
+         Check (Status);
+         if not Row.Terminal or else T (Row.State) not in "VERIFIED" | "FAILED" then return; end if;
+         S.Decoding.Decode_Work (Row, Item, Status);
+         Check (Status);
+         if Item.Work_Id /= Work or else Item.Global_Remediation /= "assessment:" & Job
+           or else Item.Project.Quality_Database_Id /= Setting ("quality_id")
+           or else Item.Project.Quality_Project_Id not in 1 .. 5
+           or else Item.Project.Canonical_Path /= Root (Item.Project.Quality_Project_Id)
+         then return; end if;
+         S.Read (DB, "event:" & Job & ":maintenance:completed", Event, Status);
+         Check (Status);
+         if not Completed (Event, Work, T (Row.State))
+           or else (Row.State = "FAILED" and then not Confirmed (Work))
+         then return; end if;
+         declare
+            Owner : constant String := Frames.Take (T (Lease.Payload), Pos);
+            Raw : constant String := Frames.Take (T (Lease.Payload), Pos);
+            Deadline : constant Seconds := Seconds'Value (Raw);
+         begin
+            Need (Idle, "worker not quiescent");
+            S.Capacity_Lease (DB, S.Release_Capacity, Job, Owner, Deadline, Fence, Status);
+            Check (Status);
+            Log ("released completed assessment reservation " & Job);
+         end;
+      end Inspect;
+   begin
+      S.Open (DB, State & "/coordinator.db", True, Status, Require_Existing => True);
+      Check (Status);
+      Need (S.Identity (DB) = Setting ("coordinator"), "coordinator identity changed");
+      S.List (DB, S.Lease_Record, Leases, 100_000, Status);
+      Check (Status);
+      for Lease of Leases loop
+         if not Lease.Terminal and then Lease.Generation = 1 and then Length (Lease.Entity_Key) = 73
+           and then Index (Lease.Entity_Key, "capacity:") = 1 and then Hex (Slice (Lease.Entity_Key, 10, 73))
+         then
+            Inspect (Lease, Slice (Lease.Entity_Key, 10, 73));
+         end if;
+      end loop;
+      S.Close (DB, Status);
+      Check (Status);
+   exception
+      when others =>
+         if S.Is_Open (DB) then S.Close (DB, Status); end if;
+         raise;
+   end Recover_Reservations;
+
    function Incomplete (Event : S.Stored_Entity) return Boolean is
      (Event.Kind = S.Event_Record and then Event.Terminal
       and then Event.State = "EXECUTING->INCONCLUSIVE"
@@ -570,6 +661,7 @@ procedure QM_Automatic_Assessment is
    begin
       Need (First <= 5, "invalid cursor");
       if not Idle then Log ("worker busy"); return; end if;
+      if not F.Exists (Queue & "grant") then Recover_Reservations; end if;
       --  Recover a half-published dispatch before a different project tries to use its queue.
       --  Clean still requires inode equality for each link before removal.
       if F.Exists (Queue & "grant") then
@@ -656,6 +748,13 @@ procedure QM_Automatic_Assessment is
       Event.Terminal := True;
       Event.Payload := B ("cause=unknown" & ASCII.LF & "evidence=");
       Need (not Incomplete (Event), "unrelated outcome accepted");
+      Event.State := B ("QUEUED->VERIFIED");
+      Event.Payload := B ("cause=maintenance coordination pass completed" & ASCII.LF & "evidence=work:x:FAILED");
+      Need (Completed (Event, "x", "FAILED"), "completion evidence missed");
+      Need (not Completed (Event, "y", "FAILED") and then not Completed (Event, "x", "VERIFIED"),
+            "substituted completion accepted");
+      Event.Terminal := False;
+      Need (not Completed (Event, "x", "FAILED"), "nonterminal completion accepted");
       Need (not Due (Item, T (Item.Source), Hash ("report")), "duplicate");
       Need (Due (Item, "1234567890abcdef", Hash ("report")), "change missed");
       Need (Grant_Line (Grant & ASCII.LF) = Grant and then Grant_Line (Grant) = Grant, "grant framing");
