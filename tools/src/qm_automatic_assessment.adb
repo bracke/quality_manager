@@ -348,6 +348,15 @@ procedure QM_Automatic_Assessment is
          Need (Reply.Length (Reply.Member (Reply.Root, "notifications")) = 0, "pending notifications");
          return Data;
       end Inbox;
+      function Model_Start_Offset return Duration is
+         Settings : Quality_Manager.Config.Settings;
+         Status : R.Operation_Result;
+      begin
+         Quality_Manager.Config.Load_Production (Config, "local-observe", Settings, Status);
+         Check (Status);
+         return Duration'Min (5.0, Duration (Settings.Production.Resource_Sampling_Seconds) / 2);
+      end Model_Start_Offset;
+      Offset : constant Duration := Model_Start_Offset;
       Sample, Model, Report, Inboxes, Cap : U;
       Oldest : Seconds := 0;
       Backup : constant String := Setting ("backup");
@@ -368,7 +377,9 @@ procedure QM_Automatic_Assessment is
             when E : others => Log (Ada.Exceptions.Exception_Message (E));
          end Sampler;
       begin
-         --  Start both probes together to keep the capacity sample fresh.
+         --  A warm model can finish in one second. Start it midway through
+         --  capacity sampling so it stays fresh until the sample is available.
+         delay Offset;
          Model := B (Run (Root (4) & "/tools/phase12-run",
                          [B (Root (4) & "/bin/model_runner"), B ("run"), B (Setting ("model")),
                           B ("--backend"), B ("cpu"), B ("--threads"), B ("6"), B ("--raw"),
@@ -419,7 +430,7 @@ procedure QM_Automatic_Assessment is
       Record_Check ("MODEL", T (Model));
       Record_Check ("STATE_INTEGRITY", T (Report));
       Record_Check ("ASSESSMENT", T (Cap));
-      Need (Clock < Oldest + 9, "health evidence too old");
+      Need (Clock < Oldest + 9, "health evidence too old, age" & Seconds'Image (Clock - Oldest) & "s");
       return Jsonlib.Serializers.To_String (Doc) & ASCII.LF;
    end Observe;
 
