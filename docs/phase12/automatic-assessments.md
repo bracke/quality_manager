@@ -22,8 +22,8 @@ registered paths, project identities, onboarding revisions, policies,
 toolchain, executable hashes, coordinator, deployment and backup receipt.
 An installation change requires review and a new profile digest. Source
 changes alone can trigger work. A changed gcov summary also triggers a new assessment so Improve can
-recheck coverage without waiting for a source edit. Evidence changes cannot
-reset an exhausted retry budget. Dependency-only edits do not trigger work.
+recheck coverage without waiting for a source edit. Evidence changes preserve
+the retry delay. Dependency-only edits do not trigger work.
 
 ## Build and installation
 
@@ -98,16 +98,20 @@ finish. Keep its state files and signed job directories intact across
 restarts. The driver removes only its own queue links. It retains the
 request and health evidence under the job digest for audit.
 
-A failed assessment gets at most two additional attempts for that source.
+Automatic assessments and planning resumptions have no attempt cap.
+Saved counts remain readable across upgrades, including projects previously
+stopped at three attempts. A failed assessment or deferred admission gets a
+retry after 5, 10, 20, 40 and then 60 minutes. The driver persists the next
+eligible time and advances the project cursor so other work can proceed.
+A verified assessment clears the delay. A changed source starts a new
+sequence once any outstanding work has been reconciled.
+
+A dispatch without a cycle, work item or reservation does not count as a
+producer attempt. Missing or ambiguous evidence of an existing operation
+still blocks replay. An inconclusive assessment requires changed evidence.
 The driver checks the original producer binding before requesting failure
 reconciliation. It releases capacity only after confirming the signed
 failure event, failed work, closed cycle and reservation generation.
-After three resumptions, one final dispatch is available only for an
-interrupted failure reconciliation. The worker must be idle, the owner
-must still confirm the failed run and the last expired operator signature
-must bind the same work, generation, project and policy. Either archived
-observation file blocks this path. The driver records resumption four
-before publishing a fresh grant. This adds no assessment or planning
-attempts. Unresolved outcomes and exhausted dispatches require review.
-A queued planning resumption reuses the measured work generation.
+Repeated reconciliations verify the archived grant and the live generation.
+Every dispatch requires a fresh signed request and current observations.
 The timer cannot sign remediation execution, integration or activation.

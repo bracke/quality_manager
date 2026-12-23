@@ -335,7 +335,7 @@ procedure QM_Automatic_Assessment is
             when E : others => Log (Ada.Exceptions.Exception_Message (E));
          end Sampler;
       begin
-         delay 5.0;
+         --  Start both probes together to keep the capacity sample fresh.
          Model := B (Run (Root (4) & "/tools/phase12-run",
                          [B (Root (4) & "/bin/model_runner"), B ("run"), B (Setting ("model")),
                           B ("--backend"), B ("cpu"), B ("--threads"), B ("6"), B ("--raw"),
@@ -357,6 +357,7 @@ procedure QM_Automatic_Assessment is
          Need (Get (Parse (T (Report)), "database_identity") = Setting ("coordinator"), "wrong coordinator");
          Inboxes := B (Inbox ("coordinator") & " " & Inbox ("supervisor"));
       end;
+      Need (Length (Sample) > 0, "capacity probe deferred, no sample available");
       declare
          Capacity : constant D.Document := Parse (T (Sample));
          Monitor : constant String := Line (Run (Tool ("monitor"),
@@ -392,6 +393,8 @@ procedure QM_Automatic_Assessment is
    type Progress is record
       Source, Original, Latest, Coverage : U;
       Attempts, Resumptions : Natural := 0;
+      Backoff : Natural range 0 .. 5 := 0;
+      Retry_At : Seconds := 0;
    end record;
    function Encode (Item : Progress) return String is
       Data : U;
@@ -402,6 +405,10 @@ procedure QM_Automatic_Assessment is
       Frames.Put (Data, T (Item.Latest));
       Frames.Put (Data, Item.Attempts'Image);
       Frames.Put (Data, Item.Resumptions'Image);
+      if Item.Backoff > 0 then
+         Frames.Put (Data, Item.Backoff'Image);
+         Frames.Put (Data, Image (Item.Retry_At));
+      end if;
       return T (Data);
    end Encode;
    function Decode (Data : String) return Progress is
@@ -419,15 +426,44 @@ procedure QM_Automatic_Assessment is
          Item.Attempts := Natural'Value (Tries);
          Item.Resumptions := Natural'Value (Resumes);
       end;
+      if Pos <= Data'Last then
+         Need (Data (Pos) in '0' .. '9', "invalid progress extension");
+         declare
+            Level : constant String := Frames.Take (Data, Pos);
+            Retry : constant String := Frames.Take (Data, Pos);
+         begin
+            Item.Backoff := Natural'Value (Level);
+            Item.Retry_At := Seconds'Value (Retry);
+         end;
+         Need (Item.Backoff > 0 and then Item.Retry_At > 0, "invalid retry delay");
+      end if;
       Need (Encode (Item) = Data and then Quality_Manager.Production.Hex (T (Item.Source), 16)
             and then Hex (T (Item.Coverage))
-            and then Item.Attempts <= 3 and then (Item.Resumptions <= 3
-              or else (Item.Resumptions = 4 and then Item.Original /= "" and then Item.Latest /= Item.Original))
-            and then ((Item.Original = "" and then Item.Latest = "")
-                      or else (Hex (T (Item.Original)) and then Hex (T (Item.Latest)) and then Item.Attempts > 0)),
+            and then ((Item.Original = "" and then Item.Latest = "" and then Item.Resumptions = 0)
+                      or else (Hex (T (Item.Original)) and then Hex (T (Item.Latest)) and then Item.Attempts > 0
+                               and then (Item.Resumptions = 0) = (Item.Original = Item.Latest))),
             "invalid scheduler state");
       return Item;
    end Decode;
+   --  Counts describe history, never eligibility. Saturation prevents an
+   --  arithmetic overflow from disabling a long-lived installation.
+   function Increment (Count : Natural) return Natural is
+     (if Count = Natural'Last then Count else Count + 1);
+
+   procedure Schedule_Retry (Item : in out Progress; Now : Seconds) is
+   begin
+      Item.Backoff := Natural'Min (5, Item.Backoff + 1);
+      Item.Retry_At := Now + Seconds'Min (3_600, 300 * 2 ** (Item.Backoff - 1));
+   end Schedule_Retry;
+
+   --  A signed dispatch is provisional until the coordinator admits work.
+   procedure Defer_Admission (Item : in out Progress; Now : Seconds) is
+   begin
+      Need (Item.Attempts > 0 and then Item.Resumptions = 0, "invalid admission state");
+      Item.Attempts := Item.Attempts - 1;
+      Schedule_Retry (Item, Now);
+   end Defer_Admission;
+
    function Work_Id (Job : String) return String is
      (I.Canonical_Digest ([I.Text_Value ("maintenance-assessment"), I.Text_Value (Job)]));
    procedure Clean (Folder : String) is
@@ -488,10 +524,11 @@ procedure QM_Automatic_Assessment is
       Sign (Folder & "/grant", Grant);
       if Generation = 0 then
          Item.Original := B (Job);
-         Item.Attempts := Item.Attempts + 1;
+         Item.Attempts := Increment (Item.Attempts);
          Item.Resumptions := 0;
       else
-         Item.Resumptions := Item.Resumptions + 1;
+         Item.Resumptions := Increment (Item.Resumptions);
+         Schedule_Retry (Item, Clock);
       end if;
       Item.Latest := B (Job);
       Save (Path, Encode (Item));
@@ -645,7 +682,7 @@ procedure QM_Automatic_Assessment is
          Read_Row ("capacity:" & Job);
          Need (Row.Kind = S.Lease_Record and then Row.Terminal and then Idle, "assessment still active");
          --  Match Maintenance.Reconcile_Cycles for this job only. The work
-         --  stays inconclusive and the attempt still counts against its limit.
+         --  stays inconclusive until the evidence changes.
          if not Cycle.Terminal and then Cycle.State = "QUEUED" then
             S.Complete_Cycle
               (DB, "cycle:" & Job, Quality_Manager.Model.Queued, "event:" & Job & ":maintenance:completed",
@@ -655,7 +692,7 @@ procedure QM_Automatic_Assessment is
             Need (Cycle.Terminal and then Cycle.State = "VERIFIED", "unexpected assessment cycle");
          end if;
          Save (Spool & "incomplete-" & Trim (N'Image), T (Item.Source) & T (Item.Coverage));
-         Log ("incomplete assessment " & Job & " retained for bounded retry");
+         Log ("incomplete assessment " & Job & " retained pending new evidence");
       end Finish_Inconclusive;
 
       procedure Release_Failure is
@@ -716,7 +753,10 @@ procedure QM_Automatic_Assessment is
          S.Read (DB, "capacity:" & Job, Row, Status);
          Need (Status.Kind = R.Not_Found or else (Status.Kind = R.Success and then Row.Terminal),
                "outstanding reservation");
-         --  No producer allocation. Preserve the retry limit even on admission errors.
+         if Status.Kind = R.Not_Found and then Item.Original = Item.Latest then
+            Defer_Admission (Item, Clock);
+            Log ("project" & N'Image & " not admitted, retry after " & Image (Item.Retry_At));
+         end if;
       else
          Check (Status);
          Read_Row (Work);
@@ -726,9 +766,12 @@ procedure QM_Automatic_Assessment is
          elsif Cycle.Terminal and then Cycle.State = "VERIFIED" then
             if Row.Terminal and then Row.State = "FAILED" then
                Release_Failure;
+               Schedule_Retry (Item, Clock);
             else
                Need (Row.Terminal and then Row.State = "VERIFIED", "work requires review");
                Item.Attempts := 0;
+               Item.Backoff := 0;
+               Item.Retry_At := 0;
                Log ("verified " & Job);
             end if;
          else
@@ -751,42 +794,32 @@ procedure QM_Automatic_Assessment is
          raise;
    end Resolve;
 
-   function Due (Item : Progress; Source, Coverage : String) return Boolean is
-     (if Item.Original /= "" then Item.Resumptions < 3
+   function Due (Item : Progress; Source, Coverage : String; Now : Seconds := Clock) return Boolean is
+     (if Item.Original /= "" then Now >= Item.Retry_At
       elsif Item.Source /= Source then True
-      elsif Item.Attempts = 0 then Item.Coverage /= Coverage
-      else Item.Attempts in 1 .. 2);
+      elsif Item.Backoff > 0 then Now >= Item.Retry_At
+      else Item.Attempts > 0 or else Item.Coverage /= Coverage);
 
-   --  Resolve has already checked the live generation and the owner's
-   --  failed receipt. Only a dispatch interrupted before observation can
-   --  spend this final slot. Submit persists slot four before publication.
-   function Eligible (Item : Progress; Generation : Seconds; Failed : Natural; Observed : Boolean)
-                      return Boolean is
-     (Item.Resumptions = 3 and then Item.Original /= "" and then Item.Latest /= Item.Original
-      and then Generation > 0 and then Failed > 0 and then not Observed);
-
-   function Interrupted (N : Positive; Item : Progress; Generation : Seconds; Failed : Natural)
-                         return Boolean is
+   --  A repeated failure reconciliation must still have the same failed
+   --  producer and signed work binding. Never replay an old dispatch.
+   procedure Check_Reconciliation
+     (N : Positive; Item : Progress; Generation : Seconds; Failed : Natural)
+   is
       Folder : constant String := Spool & T (Item.Latest);
-      Observations : constant String := Folder & "/observations.json";
       Status : R.Operation_Result;
    begin
-      if Item.Resumptions /= 3
-        or else not Eligible
-          (Item, Generation, Failed, F.Exists (Observations) or else F.Exists (Observations & ".sig")
-           or else Hostkit.FS.Is_Link (Observations) or else Hostkit.FS.Is_Link (Observations & ".sig"))
-      then
-         return False;
-      end if;
+      if Failed = 0 or else Item.Resumptions = 0 then return; end if;
+      Need (Generation > 0 and then Item.Original /= "" and then Item.Latest /= Item.Original,
+            "unbound reconciliation");
       A.Verify_Exact (Folder & "/grant", Key ("pub"), Setting ("operator"), T (Item.Latest), Status);
       Check (Status);
       Verify_Request (N, Read (Folder & "/request.json"), Read (Folder & "/grant"),
                       T (Item.Source), Work_Id (T (Item.Original)), Generation, Failed, Archived => True);
-      Log ("recovering interrupted failure reconciliation for run" & Failed'Image);
-      return True;
-   end Interrupted;
+      Log ("retrying failure reconciliation for run" & Failed'Image);
+   end Check_Reconciliation;
 
    procedure Tick is
+      Waiting : Boolean := False;
       Generation : Seconds;
       Failed : Natural;
       Path : constant String := Spool & "cursor";
@@ -848,14 +881,15 @@ procedure QM_Automatic_Assessment is
                Blocked : constant String := Spool & "incomplete-" & Id;
             begin
                Need (Quality_Manager.Production.Hex (Source, 16), "missing source");
-               if Generation = 0 and then Managed (N) and then (Item.Source /= Source or else Item.Attempts < 3)
+               if Generation = 0 and then Managed (N)
                  and then (not F.Exists (Report)
                            or else not Current_Report (Read (Report), Source, Setting ("toolchain")))
                then
                   Refresh (N, Source, Report, Coverage);
                   Coverage := Report_Hash (Report);
                end if;
-               if Due (Item, Source, Coverage) or else Interrupted (N, Item, Generation, Failed) then
+               if Due (Item, Source, Coverage) then
+                  Check_Reconciliation (N, Item, Generation, Failed);
                   Need (Generation /= 0 or else Item.Attempts = 0 or else not F.Exists (Blocked)
                         or else Read (Blocked) /= Source & Coverage, "incomplete assessment inputs unchanged");
                   if Generation = 0 and then Item.Source /= Source then Item := (B (Source), others => <>); end if;
@@ -864,9 +898,9 @@ procedure QM_Automatic_Assessment is
                   Save (Path, Positive'Image (N mod 5 + 1));
                   Submit (N, Progress_Path, Item, Generation, Failed);
                   return;
-               elsif Item.Attempts = 3 or else Item.Resumptions >= 3 then
-                  Log ("project " & Id & " exhausted automatic attempts");
-                  Had_Error := True;
+               elsif Item.Backoff > 0 then
+                  Waiting := True;
+                  Log ("project " & Id & " waiting for retry at " & Image (Item.Retry_At));
                end if;
             end;
          exception
@@ -877,7 +911,7 @@ procedure QM_Automatic_Assessment is
          end;
       end loop;
       Need (not Had_Error, "one or more projects deferred");
-      Log ("five projects current");
+      if not Waiting then Log ("five projects current"); end if;
    end Tick;
 
    procedure Self_Test is
@@ -932,36 +966,45 @@ procedure QM_Automatic_Assessment is
       Need (not Completed (Event, "x", "FAILED"), "nonterminal completion accepted");
       Need (not Due (Item, T (Item.Source), Hash ("report")), "duplicate");
       Need (Due (Item, "1234567890abcdef", Hash ("report")), "change missed");
+      declare
+         Test : Progress := Item;
+      begin
+         for Step in 1 .. 7 loop
+            Test.Attempts := Test.Attempts + 1;
+            Defer_Admission (Test, 100);
+            Test := Decode (Encode (Test));
+            Need (Test.Attempts = 0 and then Test.Retry_At in 400 .. 3_700
+                  and then not Due (Test, T (Test.Source), Hash ("report"), Test.Retry_At - 1)
+                  and then Due (Test, T (Test.Source), Hash ("report"), Test.Retry_At), "admission delay");
+         end loop;
+         Test.Attempts := 3;
+         Defer_Admission (Test, 200);
+         Need (Test.Attempts = 2 and then Test.Retry_At = 3_800, "lost previous producer failures");
+      end;
       Need (Grant_Line (Grant & ASCII.LF) = Grant and then Grant_Line (Grant) = Grant, "grant framing");
       Need (Grant_Line (Grant & "x") /= Grant, "grant suffix accepted");
       Need (Due (Item, T (Item.Source), Hash ("fresh")), "new coverage missed");
-      for N in 1 .. 3 loop
+      for N in 1 .. 12 loop
          Item.Attempts := N;
          Item := Decode (Encode (Item));
-         Need (Due (Item, T (Item.Source), Hash ("report")) = (N < 3), "attempt limit");
+         Need (Due (Item, T (Item.Source), Hash ("report")), "retry blocked by count");
       end loop;
-      Need (not Due (Item, T (Item.Source), Hash ("fresh")), "coverage reset retry limit");
+      Need (Increment (Natural'Last) = Natural'Last, "counter overflow");
       Item.Original := B (Hash ("original"));
-      Item.Latest := Item.Original;
-      Item.Resumptions := 3;
-      Need (not Due (Decode (Encode (Item)), "1234567890abcdef", Hash ("report")),
-            "unresolved attempt bypass");
-      Need (not Eligible (Item, 2, 46, False), "original grant accepted for recovery");
       Item.Latest := B (Hash ("reconciliation"));
-      Need (Eligible (Decode (Encode (Item)), 2, 46, False)
-            and then not Eligible (Item, 2, 46, True)
-            and then not Eligible (Item, 0, 46, False)
-            and then not Eligible (Item, 2, 0, False), "failure dispatch eligibility");
-      Item.Resumptions := 4;
-      Item := Decode (Encode (Item));
-      Need (not Eligible (Item, 2, 46, False) and then not Due (Item, "changed", Hash ("new")),
-            "dispatch recovery repeated");
+      for N in 1 .. 12 loop
+         Item.Resumptions := N;
+         Schedule_Retry (Item, 100);
+         Item := Decode (Encode (Item));
+         Need (not Due (Item, "changed", Hash ("new"), Item.Retry_At - 1)
+               and then Due (Item, T (Item.Source), Hash ("report"), Item.Retry_At), "resumption delay");
+      end loop;
       begin
-         Item.Resumptions := 5;
+         Item.Latest := Item.Original;
          Item := Decode (Encode (Item));
          raise Constraint_Error;
       exception
-         when Program_Error => Item.Resumptions := 4;
+         when Program_Error => Item.Latest := B (Hash ("reconciliation"));
       end;
       begin
          Item := Decode (Encode (Item) & "x");
@@ -1003,7 +1046,21 @@ begin
       Validate;
       if C.Argument (1) = "--check" then
          for N in 1 .. 5 loop
-            Log ("project" & N'Image & " " & Ada_Quality.Checks.Source_Fingerprint (Root (N)));
+            declare
+               Path : constant String := Spool & "state-" & Trim (N'Image);
+               Source : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
+            begin
+               Log ("project" & N'Image & " " & Source);
+               if F.Exists (Path) then
+                  declare
+                     Item : constant Progress := Decode (Read (Path));
+                  begin
+                     Log ("attempts" & Item.Attempts'Image & " resumptions" & Item.Resumptions'Image &
+                          " retry_at " & Image (Item.Retry_At) & " due " &
+                          Due (Item, Source, Report_Hash (Root (N) & "/coverage/gcov-summary.txt"))'Image);
+                  end;
+               end if;
+            end;
          end loop;
       elsif C.Argument (1) = "--refresh" then
          Need (Managed (3), "coverage collector is not configured");
