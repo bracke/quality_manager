@@ -5,15 +5,26 @@ one job at a time through the isolated assessment service. The next scan
 starts after the last project selected, so a busy project cannot monopolize
 the queue. A scan compares the current Ada Quality source fingerprint with
 the last verified one, initially taken from the reviewed baseline. The
-driver refreshes missing, incomplete or stale coverage for Improve, Model
-Runner and Quality Manager before submission when the profile pins coverage_refresh_sha,
+driver refreshes missing, incomplete or stale coverage across all five projects
+before submission when the profile pins coverage_refresh_sha,
 coverage_project_sha and coverage_report_sha. The coverage-enabled switch
 must be present. The collector builds and tests in phase12-run, checks the
-production inventory and returns counts even when coverage is below policy.
+production inventory and uses each producer's exit status.
 The driver checks source, toolchain and the previous report before atomic
 publication. A failed refresh defers submission without spending an attempt.
 An incomplete assessment cannot retry with identical source and report.
-Other projects still use their owning project's coverage producer.
+The driver checks the shared Phase 12 lock before refreshing coverage,
+before exporting a request and again before signing it. A busy workspace
+defers the scan to the next tick. The launcher still checks the lock when
+it starts, including when another job acquires it between probes.
+
+Ada Quality runs its own coverage driver with a private Git baseline. The
+tracked reports satisfy its release file checks. Only the matching pair
+from the fresh output directory may be published. The stability file is
+renamed first and the summary last. A mismatched pair triggers a new
+refresh on the next scan. Ada Quality Summary runs its own instrumented
+suite and coverage producer. Both projects keep their native coverage
+thresholds. A failed producer leaves the previous evidence in place.
 
 The operator must authorize unattended assessment signing before enabling
 the timer. The service uses the existing operator key in place. The

@@ -138,6 +138,24 @@ procedure QM_Automatic_Assessment is
             & Slice (Output.Error_Output, 1, Natural'Min (Length (Output.Error_Output), 180)));
       return T (Output.Standard_Output);
    end Run;
+   function Workspace_Busy return Boolean is
+      Input : P.Request;
+      Output : P.Execution_Result;
+   begin
+      --  Probe the launcher's own inode without holding it across a child
+      --  invocation. The launcher remains authoritative if another job races us.
+      Input.Executable := B ("/usr/bin/flock");
+      Input.Working_Directory := B (Root (4));
+      Input.Timeout_Seconds := 10;
+      for Arg of Args'[B ("-n"), B ("-E"), B ("75"), B (Root (4) & "/tools/phase12-run"), B ("/usr/bin/true")] loop
+         Input.Arguments.Append (Arg);
+      end loop;
+      P.Execute (Input, Output);
+      Need (Output.Started and then not Output.Timed_Out and then not Output.Cancelled
+            and then not Output.Output_Exceeded and then Output.Exit_Status in 0 | 75, "workspace check failed");
+      return Output.Exit_Status = 75;
+   end Workspace_Busy;
+
    function Show (Field : String) return String is
      (Line (Run ("/usr/bin/systemctl", [B ("show"), B (Unit), B ("-p"), B (Field), B ("--value")])));
    function Idle return Boolean is (Show ("ActiveState") in "inactive" | "failed" and then Show ("MainPID") = "0");
@@ -187,7 +205,7 @@ procedure QM_Automatic_Assessment is
    end Current_Report;
 
    function Managed (N : Positive; Pins : D.Document) return Boolean is
-     (N in 3 .. 5 and then Pins.Has_Member (Pins.Root, "coverage_refresh_sha"));
+     (N in 1 .. 5 and then Pins.Has_Member (Pins.Root, "coverage_refresh_sha"));
 
    function Managed (N : Positive) return Boolean is (Managed (N, Profile));
 
@@ -202,20 +220,31 @@ procedure QM_Automatic_Assessment is
    function Report_Hash (Path : String) return String is
      (Hash (if F.Exists (Path) then Read (Path) else "absent"));
 
+   function Needs_Refresh (N : Positive; Path, Source : String) return Boolean is
+      Stability : constant String := Root (N) & "/coverage/gcov-stability.txt";
+   begin
+      return not F.Exists (Path) or else not Current_Report (Read (Path), Source, Setting ("toolchain"))
+        or else (N = 1 and then (not F.Exists (Stability) or else Report_Hash (Stability) /= Report_Hash (Path)));
+   end Needs_Refresh;
+
    procedure Refresh (N : Positive; Source, Path, Prior : String) is
       Id : constant String := Trim (N'Image);
       Dir : constant String := Root (N) & "/coverage";
       Tools : constant String := Root (4) & "/tools/";
       Enabled : constant String := Spool & "coverage-enabled";
+      Stability : constant String := Dir & "/gcov-stability.txt";
       function Safe return Boolean is
         (F.Exists (Enabled) and then not Hostkit.FS.Is_Link (Enabled)
          and then not Hostkit.FS.Is_Link (Dir) and then not Hostkit.FS.Is_Link (Path)
-         and then not Hostkit.FS.Is_Link (Path & ".new"));
+         and then not Hostkit.FS.Is_Link (Path & ".new")
+         and then (N /= 1 or else (not Hostkit.FS.Is_Link (Stability)
+                   and then not Hostkit.FS.Is_Link (Stability & ".new"))));
    begin
       Need (Safe and then Idle, "coverage disabled, unsafe destination or assessment busy");
       Check_Collector;
       Log ("refreshing coverage for project " & Id & " " & Source);
       declare
+         Previous : constant String := (if N = 1 then Report_Hash (Stability) else "");
          Report : constant String := Run
            (Tools & "phase12-run", [B ("/bin/bash"), B (Tools & "phase12-coverage-refresh"),
             B (Id), B (Source), B (Setting ("toolchain")), B (Setting ("quality"))], (if N = 4 then 7_200 else 3_600));
@@ -223,8 +252,12 @@ procedure QM_Automatic_Assessment is
          Need (Report'Length in 1 .. 262_144 and then Current_Report (Report, Source, Setting ("toolchain"))
                and then Ada.Strings.Fixed.Index (Report, ASCII.LF & "file_") > 0, "invalid coverage result");
          Need (Safe and then Idle and then Report_Hash (Path) = Prior
+               and then (N /= 1 or else Report_Hash (Stability) = Previous)
                and then Ada_Quality.Checks.Source_Fingerprint (Root (N)) = Source, "coverage inputs changed");
          if not F.Exists (Dir) then F.Create_Directory (Dir); end if;
+         --  Publish the summary last. An interruption between the two
+         --  renames is detected by Needs_Refresh on the next timer tick.
+         if N = 1 then Save (Stability, Report); end if;
          Save (Path, Report);
          Log ("refreshed coverage for project " & Id & " " & Hash (Report));
       end;
@@ -519,6 +552,7 @@ procedure QM_Automatic_Assessment is
       Verify_Request (N, Data, Grant, T (Item.Source), Work, Generation, Failed);
       Need (Idle and then not F.Exists (Queue & "grant") and then not F.Exists (Queue & "intent.json")
             and then not F.Exists (Queue & "request.json"), "worker busy");
+      if Workspace_Busy then Log ("workspace busy after export, awaiting next scan"); return; end if;
       F.Create_Directory (Folder);
       Save (Folder & "/request.json", Data);
       Sign (Folder & "/grant", Grant);
@@ -881,14 +915,13 @@ procedure QM_Automatic_Assessment is
                Blocked : constant String := Spool & "incomplete-" & Id;
             begin
                Need (Quality_Manager.Production.Hex (Source, 16), "missing source");
-               if Generation = 0 and then Managed (N)
-                 and then (not F.Exists (Report)
-                           or else not Current_Report (Read (Report), Source, Setting ("toolchain")))
-               then
+               if Generation = 0 and then Managed (N) and then Needs_Refresh (N, Report, Source) then
+                  if Workspace_Busy then Log ("workspace busy before coverage, awaiting next scan"); return; end if;
                   Refresh (N, Source, Report, Coverage);
                   Coverage := Report_Hash (Report);
                end if;
                if Due (Item, Source, Coverage) then
+                  if Workspace_Busy then Log ("workspace busy before export, awaiting next scan"); return; end if;
                   Check_Reconciliation (N, Item, Generation, Failed);
                   Need (Generation /= 0 or else Item.Attempts = 0 or else not F.Exists (Blocked)
                         or else Read (Blocked) /= Source & Coverage, "incomplete assessment inputs unchanged");
@@ -938,7 +971,7 @@ procedure QM_Automatic_Assessment is
          Empty : constant D.Document := Parse ("{}");
       begin
          for N in 1 .. 5 loop
-            Need (Managed (N, Pinned) = (N >= 3) and then not Managed (N, Empty), "coverage project scope");
+            Need (Managed (N, Pinned) and then not Managed (N, Empty), "coverage project scope");
          end loop;
       end;
       Need (Lock_Busy (Probe), "launcher refusal missed");
@@ -1045,12 +1078,17 @@ begin
       end;
       Validate;
       if C.Argument (1) = "--check" then
+         Log ("workspace busy " & Workspace_Busy'Image);
          for N in 1 .. 5 loop
             declare
                Path : constant String := Spool & "state-" & Trim (N'Image);
                Source : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
             begin
                Log ("project" & N'Image & " " & Source);
+               if Managed (N) then
+                  Log ("coverage refresh due "
+                       & Needs_Refresh (N, Root (N) & "/coverage/gcov-summary.txt", Source)'Image);
+               end if;
                if F.Exists (Path) then
                   declare
                      Item : constant Progress := Decode (Read (Path));
@@ -1064,14 +1102,14 @@ begin
          end loop;
       elsif C.Argument (1) = "--refresh" then
          Need (Managed (3), "coverage collector is not configured");
-         for N in 3 .. 5 loop
+         for N in 1 .. 5 loop
             if Managed (N) then
                declare
                   Source : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
                   Path : constant String := Root (N) & "/coverage/gcov-summary.txt";
                begin
                   Need (Quality_Manager.Production.Hex (Source, 16), "missing source");
-                  if not F.Exists (Path) or else not Current_Report (Read (Path), Source, Setting ("toolchain")) then
+                  if Needs_Refresh (N, Path, Source) then
                      Refresh (N, Source, Path, Report_Hash (Path));
                   end if;
                end;
