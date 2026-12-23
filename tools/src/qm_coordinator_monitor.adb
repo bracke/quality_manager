@@ -1,4 +1,5 @@
 with Ada.Command_Line;
+with Ada.Directories;
 with Ada.Environment_Variables;
 with Ada.Real_Time;
 with Ada.Strings.Fixed;
@@ -23,6 +24,7 @@ procedure QM_Coordinator_Monitor is
    package T renames Ada.Real_Time;
    use type R.Result_Kind;
    use type S.Finding;
+   Assessment : constant Boolean := C.Argument_Count = 6 and then C.Argument (6) = "--assessment";
    Settings : Quality_Manager.Config.Settings;
    Result : R.Operation_Result;
    Unverified : exception;
@@ -43,8 +45,10 @@ procedure QM_Coordinator_Monitor is
       Request.Environment.Append
         (To_Unbounded_String ("XDG_RUNTIME_DIR=" & Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR")));
       Request.Arguments :=
-        [To_Unbounded_String ("--user"), To_Unbounded_String ("show"), To_Unbounded_String ("--all"),
-         To_Unbounded_String ("--property=" & Fields), To_Unbounded_String ("quality-manager." & Unit)];
+        [To_Unbounded_String (if Assessment then "--system" else "--user"),
+         To_Unbounded_String ("show"), To_Unbounded_String ("--all"),
+         To_Unbounded_String ("--property=" & Fields), To_Unbounded_String
+           ((if Assessment then "quality-manager-assessment." else "quality-manager.") & Unit)];
       P.Execute (Request, Answer);
       Require (Answer.Started and then not Answer.Cancelled and then not Answer.Timed_Out
                and then not Answer.Output_Exceeded and then Answer.Exit_Status = 0);
@@ -64,7 +68,36 @@ procedure QM_Coordinator_Monitor is
 
    function Service return String is
      (Show ("service",
-            "MainPID,Result,ActiveState,SubState,InvocationID,ExecMainStatus,ExecMainExitTimestampMonotonic"));
+            "MainPID,Result,ActiveState,SubState,InvocationID,ExecMainStatus,ExecMainExitTimestampMonotonic"
+            & (if Assessment then ",ConditionTimestampMonotonic,ConditionResult" else "")));
+
+   --  An empty queue skips the assessment service before it opens storage.
+   --  This can only establish idle status, never a live heartbeat.
+   function Idle_Check (Data : String; Last : Long_Long_Integer) return Long_Long_Integer is
+      use Ada.Directories;
+      State : constant String := To_String (Settings.Production.State_Directory);
+      Queue : constant String := State & "/supervision/";
+      Home : constant String := Ada.Environment_Variables.Value ("HOME");
+      Watcher : constant String := Show ("path", "ActiveState,SubState,Result");
+   begin
+      Require (Field (Watcher, "ActiveState") = "active" and then Field (Watcher, "SubState") = "waiting"
+               and then Field (Watcher, "Result") = "success"
+               and then Exists (Home & "/.config/quality-manager/isolated-assessment.enabled")
+               and then not Exists (Home & "/.config/systemd/user/timers.target.wants/quality-manager.timer")
+               and then Kind (Queue) = Directory
+               and then not Exists (Queue & "intent.json") and then not Exists (Queue & "request.json")
+               and then not Exists (Queue & "grant"));
+      if Field (Data, "ConditionResult") = "no" then
+         declare
+            Checked : constant Long_Long_Integer := Long_Long_Integer'Value
+              (Field (Data, "ConditionTimestampMonotonic"));
+         begin
+            Require (Last > 0 and then Checked >= Last);
+            return Checked;
+         end;
+      end if;
+      return Last;
+   end Idle_Check;
 
    procedure Check (Data : String) is
       PID : constant Natural := Natural'Value (Field (Data, "MainPID"));
@@ -77,6 +110,7 @@ procedure QM_Coordinator_Monitor is
             Timer : constant String := Show ("timer", "ActiveState,SubState,Result");
             Last : constant Long_Long_Integer := Long_Long_Integer'Value
               (Field (Data, "ExecMainExitTimestampMonotonic"));
+            Checked : constant Long_Long_Integer := (if Assessment then Idle_Check (Data, Last) else Last);
             Whole : T.Seconds_Count;
             Fraction : T.Time_Span;
             Now : Long_Long_Integer;
@@ -87,7 +121,7 @@ procedure QM_Coordinator_Monitor is
                      and then Field (Data, "ExecMainStatus") = "0"
                      and then Field (Timer, "ActiveState") = "active"
                      and then Field (Timer, "SubState") = "waiting" and then Field (Timer, "Result") = "success"
-                     and then Last > 0 and then Last <= Now and then Now - Last <= 420_000_000
+                     and then Checked > 0 and then Checked <= Now and then Now - Checked <= 420_000_000
                      and then Service = Data);
             Ada.Text_IO.Put_Line ("idle, previous invocation succeeded, timer waiting");
             return;
@@ -110,9 +144,9 @@ procedure QM_Coordinator_Monitor is
    end Check;
 begin
    C.Set_Exit_Status (C.Failure);
-   if C.Argument_Count /= 5 then
+   if C.Argument_Count /= 5 and then not Assessment then
       Ada.Text_IO.Put_Line
-        (Ada.Text_IO.Standard_Error, "usage: qm_coordinator_monitor CONFIG DEPLOYMENT STORE PIN SHA");
+        (Ada.Text_IO.Standard_Error, "usage: qm_coordinator_monitor CONFIG DEPLOYMENT STORE PIN SHA [--assessment]");
       return;
    end if;
    Require (Quality_Manager.Production.Hex (C.Argument (4)) and then C.Argument (3) /= "");
@@ -123,6 +157,6 @@ begin
    Check (Service);
    C.Set_Exit_Status (C.Success);
 exception
-   when Unverified | Constraint_Error =>
+   when Unverified | Constraint_Error | Ada.Directories.Name_Error | Ada.Directories.Use_Error =>
       Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, "coordinator health unverified");
 end QM_Coordinator_Monitor;

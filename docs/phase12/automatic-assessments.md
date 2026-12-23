@@ -5,8 +5,8 @@ one job at a time through the isolated assessment service. The next scan
 starts after the last project selected, so a busy project cannot monopolize
 the queue. A scan compares the current Ada Quality source fingerprint with
 the last verified one, initially taken from the reviewed baseline. The
-driver refreshes missing, incomplete or stale Improve and Quality Manager
-coverage before submission when the profile pins coverage_refresh_sha,
+driver refreshes missing, incomplete or stale coverage for Improve, Model
+Runner and Quality Manager before submission when the profile pins coverage_refresh_sha,
 coverage_project_sha and coverage_report_sha. The coverage-enabled switch
 must be present. The collector builds and tests in phase12-run, checks the
 production inventory and returns counts even when coverage is below policy.
@@ -49,6 +49,32 @@ integer returned by onboarding and `policy5` to the corresponding effective
 policy digest. A missing revision retains the original revision 2 pin.
 Recompute the profile digest in the user service. The driver never adopts
 a revision or policy from the unsigned request.
+
+## Model Runner and idle worker checks
+
+Project 4 uses the Linux gcov build inside the private Phase 12 sandbox.
+The Linux x86-64 inventory follows the platform directories in
+`model_runner.gpr`. The fingerprint includes the other platforms too.
+The portable test batch runs with `test --sandbox-coverage`. The collector
+runs the interactive test separately and runs the snapshot suite.
+Four nested confinement tests and one native device test require dedicated
+environments. They remain in the full suite. This report measures all
+production units, with no credit for outside runs. The driver allows
+two hours for this collector. An unsuccessful test or a
+source change prevents publication. Pin the updated collector digest in
+the profile before starting the timer.
+
+For the system assessment service, render the Model Runner template
+`tools/automatic_integration/80-queued-work.conf.in` with the absolute
+operator home replacing `@HOME@`. Install as `80-queued-work.conf` in
+the service drop-in directory and reload systemd. The path watcher and
+timer remain enabled. An intent or a final request can start the worker.
+Empty timer and cleanup wakeups skip the coordinator database entirely.
+The user driver holds the shared planner lock through signed dispatch.
+Run the independent coordinator monitor with the trailing `--assessment`
+argument for the system worker. A recent skipped check only counts as idle
+with an empty queue, enabled deployment, waiting timer and watcher, and
+a successful previous worker exit. Active workers still need a live pulse.
 
 ## Portfolio inspection deadlines
 

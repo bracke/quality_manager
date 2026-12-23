@@ -186,8 +186,10 @@ procedure QM_Automatic_Assessment is
       when Constraint_Error => return False;
    end Current_Report;
 
-   function Managed (N : Positive) return Boolean is
-     (N in 3 | 5 and then Profile.Has_Member (Profile.Root, "coverage_refresh_sha"));
+   function Managed (N : Positive; Pins : D.Document) return Boolean is
+     (N in 3 .. 5 and then Pins.Has_Member (Pins.Root, "coverage_refresh_sha"));
+
+   function Managed (N : Positive) return Boolean is (Managed (N, Profile));
 
    procedure Check_Collector is
       Dir : constant String := Root (4) & "/tools/";
@@ -216,7 +218,7 @@ procedure QM_Automatic_Assessment is
       declare
          Report : constant String := Run
            (Tools & "phase12-run", [B ("/bin/bash"), B (Tools & "phase12-coverage-refresh"),
-            B (Id), B (Source), B (Setting ("toolchain")), B (Setting ("quality"))], 3_600);
+            B (Id), B (Source), B (Setting ("toolchain")), B (Setting ("quality"))], (if N = 4 then 7_200 else 3_600));
       begin
          Need (Report'Length in 1 .. 262_144 and then Current_Report (Report, Source, Setting ("toolchain"))
                and then Ada.Strings.Fixed.Index (Report, ASCII.LF & "file_") > 0, "invalid coverage result");
@@ -896,6 +898,14 @@ procedure QM_Automatic_Assessment is
          Need (not Current_Report (Sample, "src", "old"), "stale compiler accepted");
          Need (not Current_Report (Sample & "total=0", "src", "tool"), "duplicate count accepted");
          Need (not Current_Report ("", "src", "tool"), "absent report accepted");
+      end;
+      declare
+         Pinned : constant D.Document := Parse ("{""coverage_refresh_sha"":""test""}");
+         Empty : constant D.Document := Parse ("{}");
+      begin
+         for N in 1 .. 5 loop
+            Need (Managed (N, Pinned) = (N >= 3) and then not Managed (N, Empty), "coverage project scope");
+         end loop;
       end;
       Need (Lock_Busy (Probe), "launcher refusal missed");
       Probe.Timed_Out := True;
