@@ -11,6 +11,8 @@ ConditionPathExists=%h/.config/quality-manager/automatic/enabled
 
 [Service]
 Type=oneshot
+# Concurrent drivers can start in the same millisecond. Isolate process captures.
+PrivateTmp=yes
 RuntimeDirectory=quality-manager-handoff
 RuntimeDirectoryMode=0700
 UMask=0077
