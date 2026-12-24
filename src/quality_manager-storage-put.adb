@@ -9,6 +9,30 @@ procedure Put
    Status : Database.Status.Result;
    New_Item : Stored_Entity := Value;
    Next_Id : Positive;
+   function Conflict return String is
+      function Fingerprint (Row : Stored_Entity) return String is
+         Data : Unbounded_String;
+      begin
+         Frames.Put (Data, Row.Kind'Image);
+         Frames.Put (Data, To_String (Row.Entity_Key));
+         Frames.Put (Data, Row.Generation'Image);
+         Frames.Put (Data, To_String (Row.State));
+         Frames.Put (Data, To_String (Row.Payload));
+         Frames.Put (Data, Row.Terminal'Image);
+         return GNAT.SHA256.Digest (To_String (Data));
+      end Fingerprint;
+   begin
+      return "entity key already has different content kind=" & Existing.Kind'Image
+        & " proposed=" & Value.Kind'Image & " key_sha256=" & GNAT.SHA256.Digest (To_String (Value.Entity_Key))
+        & " generation=" & Existing.Generation'Image & " proposed_generation=" & Value.Generation'Image
+        & " changed=" & (if Existing.State /= Value.State then "state " else "")
+        & (if Existing.Payload /= Value.Payload then "payload " else "")
+        & (if Existing.Terminal /= Value.Terminal then "terminal " else "")
+        & (if Existing.Kind /= Value.Kind then "kind " else "")
+        & (if Existing.Generation /= Value.Generation then "generation " else "")
+        & "stored_sha256=" & Fingerprint (Existing) & " proposed_sha256=" & Fingerprint (Value);
+   end Conflict;
+
    procedure Bind_Source (Allow_Create : Boolean := True) is
       Reference : constant String := Quality_Manager.Source_Bindings.Reference (Source_Binding);
       Key : constant String := "source-binding:" & Reference;
@@ -62,7 +86,7 @@ begin
          Result := (if Database.Status.Is_Ok (Status) then Make_Result (Success)
                     else Database_Failure (Status, "check immutable work source binding"));
       else
-         Result := Make_Result (Integrity_Error, "entity key already has different content", "qm.storage.conflict");
+         Result := Make_Result (Integrity_Error, Conflict, "qm.storage.conflict");
       end if;
       Database.Transactions.Rollback (Tx);
       return;

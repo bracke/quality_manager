@@ -1,0 +1,10 @@
+[Unit]
+Description=Collect independent recovery observations
+
+[Timer]
+OnStartupSec=1min
+OnUnitInactiveSec=2min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

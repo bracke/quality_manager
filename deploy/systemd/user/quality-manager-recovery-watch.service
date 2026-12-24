@@ -1,0 +1,16 @@
+[Unit]
+Description=Observe assessment and repair failures outside the coordinator store
+ConditionUser=!root
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+StateDirectory=quality-manager-recovery
+StateDirectoryMode=0700
+InaccessiblePaths=-%h/.config/quality-manager/install-operator.key
+ExecStart=%h/.local/lib/quality-manager/automatic/watch-@BUILD_ID@ %S/quality-manager-recovery

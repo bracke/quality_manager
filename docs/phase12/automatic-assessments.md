@@ -196,3 +196,25 @@ failure event, failed work, closed cycle and reservation generation.
 Repeated reconciliations verify the archived grant and the live generation.
 Every dispatch requires a fresh signed request and current observations.
 The timer cannot sign remediation execution, integration or activation.
+
+## Recovery observations
+
+The preparation driver records immutable incident events and an atomic
+head per project in the automatic spool. A changed source, toolchain or
+profile makes the next check eligible immediately. Repeated build or
+prerequisite test failures defer the unchanged check for a day. Other
+transient failures use a delay from one minute to one hour. A busy
+workspace costs no repair attempt. A separate report receipt indicates
+that coverage was produced. Completion still requires verification of the
+interrupted work.
+
+Set `incident_planner_sha` to the full SHA-256 of the installed
+`incident-plan-<first 12 hex digits>` in the automatic binary directory.
+The driver checks the binary and the returned proposal digest and source
+before recording a proposal. Planner failure leaves the incident open.
+The separate recovery watch timer reads the user journal and saves its
+cursor and linked observations under the quality-manager-recovery state
+directory. Install the watch binary as `watch-<first 12 hex digits>` and
+render the service with that build ID. The watch needs no coordinator
+database or signing key. An idle timer or a proposed repair cannot close
+an incident.

@@ -7,8 +7,7 @@ Before=quality-manager-repair-publish.service quality-manager-repair-execute.ser
 Description=Assess changed Quality Manager projects through the isolated supervised worker
 ConditionPathExists=%h/.config/quality-manager/isolated-assessment.enabled
 ConditionPathExists=%h/.config/quality-manager/automatic/enabled
-# A running repair keeps its signed request in its private RuntimeDirectory.
-ConditionPathExistsGlob=!%t/quality-manager-low-risk-*/repair.json.sig
+# The parallel driver excludes each signed repair's project under flock.
 
 [Service]
 Type=oneshot

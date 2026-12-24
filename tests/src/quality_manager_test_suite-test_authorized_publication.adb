@@ -223,6 +223,27 @@ begin
    Quality_Manager.Dispatch.Publish_Approved
      (Store, Planner, Work, Approval, 50, Published, Result);
    Assert (Result.Kind = Quality_Manager.Results.Success, "publication replay is idempotent");
+   declare
+      Renewed : Quality_Manager.Storage.Schema.Approval := Approval;
+      Replay : Quality_Manager.Storage.Schema.Dispatch;
+   begin
+      Renewed.Approval_Id := To_Unbounded_String ("renewed-publication");
+      Renewed.Created_At := 101;
+      Renewed.Expires_At := 201;
+      Quality_Manager.Storage.Records.Save (Store, Renewed, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "renewal persisted");
+      Quality_Manager.Dispatch.Publish_Approved (Store, Planner, Work, Renewed, 110, Replay, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success
+              and then Replay.Authorization_Id = Published.Authorization_Id
+              and then Replay.Native_Task_Id = Published.Native_Task_Id,
+              "renewal preserves original immutable dispatch and authorization");
+      Renewed.Approval_Id := To_Unbounded_String ("different-publisher");
+      Renewed.Approver := To_Unbounded_String ("different-operator");
+      Quality_Manager.Storage.Records.Save (Store, Renewed, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "different operator persisted");
+      Quality_Manager.Dispatch.Publish_Approved (Store, Planner, Work, Renewed, 110, Replay, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Integrity_Error, "changed publisher cannot claim dispatch");
+   end;
    Quality_Manager.Integrations.Runner.Initialize (Runner, "./bin/qm_adapter_fixture");
    declare
       Stale_Work : Quality_Manager.Storage.Schema.Work_Item := Work;

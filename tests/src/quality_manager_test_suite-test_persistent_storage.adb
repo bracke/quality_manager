@@ -225,6 +225,14 @@ Assert (Result.Kind = Quality_Manager.Results.Success,
    Work.Payload := To_Unbounded_String ("finding=different");
    Quality_Manager.Storage.Put (Store, Work, Result);
    Assert (Result.Kind = Quality_Manager.Results.Integrity_Error, "conflicting identity is rejected");
+   declare
+      Details : constant String := Quality_Manager.Results.Message (Result);
+      use Ada.Strings.Fixed;
+   begin
+      Assert (Index (Details, "changed=payload ") > 0 and then Index (Details, "stored_sha256=") > 0
+              and then Index (Details, "proposed_sha256=") > 0 and then Index (Details, "work:test") = 0
+              and then Index (Details, "finding=") = 0, "redacted conflict identifies differing fields");
+   end;
    Work.Payload := To_Unbounded_String ("finding=AQ-01");
 
    Quality_Manager.Storage.Transition_Work

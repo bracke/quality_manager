@@ -21,6 +21,8 @@ with Quality_Manager.Config;
 with Quality_Manager.Frames;
 with Quality_Manager.Identities;
 with Quality_Manager.Integrations.Processes;
+with Quality_Manager.Integrations.Observations;
+with Quality_Manager.Incidents.Journal;
 with Quality_Manager.Integrations.Quality.Operations;
 with Quality_Manager.Maintenance.Supervised;
 with Quality_Manager.Production;
@@ -108,12 +110,66 @@ procedure QM_Automatic_Assessment is
    function Root (N : Positive) return String is (Setting ("root" & Trim (N'Image)));
    function Key (Suffix : String) return String is (Home & "/.config/quality-manager/install-operator." & Suffix);
    Unit : constant String := "quality-manager-assessment.service";
+   package Inc renames Quality_Manager.Incidents;
+   package Obs renames Quality_Manager.Integrations.Observations;
+   package Events renames Quality_Manager.Incidents.Journal;
+   function Incident_Dir return String is (Spool (1 .. Spool'Last - 1));
+   function Parent_Key (N : Positive) return String is
+      Data : U;
+   begin
+      Frames.Put (Data, "coverage-preparation-v1");
+      Frames.Put (Data, Setting ("coordinator"));
+      Frames.Put (Data, Root (N));
+      return Hash (T (Data));
+   end Parent_Key;
+   function Input_Key (N : Positive; Source : String) return String is
+      Data : U;
+   begin
+      Frames.Put (Data, Parent_Key (N));
+      Frames.Put (Data, Source);
+      Frames.Put (Data, Setting ("toolchain"));
+      Frames.Put (Data, C.Argument (3));
+      return Hash (T (Data));
+   end Input_Key;
+
+   procedure Investigate (N : Positive; Source : String; Prior : Inc.Incident);
+   procedure Try_Investigation (N : Positive; Source : String; Prior : Inc.Incident) is
+   begin
+      Investigate (N, Source, Prior);
+   exception
+      when others =>
+         --  Keep the incident open and leave other projects eligible.
+         Log ("Blocked: investigation failed for project" & N'Image
+              & " incident " & Hash (Inc.Encode (Prior)));
+   end Try_Investigation;
+
+   procedure Capture (N : Positive; Source : String; Output : P.Execution_Result; Sample : Obs.Observation) is
+      Parent : constant String := Parent_Key (N);
+      Previous : constant Inc.Incident := Events.Load (Incident_Dir, Parent);
+      Data : U;
+   begin
+      Frames.Put (Data, Obs.Diagnostic (Output, Sample));
+      Frames.Put (Data, Hash (T (Output.Standard_Output)));
+      declare
+         Event : constant Inc.Incident := Inc.Observe
+           (Previous, Parent, Input_Key (N, Source), Hash (T (Data)), Inc.Preparation,
+            Inc.Classify (Output, Sample.Kind), Clock);
+      begin
+         Events.Append (Incident_Dir, Event);
+         Log ("incident " & Hash (Inc.Encode (Event)) & " project" & N'Image & " source " & Source
+              & " " & Event.Reason'Image & " occurrences" & Event.Occurrences'Image
+              & " next=" & Inc.Next_Action (Event)'Image & " check=" & Image (Event.Next_Check));
+         Try_Investigation (N, Source, Event);
+      end;
+   end Capture;
    function Lock_Busy (Output : P.Execution_Result) return Boolean is
      (Output.Started and then not Output.Timed_Out and then not Output.Cancelled
       and then not Output.Output_Exceeded and then Output.Exit_Status = 1 and then Length (Output.Standard_Output) = 0
       and then Output.Error_Output = "Another Phase 12 run is active" & ASCII.LF);
    type Args is array (Positive range <>) of U;
-   function Run (Exe : String; Params : Args; Timeout : Positive := 60) return String is
+   function Run
+     (Exe : String; Params : Args; Timeout : Positive := 60;
+      Preparation : Natural := 0; Source : String := "") return String is
       Input : P.Request;
       Output : P.Execution_Result;
    begin
@@ -134,10 +190,19 @@ procedure QM_Automatic_Assessment is
          exit when Exe /= Root (4) & "/tools/phase12-run" or else Attempt = 9 or else not Lock_Busy (Output);
          delay 5.0;
       end loop;
-      Need (Output.Started and then not Output.Timed_Out and then not Output.Cancelled
-            and then not Output.Output_Exceeded and then Output.Exit_Status = 0,
-            "command failed " & Exe & " "
-            & Slice (Output.Error_Output, 1, Natural'Min (Length (Output.Error_Output), 180)));
+      declare
+         use type Obs.Outcome;
+         Sample : constant Obs.Observation := Obs.Inspect (Output, False);
+      begin
+         if Sample.Kind /= Obs.Completed then
+            if Preparation > 0 then
+               Capture (Preparation, Source, Output, Sample);
+               raise Program_Error with "collector " & Obs.Diagnostic (Output, Sample);
+            end if;
+            raise Program_Error with "command failed " & Exe & " "
+              & Slice (Output.Error_Output, 1, Natural'Min (Length (Output.Error_Output), 180));
+         end if;
+      end;
       return T (Output.Standard_Output);
    end Run;
    function Workspace_Busy return Boolean is
@@ -300,7 +365,8 @@ procedure QM_Automatic_Assessment is
          Previous : constant String := (if N = 1 then Report_Hash (Stability) else "");
          Report : constant String := Run
            (Tools & "phase12-run", [B ("/bin/bash"), B (Tools & "phase12-coverage-refresh"),
-            B (Id), B (Source), B (Setting ("toolchain")), B (Setting ("quality"))], (if N = 4 then 7_200 else 3_600));
+            B (Id), B (Source), B (Setting ("toolchain")), B (Setting ("quality"))], (if N = 4 then 7_200 else 3_600),
+            Preparation => (if C.Argument (1) = "--prepare" then N else 0), Source => Source);
       begin
          Need (Report'Length in 1 .. 262_144 and then Current_Report (Report, Source, Setting ("toolchain"))
                and then Ada.Strings.Fixed.Index (Report, ASCII.LF & "file_") > 0, "invalid coverage result");
@@ -313,6 +379,9 @@ procedure QM_Automatic_Assessment is
          --  renames is detected by Needs_Refresh on the next timer tick.
          if N = 1 then Save (Stability, Report); end if;
          Save (Path, Report);
+         if C.Argument (1) = "--prepare" then
+            Events.Record_Report (Incident_Dir, Parent_Key (N), Input_Key (N, Source), Hash (Report));
+         end if;
          Log ("refreshed coverage for project " & Id & " " & Hash (Report));
       end;
    end Refresh;
@@ -676,6 +745,28 @@ procedure QM_Automatic_Assessment is
       end;
    end Drain;
 
+   --  Let an assessment that lost a workspace race have the next free
+   --  slot. RuntimeDirectory removes the export marker even on process death.
+   function Turn_Path return String is (Spool & "assessment-waiting");
+   function Recent_Turn (Since, Now : Seconds) return Boolean is
+     (Since <= Now and then Now - Since < 600);
+   function Repair_Probe_Waiting return Boolean is
+      Runtime : constant String := Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR");
+   begin
+      return (for some N in 1 .. 5 =>
+                F.Exists (Runtime & "/quality-manager-low-risk-" & F.Simple_Name (Root (N)) & "/awaiting-probe"));
+   end Repair_Probe_Waiting;
+
+   function Assessment_Turn return Boolean is
+     (F.Exists (Handoff & "exporting") or else
+        (F.Exists (Turn_Path) and then Recent_Turn (Seconds'Value (Read (Turn_Path)), Clock)));
+
+   procedure Wait_For_Workspace is
+   begin
+      if C.Argument (1) = "--parallel" then Save (Turn_Path, Image (Clock)); end if;
+      Log ("workspace busy, requesting the next assessment slot");
+   end Wait_For_Workspace;
+
    procedure Submit (N : Positive; Path : String; Item : in out Progress; Generation : Seconds; Failed : Natural) is
       Work : constant String := (if Generation = 0 then "" else Work_Id (T (Item.Original)));
       Reply : constant String := Export (N, Work, Generation, Failed);
@@ -696,7 +787,7 @@ procedure QM_Automatic_Assessment is
       Verify_Request (N, Data, Grant, T (Item.Source), Work, Generation, Failed);
       Need (Idle and then not F.Exists (Queue & "grant") and then not F.Exists (Queue & "intent.json")
             and then not F.Exists (Queue & "request.json"), "worker busy");
-      if Workspace_Busy then Log ("workspace busy after export, awaiting next scan"); return; end if;
+      if Workspace_Busy then Wait_For_Workspace; return; end if;
       F.Create_Directory (Folder);
       Save (Folder & "/request.json", Data);
       Sign (Folder & "/grant", Grant);
@@ -735,6 +826,7 @@ procedure QM_Automatic_Assessment is
       Publish ("observations.json");
       Publish ("request.json");
       Log ("submitted " & Job);
+      if C.Argument (1) = "--parallel" then F.Delete_File (Handoff & "exporting"); end if;
       if C.Argument (1) = "--parallel" then delay 5.0; end if;
       while Show ("MainPID") = T (PID) loop
          if C.Argument (1) = "--parallel" and then Generation = 0 and then Reserved (N, Job)
@@ -1119,6 +1211,37 @@ procedure QM_Automatic_Assessment is
       Log ("retrying failure reconciliation for run" & Failed'Image);
    end Check_Reconciliation;
 
+   procedure Investigate (N : Positive; Source : String; Prior : Inc.Incident) is
+      use type Inc.Routing;
+      Event : constant String := Hash (Inc.Encode (Prior));
+      Path : constant String := Spool & "incident-plan-" & Event;
+   begin
+      if Inc.Next_Action (Prior) /= Inc.Investigate or else F.Exists (Path)
+        or else not Profile.Has_Member (Profile.Root, "incident_planner_sha")
+      then return; end if;
+      declare
+         Digest : constant String := Setting ("incident_planner_sha");
+         Planner : constant String := Home & "/.local/lib/quality-manager/automatic/incident-plan-" & Digest (1 .. 12);
+      begin
+         Need (Hex (Digest) and then not Hostkit.FS.Is_Link (Planner), "invalid investigation planner");
+         Pin (Planner, Digest);
+         declare
+            Data : constant String := Run
+              (Root (4) & "/tools/phase12-run", [B (Planner), B (Root (N)), B (Source), B (Event)], 600);
+            Split : constant Natural := Ada.Strings.Fixed.Index (Data, "" & ASCII.LF);
+         begin
+            Need (Data'Length <= 4_096 and then Split = 81
+                  and then Data (1 .. 80) = "proposal=sha256:" & Hash (Data (82 .. Data'Last))
+                  and then Ada.Strings.Fixed.Index (Data, ASCII.LF & "incident=" & Event & ASCII.LF) > 0
+                  and then Ada.Strings.Fixed.Index (Data, ASCII.LF & "source=" & Source & ASCII.LF) > 0
+                  and then Ada_Quality.Checks.Source_Fingerprint (Root (N)) = Source,
+                  "stale or invalid incident proposal");
+            Events.Propose (Incident_Dir, Prior, Data);
+            Log ("investigation proposed for project" & N'Image & " incident " & Event & " " & Data (1 .. 80));
+         end;
+      end;
+   end Investigate;
+
    --  Independent of the coordinator databases. Only publish a still-current
    --  coverage summary. The coordinator always reads it back under its lock.
    procedure Prepare is
@@ -1127,6 +1250,10 @@ procedure QM_Automatic_Assessment is
    begin
       Need (First <= 5, "invalid coverage cursor");
       if Workspace_Busy or else not F.Exists (Spool & "coverage-enabled") then return; end if;
+      if Assessment_Turn or else Repair_Probe_Waiting then
+         Log ("coverage deferred for pending assessment export or repair probe");
+         return;
+      end if;
       for J in 0 .. 4 loop
          declare
             N : constant Positive := (First + J - 1) mod 5 + 1;
@@ -1137,9 +1264,19 @@ procedure QM_Automatic_Assessment is
                   Source : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
                begin
                   if Quality_Manager.Production.Hex (Source, 16) and then Needs_Refresh (N, Path, Source) then
-                     Save (Cursor, Positive'Image (N mod 5 + 1));
-                     Refresh (N, Source, Path, Report_Hash (Path));
-                     return;
+                     declare
+                        Parent : constant String := Parent_Key (N);
+                        Prior : constant Inc.Incident := Events.Load (Incident_Dir, Parent);
+                     begin
+                        if Inc.Due (Prior, Parent, Input_Key (N, Source), Clock) then
+                           Save (Cursor, Positive'Image (N mod 5 + 1));
+                           Refresh (N, Source, Path, Report_Hash (Path));
+                           return;
+                        end if;
+                        Try_Investigation (N, Source, Prior);
+                        Log ("incident pending project" & N'Image & " " & Inc.Next_Action (Prior)'Image
+                             & " since " & Image (Prior.First) & " check=" & Image (Prior.Next_Check));
+                     end;
                   end if;
                end;
             end if;
@@ -1202,7 +1339,7 @@ procedure QM_Automatic_Assessment is
       if not Idle then Log ("worker busy"); return; end if;
       --  Check again under flock. A planner may have signed while this tick
       --  waited for the coordinator. Its remaining stages need the same lock.
-      if not Found_Grant and then Signed_Repair_Pending then
+      if not Found_Grant and then C.Argument (1) /= "--parallel" and then Signed_Repair_Pending then
          Log ("deferring assessment while signed repairs are pending");
          return;
       end if;
@@ -1235,6 +1372,15 @@ procedure QM_Automatic_Assessment is
             Progress_Path : constant String := Spool & "state-" & Id;
             Item : Progress;
          begin
+            --  The coordinator flock fences new signatures until handoff.
+            --  An existing grant must be recovered before selecting new work.
+            if (not Found_Grant or else J > 0) and then C.Argument (1) = "--parallel"
+              and then Repair_Pending (Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR"), F.Simple_Name (Root (N)))
+            then
+               Waiting := True;
+               Log ("project " & Id & " waiting for its signed repair");
+               goto Next_Project;
+            end if;
             if F.Exists (Progress_Path) then
                Item := Decode (Read (Progress_Path));
             else
@@ -1275,13 +1421,25 @@ procedure QM_Automatic_Assessment is
                   Waiting := True;
                   Log ("project " & Id & " incomplete, waiting for changed source, coverage or dependency evidence");
                elsif Due (Item, Source, Coverage) then
-                  if Workspace_Busy then Log ("workspace busy before export, awaiting next scan"); return; end if;
+                  if Workspace_Busy then Wait_For_Workspace; return; end if;
                   Check_Reconciliation (N, Item, Generation, Failed);
                   if Generation = 0 and then Item.Source /= Source then Item := (B (Source), others => <>); end if;
                   if Generation = 0 then Item.Coverage := B (Coverage); end if;
                   Need (Generation = 0 or else Failed > 0 or else Item.Source = Source, "stale planning resumption");
                   Save (Path, Positive'Image (N mod 5 + 1));
-                  Submit (N, Progress_Path, Item, Generation, Failed);
+                  if C.Argument (1) = "--parallel" then
+                     Save (Handoff & "exporting", Id);
+                     if F.Exists (Turn_Path) then F.Delete_File (Turn_Path); end if;
+                  end if;
+                  begin
+                     Submit (N, Progress_Path, Item, Generation, Failed);
+                  exception
+                     when others =>
+                        if C.Argument (1) = "--parallel" and then F.Exists (Handoff & "exporting") then
+                           F.Delete_File (Handoff & "exporting");
+                        end if;
+                        raise;
+                  end;
                   return;
                elsif Item.Backoff > 0 then
                   Waiting := True;
@@ -1370,6 +1528,8 @@ procedure QM_Automatic_Assessment is
             Need (Managed (N, Pinned) and then not Managed (N, Empty), "coverage project scope");
          end loop;
       end;
+      Need (Recent_Turn (5, 604) and then not Recent_Turn (5, 605)
+            and then not Recent_Turn (500, 300), "workspace turn expiry");
       Need (Lock_Busy (Probe), "launcher refusal missed");
       Probe.Timed_Out := True;
       Need (not Lock_Busy (Probe), "ambiguous timeout accepted for replay");
@@ -1500,6 +1660,17 @@ begin
             begin
                Log ("project" & N'Image & " " & Source);
                if Managed (N) then
+                  declare
+                     Prior : constant Inc.Incident := Events.Load (Incident_Dir, Parent_Key (N));
+                  begin
+                     if Prior.Occurrences > 0 then
+                        Log ("last preparation incident " & Hash (Inc.Encode (Prior)) & " " & Prior.Reason'Image
+                             & " count" & Prior.Occurrences'Image & " since " & Image (Prior.First)
+                             & " fresh report " & Events.Reported
+                               (Incident_Dir, Prior, Input_Key (N, Source),
+                                Report_Hash (Root (N) & "/coverage/gcov-summary.txt"))'Image);
+                     end if;
+                  end;
                   Log ("coverage refresh due "
                        & Needs_Refresh (N, Root (N) & "/coverage/gcov-summary.txt", Source)'Image);
                end if;

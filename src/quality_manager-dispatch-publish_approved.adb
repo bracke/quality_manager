@@ -205,6 +205,47 @@ procedure Publish_Approved
       end if;
    end Publish_Work;
 
+   --  A fresh authorization permits this call, but cannot retroactively
+   --  become the authorization which created an immutable dispatch.
+   procedure Retain_Publication is
+      package S renames Quality_Manager.Storage;
+      package D renames Quality_Manager.Storage.Decoding;
+      use type S.Schema.Dispatch, S.Schema.Approval;
+      Original, Expected : S.Schema.Dispatch;
+      Old, Scope : S.Schema.Approval;
+      Row : S.Stored_Entity;
+   begin
+      D.Read_Active_Dispatch (Store, To_String (Work.Global_Remediation), Original, Result);
+      if Result.Kind = Not_Found and then Work.State = Quality_Manager.Model.Publishing then
+         Result := Make_Result (Success);
+         return;
+      elsif Result.Kind /= Success or else Original.Authorization_Id = Approval.Approval_Id then
+         return;
+      end if;
+      Expected := Published;
+      Expected.Authorization_Id := Original.Authorization_Id;
+      if Original /= Expected then
+         Result := Make_Result (Integrity_Error, "renewal changed published mapping", "qm.dispatch.mapping-drift");
+         return;
+      end if;
+      S.Read (Store, "approval:" & To_String (Original.Authorization_Id), Row, Result);
+      if Result.Kind /= Success then return; end if;
+      D.Decode_Approval (Row, Old, Result);
+      if Result.Kind /= Success then return; end if;
+      Scope := Approval;
+      Scope.Approval_Id := Original.Authorization_Id;
+      Scope.Created_At := Old.Created_At;
+      Scope.Expires_At := Old.Expires_At;
+      if Old /= Scope or else Old.Expires_At = 0 or else Old.Expires_At >= Now
+        or else Old.Created_At >= Old.Expires_At or else Approval.Created_At <= Old.Created_At
+      then
+         Result := Make_Result (Integrity_Error, "renewal changed authorization scope", "qm.dispatch.scope-drift");
+         return;
+      end if;
+      Validate_Durable_Approval (Store, Old, Result);
+      if Result.Kind = Success then Published := Original; end if;
+   end Retain_Publication;
+
    procedure Save_Publication is
    begin
       Published :=
@@ -215,6 +256,10 @@ procedure Publish_Approved
             Task_Id => Work.Improve_Task_Id),
          Native_Task_Id => Native_Task, Authorization_Id => Approval.Approval_Id,
          State => Quality_Manager.Model.Published, Active => True);
+      if Work.State in Quality_Manager.Model.Publishing | Quality_Manager.Model.Published then
+         Retain_Publication;
+         if Result.Kind /= Success then return; end if;
+      end if;
       Bind_Published_Task (Store, Published, Result);
       if Result.Kind = Success and then Work.State /= Quality_Manager.Model.Published then
          Quality_Manager.Storage.Transition_Work
