@@ -7,6 +7,8 @@ Before=quality-manager-low-risk-improve.service quality-manager-low-risk-quality
 Description=Assess changed Quality Manager projects through the isolated supervised worker
 ConditionPathExists=%h/.config/quality-manager/isolated-assessment.enabled
 ConditionPathExists=%h/.config/quality-manager/automatic/enabled
+# A running repair keeps its signed request in its private RuntimeDirectory.
+ConditionPathExistsGlob=!%t/quality-manager-low-risk-*/repair.json.sig
 
 [Service]
 Type=oneshot

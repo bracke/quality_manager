@@ -161,6 +161,32 @@ procedure QM_Automatic_Assessment is
    function Show (Field : String) return String is
      (Line (Run ("/usr/bin/systemctl", [B ("show"), B (Unit), B ("-p"), B (Field), B ("--value")])));
    function Idle return Boolean is (Show ("ActiveState") in "inactive" | "failed" and then Show ("MainPID") = "0");
+   function Repair_Pending (Runtime, Project : String) return Boolean is
+     (F.Exists (Runtime & "/quality-manager-low-risk-" & Project & "/repair.json.sig"));
+
+   function Signed_Repair_Pending return Boolean is
+      Runtime : constant String := Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR");
+   begin
+      Need (Runtime /= "" and then Runtime (Runtime'First) = '/', "missing user runtime directory");
+      return (for some N in 1 .. 5 => Repair_Pending (Runtime, F.Simple_Name (Root (N))));
+   end Signed_Repair_Pending;
+
+   --  Path activation can start a second queue check as soon as the first worker
+   --  exits. A PID change alone does not mean the shared stores are available.
+   procedure Await_Quiet_Worker is
+      Stable : Natural := 0;
+   begin
+      while Stable < 2 loop
+         if Idle then
+            Stable := Stable + 1;
+         else
+            if Stable > 0 then Log ("waiting for follow-up assessment queue check"); end if;
+            Stable := 0;
+         end if;
+         if Stable < 2 then delay 2.0; end if;
+      end loop;
+   end Await_Quiet_Worker;
+
    procedure Pin (Path, Expected : String) is
       Digest : constant String := Run ("/usr/bin/sha256sum", [B ("--"), B (Path)]);
    begin
@@ -606,6 +632,7 @@ procedure QM_Automatic_Assessment is
       Log ("submitted " & Job);
       while Show ("MainPID") = T (PID) loop delay 5.0; end loop;
       Clean (Folder);
+      Await_Quiet_Worker;
    end Submit;
 
    function Completed (Event : S.Stored_Entity; Work, Outcome : String) return Boolean is
@@ -988,6 +1015,12 @@ procedure QM_Automatic_Assessment is
    begin
       Need (First <= 5, "invalid cursor");
       if not Idle then Log ("worker busy"); return; end if;
+      --  Check again under flock. A planner may have signed while this tick
+      --  waited for the coordinator. Its remaining stages need the same lock.
+      if not Found_Grant and then Signed_Repair_Pending then
+         Log ("deferring assessment while signed repairs are pending");
+         return;
+      end if;
       if not F.Exists (Queue & "grant") then Recover_Reservations; end if;
       --  Recover a half-published dispatch before a different project tries to use its queue.
       --  Clean still requires inode equality for each link before removal.
