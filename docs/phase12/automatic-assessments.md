@@ -12,7 +12,9 @@ must be present. The collector builds and tests in phase12-run, checks the
 production inventory and uses each producer's exit status.
 The driver checks source, toolchain and the previous report before atomic
 publication. A failed refresh defers submission without spending an attempt.
-An incomplete assessment cannot retry with identical source and report.
+Before starting a refresh, the driver saves the next project number. A failed
+or interrupted collector therefore yields the next turn to its peers.
+An incomplete assessment waits for changed source, coverage or dependencies.
 The driver checks the shared Phase 12 lock before refreshing coverage,
 before exporting a request and again before signing it. A busy workspace
 defers the scan to the next tick. The launcher still checks the lock when
@@ -34,7 +36,12 @@ toolchain, executable hashes, coordinator, deployment and backup receipt.
 An installation change requires review and a new profile digest. Source
 changes alone can trigger work. A changed gcov summary also triggers a new assessment so Improve can
 recheck coverage without waiting for a source edit. Evidence changes preserve
-the retry delay. Dependency-only edits do not trigger work.
+the retry delay. For newly incomplete assessments, the driver retains the
+dependency digest from the original Ada Quality request. A change to the
+resolved Alire lock state or a local dependency source can reopen that
+assessment. Missing or inconsistent lock evidence blocks retry. Existing
+80-character records lack a dependency digest and still require changed
+source or coverage. Verified assessments retain their normal trigger rules.
 
 ## Build and installation
 

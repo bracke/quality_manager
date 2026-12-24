@@ -7,6 +7,7 @@ with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO;
 with Ada_Quality.Checks;
+with Ada_Quality.Operation_Inputs;
 with Ada_Quality.Storage.Operations;
 with GNAT.OS_Lib;
 with GNAT.SHA256;
@@ -703,6 +704,23 @@ procedure QM_Automatic_Assessment is
       and then Event.State = "EXECUTING->INCONCLUSIVE"
       and then Event.Payload = "cause=assessment evidence is incomplete" & ASCII.LF & "evidence=");
 
+   function Same_Inputs (Marker, Source, Coverage, Dependencies : String) return Boolean is
+      Prior : constant String := Source & Coverage;
+   begin
+      Need (Marker'Length in 80 | 144 and then Quality_Manager.Production.Hex (Marker, Marker'Length),
+            "invalid incomplete assessment evidence");
+      --  Legacy markers have no dependency evidence. Never infer a dependency change from absence.
+      if Marker'Length = 80 then return Marker = Prior; end if;
+      if Marker (Marker'First .. Marker'First + 79) /= Prior then return False; end if;
+      Need (Hex (Dependencies), "missing dependency identity");
+      return Marker = Prior & Dependencies;
+   end Same_Inputs;
+
+   function Still_Blocked (N : Positive; Marker, Source, Coverage : String) return Boolean is
+     (Same_Inputs (Marker, Source, Coverage,
+                   (if Marker'Length = 144 and then Ada.Strings.Fixed.Index (Marker, Source & Coverage) = 1
+                    then Ada_Quality.Operation_Inputs.Dependencies (Root (N)) else "")));
+
    function Lost_Heartbeat (Event : S.Stored_Entity) return Boolean is
      (Event.Kind = S.Event_Record and then Event.Terminal
       and then Event.State = "EXECUTING->NEEDS_INTERVENTION"
@@ -742,7 +760,28 @@ procedure QM_Automatic_Assessment is
          else
             Need (Cycle.Terminal and then Cycle.State = "VERIFIED", "unexpected assessment cycle");
          end if;
-         Save (Spool & "incomplete-" & Trim (N'Image), T (Item.Source) & T (Item.Coverage));
+         declare
+            Encoded : U;
+            Binding : O.Binding;
+         begin
+            S.Read_Operation_Binding (DB, I.Operation_Identity ("maintenance-assessment", Work),
+                                      S.Producer_Request, Encoded, Status);
+            Check (Status);
+            O.Decode_Request (T (Encoded), Binding, Status);
+            Check (Status);
+            declare
+               Doc : constant D.Document := Parse (T (Encoded));
+               Request : constant D.Node := Doc.Member (Doc.Root, "request");
+               Dependencies : constant String := Doc.As_String (Doc.Member (Request, "dependency_fingerprint"));
+            begin
+               Need (Hex (Dependencies) and then O.Source_Fingerprint (Binding) = Item.Source
+                     and then Doc.As_Integer (Doc.Member (Request, "project_id")) = Long_Long_Integer (N)
+                     and then Doc.As_String (Doc.Member (Request, "project_path")) = Root (N)
+                     and then Doc.As_String (Doc.Member (Request, "database_identity")) = Setting ("quality_id"),
+                     "incomplete producer binding differs");
+               Save (Spool & "incomplete-" & Trim (N'Image), T (Item.Source) & T (Item.Coverage) & Dependencies);
+            end;
+         end;
          Log ("incomplete assessment " & Job & " retained pending new evidence");
       end Finish_Inconclusive;
 
@@ -1002,14 +1041,19 @@ procedure QM_Automatic_Assessment is
                Need (Quality_Manager.Production.Hex (Source, 16), "missing source");
                if Generation = 0 and then Managed (N) and then Needs_Refresh (N, Report, Source) then
                   if Workspace_Busy then Log ("workspace busy before coverage, awaiting next scan"); return; end if;
+                  --  A failed or interrupted collector must not monopolize the next timer tick.
+                  Save (Path, Positive'Image (N mod 5 + 1));
                   Refresh (N, Source, Report, Coverage);
                   Coverage := Report_Hash (Report);
                end if;
-               if Due (Item, Source, Coverage) then
+               if Generation = 0 and then Item.Attempts > 0 and then F.Exists (Blocked)
+                 and then Still_Blocked (N, Read (Blocked), Source, Coverage)
+               then
+                  Waiting := True;
+                  Log ("project " & Id & " incomplete, waiting for changed source, coverage or dependency evidence");
+               elsif Due (Item, Source, Coverage) then
                   if Workspace_Busy then Log ("workspace busy before export, awaiting next scan"); return; end if;
                   Check_Reconciliation (N, Item, Generation, Failed);
-                  Need (Generation /= 0 or else Item.Attempts = 0 or else not F.Exists (Blocked)
-                        or else Read (Blocked) /= Source & Coverage, "incomplete assessment inputs unchanged");
                   if Generation = 0 and then Item.Source /= Source then Item := (B (Source), others => <>); end if;
                   if Generation = 0 then Item.Coverage := B (Coverage); end if;
                   Need (Generation = 0 or else Failed > 0 or else Item.Source = Source, "stale planning resumption");
@@ -1045,6 +1089,22 @@ procedure QM_Automatic_Assessment is
            & "source_fingerprint=src" & ASCII.LF & "toolchain_fingerprint=tool" & ASCII.LF
            & "covered=1" & ASCII.LF & "total=2" & ASCII.LF;
       begin
+         declare
+            Source : constant String := "abcdabcdabcdabcd";
+            Prior : constant String := Source & Hash ("coverage");
+            Marker : constant String := Prior & Hash ("pins");
+         begin
+            Need (Same_Inputs (Prior, Source, Hash ("coverage"), ""), "legacy marker lost");
+            Need (Same_Inputs (Marker, Source, Hash ("coverage"), Hash ("pins")), "unchanged inputs retried");
+            Need (not Same_Inputs (Marker, Source, Hash ("coverage"), Hash ("fixed")), "dependency fix missed");
+            Need (not Same_Inputs (Marker, Source, Hash ("new"), Hash ("pins")), "new measurement missed");
+            begin
+               if Same_Inputs (Marker, Source, Hash ("coverage"), "") then raise Constraint_Error; end if;
+               raise Constraint_Error;
+            exception
+               when Program_Error => null;
+            end;
+         end;
          Need (Current_Report (Sample, "src", "tool"), "valid below-policy report rejected");
          Need (not Current_Report (Sample, "old", "tool"), "stale report accepted");
          Need (not Current_Report (Sample, "src", "old"), "stale compiler accepted");
