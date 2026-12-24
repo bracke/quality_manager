@@ -107,6 +107,39 @@ profile digest in the user service. Rebuild the installer, plan worker and
 qualification worker as well, since they link the deployment checks directly.
 The isolated system service uses a separately approved coordinator binary.
 
+## Independent coverage and automatic recovery
+
+Install the prepare service and timer alongside the automatic service and
+timer. Substitute the same driver build ID everywhere. Configure
+`assessment-profile.env` with the absolute `ASSESSMENT_PROFILE` and its
+`ASSESSMENT_DIGEST`. The two drivers must use the same enrolled profile.
+Enable both user timers. Keep the compatibility mode `--run` for installations
+without the separate preparation timer.
+
+The preparation timer runs `--prepare` outside the coordinator lock. It
+rotates a separate coverage cursor, skips projects with a signed repair and
+can work alongside a supervised request for a different registered project.
+It checks the target again before publishing a summary. It never opens the
+coordinator database. The `--dispatch` pass skips stale reports and can
+select another ready project. The system worker retains its exclusive lease
+for assessment and planning. Publishing repairs still waits for that lease.
+
+Install `quality-manager-retry@.timer` without enabling any instances.
+Render `quality-manager-recovery.conf` as a drop-in for each enrolled
+low-risk repair service. For a measurement service replace %N with its
+parent repair service name without the .service suffix. The automatic and
+prepare templates already include their own recovery hooks.
+
+On timeout, watchdog failure, signal, core dump or out-of-memory termination,
+the stop hook requests a single delayed start of the owning service. It
+also verifies a remaining signed five-hour delegation and schedules the
+planner if it has expired. After 90 seconds the owning service rechecks
+enrollment and persistent state. The planner must validate the current
+assessment, policy and task before issuing a new delegation. No timeout
+resets attempt counts or authorizes another model execution. An ordinary
+nonzero exit alone does not trigger this accelerated restart. The regular
+timers and existing reconciliation rules still apply.
+
 ## Operations
 
 Check the user journal for quality-manager-automatic.service and the

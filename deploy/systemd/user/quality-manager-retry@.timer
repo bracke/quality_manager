@@ -1,0 +1,8 @@
+[Unit]
+Description=Reconcile %i after an interrupted operation or expired delegation
+
+[Timer]
+Unit=%i.service
+OnActiveSec=90s
+AccuracySec=5s
+RemainAfterElapse=no

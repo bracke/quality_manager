@@ -1,0 +1,16 @@
+[Unit]
+Description=Prepare a current coverage assessment outside the coordinator lock
+ConditionPathExists=%h/.config/quality-manager/isolated-assessment.enabled
+ConditionPathExists=%h/.config/quality-manager/automatic/enabled
+ConditionPathExists=%h/.config/quality-manager/automatic/coverage-enabled
+
+[Service]
+Type=oneshot
+UMask=0077
+LimitCORE=0
+TimeoutStartSec=2h15min
+KillMode=control-group
+WorkingDirectory=%h/.config/quality-manager/automatic
+EnvironmentFile=%h/.config/quality-manager/automatic/assessment-profile.env
+ExecStart=%h/.local/lib/quality-manager/automatic/driver-@BUILD_ID@ --prepare ${ASSESSMENT_PROFILE} ${ASSESSMENT_DIGEST}
+ExecStopPost=%h/.local/lib/quality-manager/automatic/driver-@BUILD_ID@ --recover ${ASSESSMENT_PROFILE} ${ASSESSMENT_DIGEST} %N

@@ -255,6 +255,30 @@ procedure QM_Automatic_Assessment is
         or else (N = 1 and then (not F.Exists (Stability) or else Report_Hash (Stability) /= Report_Hash (Path)));
    end Needs_Refresh;
 
+   function Independent (Target : Positive; Active : Seconds) return Boolean is
+     (Target <= 5 and then Active in 1 .. 5 and then Seconds (Target) /= Active);
+
+   function Preparing_Allowed (N : Positive) return Boolean is
+      Runtime : constant String := Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR");
+   begin
+      if Runtime = "" or else Runtime (Runtime'First) /= '/'
+        or else Repair_Pending (Runtime, F.Simple_Name (Root (N)))
+      then return False; end if;
+      if Idle then return not F.Exists (Queue & "grant"); end if;
+      --  Only a fully handed-off request identifies an unrelated active worker.
+      --  Never read or open a coordinator store from the coverage process.
+      if not F.Exists (Queue & "request.json") then return False; end if;
+      declare
+         Request : constant D.Document := Parse (Read (Queue & "request.json"));
+         Active : constant Seconds := Num (Request, "project");
+      begin
+         return Independent (N, Active) and then Get (Request, "kind") = "supervised-request"
+           and then Num (Request, "schema_version") = 1 and then Get (Request, "database") = Setting ("quality_id")
+           and then Get (Request, "coordinator") = Setting ("coordinator")
+           and then Get (Request, "path") = Root (Positive (Active));
+      end;
+   end Preparing_Allowed;
+
    procedure Refresh (N : Positive; Source, Path, Prior : String) is
       Id : constant String := Trim (N'Image);
       Dir : constant String := Root (N) & "/coverage";
@@ -268,7 +292,8 @@ procedure QM_Automatic_Assessment is
          and then (N /= 1 or else (not Hostkit.FS.Is_Link (Stability)
                    and then not Hostkit.FS.Is_Link (Stability & ".new"))));
    begin
-      Need (Safe and then Idle, "coverage disabled, unsafe destination or assessment busy");
+      Need (Safe and then (if C.Argument (1) = "--prepare" then Preparing_Allowed (N) else Idle),
+            "coverage disabled, unsafe destination or assessment busy");
       Check_Collector;
       Log ("refreshing coverage for project " & Id & " " & Source);
       declare
@@ -279,7 +304,8 @@ procedure QM_Automatic_Assessment is
       begin
          Need (Report'Length in 1 .. 262_144 and then Current_Report (Report, Source, Setting ("toolchain"))
                and then Ada.Strings.Fixed.Index (Report, ASCII.LF & "file_") > 0, "invalid coverage result");
-         Need (Safe and then Idle and then Report_Hash (Path) = Prior
+         Need (Safe and then Report_Hash (Path) = Prior
+               and then (if C.Argument (1) = "--prepare" then Preparing_Allowed (N) else Idle)
                and then (N /= 1 or else Report_Hash (Stability) = Previous)
                and then Ada_Quality.Checks.Source_Fingerprint (Root (N)) = Source, "coverage inputs changed");
          if not F.Exists (Dir) then F.Create_Directory (Dir); end if;
@@ -1003,6 +1029,75 @@ procedure QM_Automatic_Assessment is
       Log ("retrying failure reconciliation for run" & Failed'Image);
    end Check_Reconciliation;
 
+   --  Independent of the coordinator databases. Only publish a still-current
+   --  coverage summary. The coordinator always reads it back under its lock.
+   procedure Prepare is
+      Cursor : constant String := Spool & "coverage-cursor";
+      First : constant Positive := (if F.Exists (Cursor) then Positive'Value (Read (Cursor)) else 1);
+   begin
+      Need (First <= 5, "invalid coverage cursor");
+      if Workspace_Busy or else not F.Exists (Spool & "coverage-enabled") then return; end if;
+      for J in 0 .. 4 loop
+         declare
+            N : constant Positive := (First + J - 1) mod 5 + 1;
+            Path : constant String := Root (N) & "/coverage/gcov-summary.txt";
+         begin
+            if Managed (N) and then Preparing_Allowed (N) then
+               declare
+                  Source : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
+               begin
+                  if Quality_Manager.Production.Hex (Source, 16) and then Needs_Refresh (N, Path, Source) then
+                     Save (Cursor, Positive'Image (N mod 5 + 1));
+                     Refresh (N, Source, Path, Report_Hash (Path));
+                     return;
+                  end if;
+               end;
+            end if;
+         end;
+      end loop;
+   end Prepare;
+
+   function Interrupted (Result : String) return Boolean is
+     (Result in "timeout" | "watchdog" | "oom-kill" | "signal" | "core-dump");
+
+   function Elapsed_Grant (Issued, Expires, Now : Seconds) return Boolean is
+     (Expires > Issued and then Expires - Issued = 18_000 and then Now >= Expires);
+
+   --  Called by systemd before the private runtime directory is removed.
+   --  A retry goes through all initial checks and never replays a command.
+   procedure Recover_Unit (Name : String) is
+      Result : constant String := Ada.Environment_Variables.Value ("SERVICE_RESULT", "");
+      Runtime : constant String := Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR");
+      Path : constant String := Runtime & "/" & Name & "/repair.json";
+      Retry : Boolean := Interrupted (Result);
+      Ordinary : constant Boolean :=
+        (for some N in 1 .. 5 => Name = "quality-manager-low-risk-" & F.Simple_Name (Root (N)));
+   begin
+      Need (Ordinary or else Name in "quality-manager-automatic" | "quality-manager-prepare", "unknown unit");
+      Need (Runtime /= "" and then Runtime (Runtime'First) = '/' and then Result /= "", "missing service context");
+      if Ordinary and then F.Exists (Path & ".sig") then
+         declare
+            Data : constant String := Read (Path);
+            Doc : constant D.Document := Parse (Data);
+            Status : R.Operation_Result;
+         begin
+            A.Verify_Exact (Path, Key ("pub"), Setting ("operator"), Hash (Data), Status);
+            Check (Status);
+            Need (Get (Doc, "kind") = "low-risk-repair-v1" and then Num (Doc, "schema_version") = 1
+                  and then Hex (Get (Doc, "work")), "wrong repair delegation");
+            if Elapsed_Grant (Num (Doc, "issued"), Num (Doc, "expires"), Clock) then
+               Log ("expired delegation, requesting full revalidation " & Get (Doc, "work"));
+               Retry := True;
+            end if;
+         end;
+      end if;
+      if Retry then
+         Need (Run ("/usr/bin/systemctl", [B ("--user"), B ("--no-block"), B ("start"),
+               B ("quality-manager-retry@" & Name & ".timer")]) = "", "retry scheduling failed");
+         Log ("scheduled reconciliation for " & Name & " after " & Result);
+      end if;
+   end Recover_Unit;
+
    procedure Tick is
       Waiting : Boolean := False;
       Generation : Seconds;
@@ -1073,6 +1168,11 @@ procedure QM_Automatic_Assessment is
             begin
                Need (Quality_Manager.Production.Hex (Source, 16), "missing source");
                if Generation = 0 and then Managed (N) and then Needs_Refresh (N, Report, Source) then
+                  if C.Argument (1) = "--dispatch" then
+                     Waiting := True;
+                     Log ("project " & Id & " waiting for independent coverage preparation");
+                     goto Next_Project;
+                  end if;
                   if Workspace_Busy then Log ("workspace busy before coverage, awaiting next scan"); return; end if;
                   --  A failed or interrupted collector must not monopolize the next timer tick.
                   Save (Path, Positive'Image (N mod 5 + 1));
@@ -1104,6 +1204,8 @@ procedure QM_Automatic_Assessment is
                Had_Error := True;
                exit when not Idle or else F.Exists (Queue & "grant");
          end;
+         <<Next_Project>>
+         null;
       end loop;
       Need (not Had_Error, "one or more projects deferred");
       if not Waiting then Log ("five projects current"); end if;
@@ -1117,6 +1219,12 @@ procedure QM_Automatic_Assessment is
         (Started => True, Exit_Status => 1,
          Error_Output => B ("Another Phase 12 run is active" & ASCII.LF), others => <>);
    begin
+      Need (Independent (5, 4) and then not Independent (4, 4) and then not Independent (1, 0)
+            and then not Independent (3, 6), "project isolation");
+      Need (Elapsed_Grant (1, 18_001, 18_001) and then not Elapsed_Grant (1, 18_001, 18_000)
+            and then not Elapsed_Grant (1, 18_002, 19_000) and then not Elapsed_Grant (2, 1, 3), "grant expiry");
+      Need (Interrupted ("timeout") and then Interrupted ("oom-kill") and then not Interrupted ("success")
+            and then not Interrupted ("exit-code"), "unsafe automatic replay");
       declare
          Sample : constant String := "complete=true" & ASCII.LF & "inventory=gcov-production-lines-v3" & ASCII.LF
            & "source_fingerprint=src" & ASCII.LF & "toolchain_fingerprint=tool" & ASCII.LF
@@ -1253,16 +1361,24 @@ begin
    if C.Argument_Count = 1 and then C.Argument (1) = "--self-test" then
       Self_Test;
    else
-      Need (C.Argument_Count = 3 and then C.Argument (1) in "--check" | "--run" | "--refresh",
-            "expected --check, --refresh or --run, profile and pinned digest");
+      Need ((C.Argument_Count = 3 and then
+               C.Argument (1) in "--check" | "--run" | "--refresh" | "--prepare" | "--dispatch")
+            or else (C.Argument_Count = 4 and then C.Argument (1) = "--recover"), "invalid driver arguments");
       declare
          Bytes : constant String := Read (C.Argument (2));
       begin
          Need (Hash (Bytes) = C.Argument (3), "profile pin mismatch");
          Load (Bytes, Profile);
       end;
+      if C.Argument (1) = "--recover" then
+         Recover_Unit (C.Argument (4));
+         C.Set_Exit_Status (C.Success);
+         return;
+      end if;
       Validate;
-      if C.Argument (1) = "--check" then
+      if C.Argument (1) = "--prepare" then
+         Prepare;
+      elsif C.Argument (1) = "--check" then
          Log ("workspace busy " & Workspace_Busy'Image);
          for N in 1 .. 5 loop
             declare
