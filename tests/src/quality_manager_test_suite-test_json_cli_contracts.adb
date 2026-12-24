@@ -134,6 +134,15 @@ Assert (Response.Status.Kind = Quality_Manager.Results.Success,
          "Ada Quality doctor requires doctor-report-v1");
 
       Quality_Manager.Integrations.Summary.Initialize
+        (Summary_Adapter, "./bin/qm_adapter_fixture", "summary-corrupt");
+      Quality_Manager.Integrations.Summary.Read_Portfolio (Summary_Adapter, Response);
+      Assert (Response.Status.Kind = Quality_Manager.Results.Integrity_Error, "invalid schema stays blocked");
+      Quality_Manager.Integrations.Summary.Initialize
+        (Summary_Adapter, "./bin/qm_adapter_fixture", "summary-busy-once");
+      Quality_Manager.Integrations.Summary.Read_Portfolio (Summary_Adapter, Response);
+      Assert (Response.Status.Kind = Quality_Manager.Results.Success, "busy portfolio read recovers");
+      Ada.Directories.Delete_Directory ("summary-busy-once.marker");
+      Quality_Manager.Integrations.Summary.Initialize
         (Summary_Adapter, "./bin/qm_adapter_fixture", "quality.db");
       Quality_Manager.Integrations.Summary.Read_Problems (Summary_Adapter, Response);
 Assert (Response.Status.Kind = Quality_Manager.Results.Success,

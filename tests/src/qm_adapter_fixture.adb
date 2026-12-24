@@ -450,7 +450,20 @@ procedure QM_Adapter_Fixture is
          end Copy;
       begin
          Done := False;
-         if Text = "summary" and then Ada.Strings.Fixed.Index (To_String (Database_Path), "deployment-inspection") > 0
+         if Text = "summary" and then Database_Path = "summary-busy-once"
+           and then not Ada.Directories.Exists ("summary-busy-once.marker")
+         then
+            Ada.Directories.Create_Directory ("summary-busy-once.marker");
+            Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error,
+              "ada-quality-summary: database is locked by another process: summary-busy-once");
+            Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Exit_Status (4));
+            Done := True; return;
+         elsif Text = "summary" and then Database_Path = "summary-corrupt" then
+            Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, "ada-quality-summary: invalid schema");
+            Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Exit_Status (4));
+            Done := True; return;
+         elsif Text = "summary"
+           and then Ada.Strings.Fixed.Index (To_String (Database_Path), "deployment-inspection") > 0
          then
             Ada.Text_IO.Put
               ("{""schema_version"":1,""report_type"":""summary"",""source"":{""application"":""ada_quality"","
