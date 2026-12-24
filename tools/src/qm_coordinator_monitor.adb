@@ -25,6 +25,8 @@ procedure QM_Coordinator_Monitor is
    use type R.Result_Kind;
    use type S.Finding;
    Assessment : constant Boolean := C.Argument_Count = 6 and then C.Argument (6) = "--assessment";
+   Repair : constant Boolean := C.Argument_Count = 7 and then C.Argument (6) = "--repair";
+   function Repair_Unit return String is (C.Argument (7));
    Settings : Quality_Manager.Config.Settings;
    Result : R.Operation_Result;
    Unverified : exception;
@@ -80,7 +82,8 @@ procedure QM_Coordinator_Monitor is
         [To_Unbounded_String (if Assessment then "--system" else "--user"),
          To_Unbounded_String ("show"), To_Unbounded_String ("--all"),
          To_Unbounded_String ("--property=" & Fields), To_Unbounded_String
-           ((if Assessment then "quality-manager-assessment." else "quality-manager.") & Unit)];
+           ((if Assessment then "quality-manager-assessment."
+             elsif Repair then Repair_Unit & "." else "quality-manager.") & Unit)];
       P.Execute (Request, Answer);
       Require (Answer.Started and then not Answer.Cancelled and then not Answer.Timed_Out
                and then not Answer.Output_Exceeded and then Answer.Exit_Status = 0);
@@ -137,6 +140,7 @@ procedure QM_Coordinator_Monitor is
       State : constant String := Field (Data, "ActiveState");
    begin
       Require (Field (Data, "Result") = "success" and then Quality_Manager.Production.Hex (Invocation, 32));
+      if Repair then Require (PID > 0); end if;
       if PID = 0 then
          declare
             Timer : constant String := Show ("timer", "ActiveState,SubState,Result");
@@ -165,7 +169,8 @@ procedure QM_Coordinator_Monitor is
            (1, Settings.Production.Deployment_Identity, To_Unbounded_String (C.Argument (3)),
             To_Unbounded_String (Hostkit.Process.Identity_Of (PID)), PID);
          Reading : constant S.Observation := Quality_Manager.Health.Heartbeats.Observe
-           (To_String (Settings.Production.State_Directory), Invocation, C.Argument (4), C.Argument (3),
+           ((if Repair then Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR") & "/" & Repair_Unit
+             else To_String (Settings.Production.State_Directory)), Invocation, C.Argument (4), C.Argument (3),
             Settings.Production, Expected);
       begin
          Require (Reading.Result.Kind = R.Success and then Service = Data);
@@ -175,9 +180,14 @@ procedure QM_Coordinator_Monitor is
    end Check;
 begin
    C.Set_Exit_Status (C.Failure);
-   if C.Argument_Count /= 5 and then not Assessment then
+   if Repair then
+      Require (Repair_Unit in "quality-manager-repair-execute" | "quality-manager-low-risk-ada_quality"
+               | "quality-manager-low-risk-ada_quality_summary" | "quality-manager-low-risk-improve"
+               | "quality-manager-low-risk-model_runner" | "quality-manager-low-risk-quality_manager");
+   elsif C.Argument_Count /= 5 and then not Assessment then
       Ada.Text_IO.Put_Line
-        (Ada.Text_IO.Standard_Error, "usage: qm_coordinator_monitor CONFIG DEPLOYMENT STORE PIN SHA [--assessment]");
+        (Ada.Text_IO.Standard_Error,
+         "usage: qm_coordinator_monitor CONFIG DEPLOYMENT STORE PIN SHA [--assessment | --repair UNIT]");
       return;
    end if;
    Require (Quality_Manager.Production.Hex (C.Argument (4)) and then C.Argument (3) /= "");
