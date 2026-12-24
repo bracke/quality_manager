@@ -11,6 +11,11 @@ missing counters separately. The hourly diagnostic never establishes a qualified
 The optional user units in deploy/systemd/user run the hourly diagnostic at two minutes past each hour.
 The installed service pins the executable by its hash suffix and the invocation by the command digest.
 Regenerate both pins from the deployment specification whenever the release or invocation changes.
+Set `QM_MONITOR_JOURNAL=1` on the monitor user service when journald captures stdout.
+The monitor flushes its reading and waits for that exact line under its systemd invocation
+ID before exiting. This keeps the process identity available to journald. A failed
+readback fails the service. Direct probes leave the setting unset. The independent
+collector still validates the recorded executable, command, timestamp and identity.
 
 ## Deployment inputs
 

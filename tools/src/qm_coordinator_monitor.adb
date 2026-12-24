@@ -34,6 +34,38 @@ procedure QM_Coordinator_Monitor is
       if not Ok then raise Unverified; end if;
    end Require;
 
+   procedure Emit (Message : String) is
+      Invocation : constant String := Ada.Environment_Variables.Value ("INVOCATION_ID", "");
+      Request : P.Request;
+      Answer : P.Execution_Result;
+   begin
+      Ada.Text_IO.Put_Line (Message);
+      Ada.Text_IO.Flush;
+      if Ada.Environment_Variables.Value ("QM_MONITOR_JOURNAL", "") /= "1" then return; end if;
+      --  Journald resolves executable identity from /proc asynchronously. Stay
+      --  alive until this invocation's stdout entry has reached the journal.
+      Require (Quality_Manager.Production.Hex (Invocation, 32));
+      Request.Executable := To_Unbounded_String ("/usr/bin/journalctl");
+      Request.Working_Directory := To_Unbounded_String ("/");
+      Request.Timeout_Seconds := 2;
+      Request.Output_Limit := 1_024;
+      Request.Environment.Append
+        (To_Unbounded_String ("XDG_RUNTIME_DIR=" & Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR")));
+      Request.Arguments :=
+        [To_Unbounded_String ("--user"), To_Unbounded_String ("--no-pager"), To_Unbounded_String ("--quiet"),
+         To_Unbounded_String ("-n"), To_Unbounded_String ("1"), To_Unbounded_String ("-o"),
+         To_Unbounded_String ("cat"), To_Unbounded_String ("_SYSTEMD_INVOCATION_ID=" & Invocation),
+         To_Unbounded_String ("_TRANSPORT=stdout")];
+      for Attempt in 1 .. 3 loop
+         P.Execute (Request, Answer);
+         Require (Answer.Started and then not Answer.Cancelled and then not Answer.Timed_Out
+                  and then not Answer.Output_Exceeded and then Answer.Exit_Status = 0);
+         if Answer.Standard_Output = Message & ASCII.LF then return; end if;
+         if Attempt < 3 then delay 0.1; end if;
+      end loop;
+      raise Unverified;
+   end Emit;
+
    function Show (Unit, Fields : String) return String is
       Request : P.Request;
       Answer : P.Execution_Result;
@@ -123,7 +155,7 @@ procedure QM_Coordinator_Monitor is
                      and then Field (Timer, "SubState") = "waiting" and then Field (Timer, "Result") = "success"
                      and then Checked > 0 and then Checked <= Now and then Now - Checked <= 420_000_000
                      and then Service = Data);
-            Ada.Text_IO.Put_Line ("idle, previous invocation succeeded, timer waiting");
+            Emit ("idle, previous invocation succeeded, timer waiting");
             return;
          end;
       end if;
@@ -137,8 +169,7 @@ procedure QM_Coordinator_Monitor is
             Settings.Production, Expected);
       begin
          Require (Reading.Result.Kind = R.Success and then Service = Data);
-         Ada.Text_IO.Put_Line (Reading.Diagnosis'Image & Reading.Check.Observed'Image & " "
-                               & To_String (Reading.Check.Evidence));
+         Emit (Reading.Diagnosis'Image & Reading.Check.Observed'Image & " " & To_String (Reading.Check.Evidence));
          Require (Reading.Diagnosis = S.Responsive);
       end;
    end Check;
