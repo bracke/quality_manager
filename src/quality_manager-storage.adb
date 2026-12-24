@@ -14,6 +14,7 @@ with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Database.Catalog;
 with Database.Predicates;
 with Database.Rows;
+with Database.Sessions;
 with Database.Status;
 with Database.Tables;
 with Database.Transactions;
@@ -257,14 +258,15 @@ package body Quality_Manager.Storage is
    procedure Open_Store
      (Item : in out Store; Path : String; Writable : Boolean;
       Result : out Operation_Result; Upgrade_Schema : Boolean := False;
-      Require_Existing : Boolean := False) is separate;
+      Require_Existing : Boolean := False; Lock_Wait : Database.Sessions.Wait_Time := 0.0) is separate;
 
    procedure Open
      (Item     : in out Store;
       Path     : String;
       Writable : Boolean;
       Result   : out Operation_Result;
-      Upgrade_Schema : Boolean := False; Require_Existing : Boolean := False) is separate;
+      Upgrade_Schema : Boolean := False; Require_Existing : Boolean := False;
+      Wait_For_Reader : Boolean := False) is separate;
 
    procedure With_Independent_Writer
      (Item : in out Store; Work : not null access procedure; Result : out Operation_Result) is separate;
@@ -760,6 +762,12 @@ package body Quality_Manager.Storage is
          Result := Database_Failure (Status, "commit lease");
       end if;
    end Acquire_Lease;
+
+   procedure With_Assessment_Reservation
+     (Item : in out Store; Project : Quality_Manager.Identities.Project_Key;
+      Work_Id : String; Operation : Quality_Manager.Identities.Operation_Id;
+      Lease : in out Assessment_Lease; Work : not null access procedure;
+      Result : out Operation_Result) is separate;
 
    procedure Acquire_Exclusive_Lease
      (Item         : in out Store;

@@ -12,7 +12,7 @@ procedure With_Independent_Writer
          Result := Make_Result (Integrity_Error, "authority database disappeared", "qm.storage.authority-missing");
          return;
       end if;
-      Open_Store (Item, Path, True, Result);
+      Open_Store (Item, Path, True, Result, Require_Existing => True, Lock_Wait => 180.0);
       if Result.Kind = Success and then To_String (Item.Store_Id) /= Installation then
          Close_Store (Item, Result);
          Result := Make_Result (Integrity_Error, "authority installation changed", "qm.storage.authority-identity");

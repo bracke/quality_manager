@@ -3,7 +3,7 @@
 Before=quality-manager-audit-plan.service quality-manager-audit-publish.service quality-manager-audit-execute.service
 Before=quality-manager-audit-measure.service quality-manager-audit-qualify.service quality-manager-integration.service
 Before=quality-manager-repair-publish.service quality-manager-repair-execute.service quality-manager-repair-check.service
-Before=quality-manager-low-risk-improve.service quality-manager-low-risk-quality_manager.service
+# Independent low-risk services serialize only their database phases with flock.
 Description=Assess changed Quality Manager projects through the isolated supervised worker
 ConditionPathExists=%h/.config/quality-manager/isolated-assessment.enabled
 ConditionPathExists=%h/.config/quality-manager/automatic/enabled
@@ -12,10 +12,13 @@ ConditionPathExistsGlob=!%t/quality-manager-low-risk-*/repair.json.sig
 
 [Service]
 Type=oneshot
+RuntimeDirectory=quality-manager-handoff
+RuntimeDirectoryMode=0700
 UMask=0077
 LimitCORE=0
 TimeoutStartSec=4h
 KillMode=control-group
 WorkingDirectory=%h/.config/quality-manager/automatic
-ExecStart=/usr/bin/flock -w 1800 -o %t/quality-manager-coordinator.lock %h/.local/lib/quality-manager/automatic/driver-@BUILD_ID@ --dispatch %h/.config/quality-manager/automatic/profile.json @PROFILE_SHA256@
+ExecStart=/usr/bin/flock -w 1800 -o %t/quality-manager-coordinator.lock %h/.local/lib/quality-manager/automatic/driver-@BUILD_ID@ --parallel %h/.config/quality-manager/automatic/profile.json @PROFILE_SHA256@
+ExecStartPost=%h/.local/lib/quality-manager/automatic/driver-@BUILD_ID@ --drain %h/.config/quality-manager/automatic/profile.json @PROFILE_SHA256@
 ExecStopPost=%h/.local/lib/quality-manager/automatic/driver-@BUILD_ID@ --recover %h/.config/quality-manager/automatic/profile.json @PROFILE_SHA256@ %N

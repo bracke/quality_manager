@@ -123,7 +123,7 @@ procedure QM_Automatic_Assessment is
       Input.Environment.Append (B ("HOME=" & Home));
       Input.Environment.Append (B ("PATH=" & Setting ("path")));
       Input.Environment.Append (B ("LANG=C.UTF-8"));
-      if Exe = Tool ("monitor") then
+      if Exe = Tool ("monitor") or else (Exe = "/usr/bin/systemctl" and then Params (Params'First) = "--user") then
          Input.Environment.Append (B ("XDG_RUNTIME_DIR=" & Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR")));
       end if;
       for Param of Params loop Input.Arguments.Append (Param); end loop;
@@ -597,6 +597,85 @@ procedure QM_Automatic_Assessment is
       return Seconds'Min (Seconds'Max (25, Seconds'Min (Pulse - Started, 120) + 10), Expires - Pulse - 60);
    end Sample_Delay;
 
+   function Handoff return String is
+     (Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR") & "/quality-manager-handoff/");
+
+   function Can_Yield (Capacity, Execution, Integration, Global : S.Stored_Entity; Now : Seconds) return Boolean is
+      Pos : Positive := 1;
+      Owner : constant String := Frames.Take (T (Capacity.Payload), Pos);
+      Raw : constant String := Frames.Take (T (Capacity.Payload), Pos);
+   begin
+      return Hex (Owner) and then Execution.State = Owner and then Integration.State = Owner
+        and then Global.State = Owner and then Seconds'Value (T (Global.Payload)) = 0
+        and then Seconds'Value (Raw) > Now and then Seconds'Value (T (Execution.Payload)) > Now
+        and then Seconds'Value (T (Integration.Payload)) > Now;
+   end Can_Yield;
+
+   function Reserved (N : Positive; Job : String) return Boolean is
+      DB : S.Store;
+      Status : R.Operation_Result;
+      Capacity, Execution, Integration, Global : S.Stored_Entity;
+      Subject : constant String := S.Project_Record_Key ((B (Setting ("quality_id")), N, B (Root (N))));
+      Digest : constant String := Subject (Subject'Last - 63 .. Subject'Last);
+      function Load_Row (Key : String; Row : out S.Stored_Entity) return Boolean is
+      begin
+         S.Read (DB, Key, Row, Status);
+         return Status.Kind = R.Success and then Row.Kind = S.Lease_Record and then not Row.Terminal;
+      end Load_Row;
+   begin
+      S.Open (DB, State & "/coordinator.db", False, Status, Require_Existing => True);
+      if Status.Kind /= R.Success then return False; end if;
+      if S.Identity (DB) /= Setting ("coordinator")
+        or else not Load_Row ("capacity:" & Job, Capacity)
+        or else not Load_Row ("lease:project-execution:" & Digest, Execution)
+        or else not Load_Row ("lease:project-integration:" & Digest, Integration)
+        or else not Load_Row ("lease:active-coordinator", Global)
+      then return False; end if;
+      return Can_Yield (Capacity, Execution, Integration, Global, Clock);
+   exception
+      when Constraint_Error | Frames.Invalid => return False;
+   end Reserved;
+
+   --  The first systemd command runs under flock. Only a committed reservation
+   --  lets the second command supervise the same worker without that lock.
+   procedure Drain is
+      Marker : constant String := Handoff & "worker";
+   begin
+      if not F.Exists (Marker) then return; end if;
+      declare
+         PID : constant String := Read (Marker);
+         Job : constant String := Hash (Read (Queue & "grant"));
+         N : constant Positive := Positive (Num (Parse (Read (Queue & "request.json")), "project"));
+         Current : constant Progress := Decode (Read (Spool & "state-" & Trim (N'Image)));
+      begin
+         Need (N <= 5 and then Current.Latest = Job and then PID /= "0", "handoff identity differs");
+         if Show ("MainPID") = PID then
+            for Other in 1 .. 5 loop
+               if Independent (Other, Seconds (N)) then
+                  declare
+                     Name : constant String := F.Simple_Name (Root (Other));
+                  begin
+                     if F.Exists (Spool & "low-risk-" & Name & ".enabled") then
+                        declare
+                           Output : constant String := Run
+                             ("/usr/bin/systemctl", [B ("--user"), B ("--no-block"), B ("start"),
+                              B ("quality-manager-low-risk-" & Name & ".service")]);
+                        begin
+                           if Output /= "" then Log (Output); end if;
+                        end;
+                     end if;
+                  exception
+                     when E : others => Log ("repair handoff deferred " & Ada.Exceptions.Exception_Message (E));
+                  end;
+               end if;
+            end loop;
+         end if;
+         while Show ("MainPID") = PID loop delay 5.0; end loop;
+         Clean (Spool & Job);
+         Await_Quiet_Worker;
+      end;
+   end Drain;
+
    procedure Submit (N : Positive; Path : String; Item : in out Progress; Generation : Seconds; Failed : Natural) is
       Work : constant String := (if Generation = 0 then "" else Work_Id (T (Item.Original)));
       Reply : constant String := Export (N, Work, Generation, Failed);
@@ -656,7 +735,18 @@ procedure QM_Automatic_Assessment is
       Publish ("observations.json");
       Publish ("request.json");
       Log ("submitted " & Job);
-      while Show ("MainPID") = T (PID) loop delay 5.0; end loop;
+      if C.Argument (1) = "--parallel" then delay 5.0; end if;
+      while Show ("MainPID") = T (PID) loop
+         if C.Argument (1) = "--parallel" and then Generation = 0 and then Reserved (N, Job)
+           and then Show ("MainPID") = T (PID)
+         then
+            Save (Handoff & "active-" & F.Simple_Name (Root (N)), Job);
+            Save (Handoff & "worker", T (PID));
+            Log ("project reservation verified, yielding coordinator lock for " & Job);
+            return;
+         end if;
+         delay 5.0;
+      end loop;
       Clean (Folder);
       Await_Quiet_Worker;
    end Submit;
@@ -1168,7 +1258,7 @@ procedure QM_Automatic_Assessment is
             begin
                Need (Quality_Manager.Production.Hex (Source, 16), "missing source");
                if Generation = 0 and then Managed (N) and then Needs_Refresh (N, Report, Source) then
-                  if C.Argument (1) = "--dispatch" then
+                  if C.Argument (1) in "--dispatch" | "--parallel" then
                      Waiting := True;
                      Log ("project " & Id & " waiting for independent coverage preparation");
                      goto Next_Project;
@@ -1219,6 +1309,26 @@ procedure QM_Automatic_Assessment is
         (Started => True, Exit_Status => 1,
          Error_Output => B ("Another Phase 12 run is active" & ASCII.LF), others => <>);
    begin
+      declare
+         Capacity, Execution, Integration, Global : S.Stored_Entity;
+         Owner : constant String := Hash ("fixture owner");
+      begin
+         Frames.Put (Capacity.Payload, Owner);
+         Frames.Put (Capacity.Payload, "200");
+         Execution.State := B (Owner);
+         Execution.Payload := B ("201");
+         Integration := Execution;
+         Global := Execution;
+         Need (not Can_Yield (Capacity, Execution, Integration, Global, 100), "global lease still active");
+         Global.Payload := B ("0");
+         Need (Can_Yield (Capacity, Execution, Integration, Global, 100), "valid assessment reservation");
+         Need (not Can_Yield (Capacity, Execution, Integration, Global, 200), "expired capacity");
+         Integration.Payload := B ("100");
+         Need (not Can_Yield (Capacity, Execution, Integration, Global, 100), "expired project lease");
+         Integration := Execution;
+         Execution.State := B (Hash ("another worker"));
+         Need (not Can_Yield (Capacity, Execution, Integration, Global, 100), "owner mismatch");
+      end;
       Need (Independent (5, 4) and then not Independent (4, 4) and then not Independent (1, 0)
             and then not Independent (3, 6), "project isolation");
       Need (Elapsed_Grant (1, 18_001, 18_001) and then not Elapsed_Grant (1, 18_001, 18_000)
@@ -1362,7 +1472,8 @@ begin
       Self_Test;
    else
       Need ((C.Argument_Count = 3 and then
-               C.Argument (1) in "--check" | "--run" | "--refresh" | "--prepare" | "--dispatch")
+               C.Argument (1) in "--check" | "--run" | "--refresh" | "--prepare"
+                 | "--dispatch" | "--parallel" | "--drain")
             or else (C.Argument_Count = 4 and then C.Argument (1) = "--recover"), "invalid driver arguments");
       declare
          Bytes : constant String := Read (C.Argument (2));
@@ -1376,7 +1487,9 @@ begin
          return;
       end if;
       Validate;
-      if C.Argument (1) = "--prepare" then
+      if C.Argument (1) = "--drain" then
+         Drain;
+      elsif C.Argument (1) = "--prepare" then
          Prepare;
       elsif C.Argument (1) = "--check" then
          Log ("workspace busy " & Workspace_Busy'Image);

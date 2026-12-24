@@ -112,10 +112,14 @@ procedure Execute_Assessment
    end Evidence_Matches;
 
    procedure Establish_Evidence is
+      Lease : aliased Quality_Manager.Storage.Assessment_Lease :=
+        (Item.Lease_Owner, Item.Lease_Generation, Item.Lease_Seconds);
    begin
       Item.Outcome_Unknown := True;
       Quality_Manager.Verification.Establish_Assessment
-        (Item.Database.all, Item.Quality, Request, Evidence, Local);
+        (Item.Database.all, Item.Quality, Request, Evidence, Local,
+         (if Length (Item.Supervised_Id) > 0 then Lease'Access else null));
+      Item.Lease_Generation := Lease.Generation;
       Item.Outcome_Unknown := Local.Kind in Temporarily_Unavailable | Not_Ready | Interrupted | Execution_Error;
       if Local.Kind /= Success then
          if Local.Kind in Temporarily_Unavailable | Not_Ready | Interrupted | Execution_Error then

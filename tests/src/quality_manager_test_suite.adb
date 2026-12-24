@@ -164,6 +164,7 @@ package body Quality_Manager_Test_Suite is
    procedure Test_Transitions_And_Journal (Item : in out Fixture) is separate;
 
    procedure Test_Persistent_Storage (Item : in out Fixture) is separate;
+   procedure Test_Assessment_Window (Item : in out Fixture) is separate;
 
    procedure Test_Storage_Boundaries (Item : in out Fixture) is separate;
 
@@ -235,6 +236,7 @@ package body Quality_Manager_Test_Suite is
       Result.Add_Test (Caller.Create ("deterministic identities", Test_Deterministic_Identities'Access));
       Result.Add_Test (Caller.Create ("transitions and journal", Test_Transitions_And_Journal'Access));
       Result.Add_Test (Caller.Create ("persistent storage", Test_Persistent_Storage'Access));
+      Result.Add_Test (Caller.Create ("assessment concurrency", Test_Assessment_Window'Access));
       Result.Add_Test (Caller.Create ("storage boundaries", Test_Storage_Boundaries'Access));
       Result.Add_Test (Caller.Create ("corrupt storage", Test_Corrupt_Storage'Access));
       Result.Add_Test (Caller.Create ("bounded process adapter", Test_Process_Adapter'Access));

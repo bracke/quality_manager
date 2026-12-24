@@ -208,13 +208,15 @@ package Quality_Manager.Verification is
       Quality  : Quality_Manager.Integrations.Quality.Adapter;
       Request  : Assessment_Request;
       Evidence : out Assessment_Evidence;
-      Result   : out Quality_Manager.Results.Operation_Result);
+      Result   : out Quality_Manager.Results.Operation_Result;
+      Lease    : access Quality_Manager.Storage.Assessment_Lease := null);
    --  Establish or reconcile an assessment using its original durable producer request.
    --  @param Store Coordinator journal database.
    --  @param Quality Qualified producer adapter.
    --  @param Request Exact coordinator intent and expected owner bindings.
    --  @param Evidence Independently reported assessment evidence.
    --  @param Result Explicit execution, compatibility or evidence result.
+   --  @param Lease Optional supervised coordinator fence for independent producer execution.
 
    procedure Read_Assessment_Request
      (Store : in out Quality_Manager.Storage.Store;

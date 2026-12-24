@@ -120,9 +120,39 @@ The preparation timer runs `--prepare` outside the coordinator lock. It
 rotates a separate coverage cursor, skips projects with a signed repair and
 can work alongside a supervised request for a different registered project.
 It checks the target again before publishing a summary. It never opens the
-coordinator database. The `--dispatch` pass skips stale reports and can
-select another ready project. The system worker retains its exclusive lease
-for assessment and planning. Publishing repairs still waits for that lease.
+coordinator database. Both dispatch modes skip stale reports and can
+select another ready project.
+
+### Concurrent supervised assessments
+
+The parallel service runs `--parallel` under the coordinator lock and
+`--drain` outside it. The system worker commits the producer intent,
+takes the assessed project's execution and integration leases and releases
+the global lease and database handle during the producer call. The capacity
+reservation remains charged. Reopening requires the same installation.
+The worker takes a new global fence and verifies both original project
+fences and the exact project, work and journal records before adoption.
+A conflicting update, timeout or lost fence leaves the intent available
+for reconciliation. The worker must look up the existing producer receipt
+before considering further execution.
+
+The user driver checks the live capacity owner, both project leases,
+released global lease and original worker PID before yielding flock.
+The runtime directory holds a project exclusion and the worker PID.
+The drain step requests only other enrolled repairs, waits for the original
+worker and cleans only the matching signed queue links. The planner also
+checks the project exclusion after it takes flock. Other writers still
+serialize their commits. A worker without this reservation protocol keeps
+the driver in its serialized path.
+
+Deploy the matching Ada Quality executable, Quality Manager worker,
+driver, Model Runner repair planner and rendered user service templates
+together. Complete the existing signed release inspection and pin updates
+first. Keep assessment and repair services idle during the unit change.
+The parallel template requires the private runtime directory and both
+commands. For a serialized installation retain `--dispatch` with its
+original ordering. No existing signed binary or deployment pin changes
+automatically.
 
 Install `quality-manager-retry@.timer` without enabling any instances.
 Render `quality-manager-recovery.conf` as a drop-in for each enrolled

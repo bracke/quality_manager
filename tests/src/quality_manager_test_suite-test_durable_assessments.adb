@@ -412,6 +412,34 @@ procedure Test_Durable_Assessments (Item : in out Fixture) is
       Assert (Result.Kind = Quality_Manager.Results.Integrity_Error and then Evidence.Assessment_Id = 0,
               "operation identity reuse cannot replace an immutable source binding");
       Remove ("qm_forbid_binding.fixture");
+      declare
+         package S renames Quality_Manager.Storage;
+         use type Interfaces.Unsigned_64;
+         Id : constant String := "work:supervised";
+         Start : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64
+           (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
+         Lease : aliased S.Assessment_Lease := (To_Unbounded_String ("supervised"), 0, 900);
+      begin
+         S.Records.Save (Store, S.Schema.Project'(Key => Project, others => <>), Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success, "create reserved project");
+         S.Records.Save (Store, S.Schema.Work_Item'
+           (Work_Id => To_Unbounded_String (Id), Project => Project, Origin => Quality_Manager.Model.Maintenance,
+            Global_Remediation => To_Unbounded_String ("assessment:durable"), State => Quality_Manager.Model.Executing,
+            Finding_Identities => To_Unbounded_String ("__assessment__"), others => <>), Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success, "create reserved work");
+         S.Acquire_Exclusive_Lease
+           (Store, "active-coordinator", "supervised", Start, Start + 900, Lease.Generation, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success, "create supervised lease");
+         Request := Restored;
+         Request.Operation := Quality_Manager.Identities.Operation_Identity ("maintenance-assessment", Id);
+         Request.Work_Id := To_Unbounded_String (Id);
+         Quality_Manager.Verification.Establish_Assessment (Store, Quality, Request, Evidence, Result, Lease'Access);
+         Assert (Result.Kind = Quality_Manager.Results.Success and then Lease.Generation > 1
+                 and then Evidence.Assessment_Id = 2,
+                 "reserved assessment must adopt its receipt with a new fence " & Quality_Manager.Results.Message (Result));
+         S.Release_Lease (Store, "active-coordinator", "supervised", Lease.Generation, Result);
+         Assert (Result.Kind = Quality_Manager.Results.Success, "release supervised lease");
+      end;
       Quality_Manager.Storage.Close (Store, Result);
    exception
       when others =>  --  AQ: audited exception boundary

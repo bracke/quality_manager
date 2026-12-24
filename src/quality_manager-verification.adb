@@ -358,7 +358,8 @@ package body Quality_Manager.Verification is
       Quality  : Quality_Manager.Integrations.Quality.Adapter;
       Request  : Assessment_Request;
       Evidence : out Assessment_Evidence;
-      Result   : out Operation_Result) is separate;
+      Result   : out Operation_Result;
+      Lease    : access Quality_Manager.Storage.Assessment_Lease := null) is separate;
 
    procedure Improve_Verification
      (Store    : in out Quality_Manager.Storage.Store;

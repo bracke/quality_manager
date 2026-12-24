@@ -84,7 +84,8 @@ package Quality_Manager.Storage is
       Path     : String;
       Writable : Boolean;
       Result   : out Quality_Manager.Results.Operation_Result;
-      Upgrade_Schema : Boolean := False; Require_Existing : Boolean := False);
+      Upgrade_Schema : Boolean := False; Require_Existing : Boolean := False;
+      Wait_For_Reader : Boolean := False);
    --  Perform Open.
    --  @param Item Item.
    --  @param Path Path.
@@ -92,6 +93,7 @@ package Quality_Manager.Storage is
    --  @param Result Result.
    --  @param Upgrade_Schema Explicitly permit the atomic supported legacy metadata upgrade when writable.
    --  @param Require_Existing Refuse missing carriers without creating files or parent directories.
+   --  @param Wait_For_Reader Allow a supervised writer to wait up to 15 seconds for a short observation.
 
    procedure Close
      (Item   : in out Store;
@@ -299,6 +301,22 @@ package Quality_Manager.Storage is
    --  @param Context Complete independently captured inventories, policies, grants and native descriptor.
    --  @param Now Caller clock; current producer time independently bounds every decision.
    --  @param Result No intent is retained unless current complete qualification and protection checks pass.
+   type Assessment_Lease is record
+      Owner : Ada.Strings.Unbounded.Unbounded_String;
+      Generation : Interfaces.Unsigned_64;
+      Seconds : Positive;
+   end record;
+   --  The coordinator lease held before dispatch and reacquired before adoption.
+
+   procedure With_Assessment_Reservation
+     (Item : in out Store; Project : Quality_Manager.Identities.Project_Key;
+      Work_Id : String; Operation : Quality_Manager.Identities.Operation_Id;
+      Lease : in out Assessment_Lease; Work : not null access procedure;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Reserve project execution and integration during a durable producer call.
+   --  A stale fence or changed journal, project or work row refuses adoption.
+   --  Generation zero on return means the global lease was relinquished.
+
    procedure With_Independent_Writer
      (Item : in out Store; Work : not null access procedure;
       Result : out Quality_Manager.Results.Operation_Result);

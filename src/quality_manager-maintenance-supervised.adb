@@ -178,7 +178,8 @@ package body Quality_Manager.Maintenance.Supervised is
                return;
             end if;
          end if;
-         S.Open (DB, To_String (Settings.Coordinator_Database), True, Result, Require_Existing => True);
+         S.Open (DB, To_String (Settings.Coordinator_Database), True, Result,
+                 Require_Existing => True, Wait_For_Reader => True);
          if Result.Kind /= Success then return; end if;
          if Value.Coordinator /= S.Identity (DB) or else Request_Cost.Model_Id /= Value.Model_Id
            or else Request_Cost.Work /= (if Value.Operation = Execute_Approved then Resources.Estimates.Agent
@@ -265,7 +266,7 @@ package body Quality_Manager.Maintenance.Supervised is
             S.Capacity_Lease (DB, S.Release_Capacity, Job, Owner, Deadline, Fence, Local);
             if Local.Kind /= Success then Result := Local; end if;
          end if;
-         if Locked then
+         if Locked and then Generation /= 0 and then S.Is_Open (DB) then
             S.Release_Lease (DB, "active-coordinator", Owner, Generation, Local);
             if Local.Kind /= Success then Result := Local; end if;
          end if;

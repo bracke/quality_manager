@@ -4,7 +4,8 @@ procedure Open_Store
    Path     : String;
    Writable : Boolean;
    Result   : out Operation_Result;
-   Upgrade_Schema : Boolean := False; Require_Existing : Boolean := False) is
+   Upgrade_Schema : Boolean := False; Require_Existing : Boolean := False;
+   Lock_Wait : Database.Sessions.Wait_Time := 0.0) is
    Exists  : constant Boolean := Ada.Directories.Exists (Path);
    Created : Boolean := False;
    Status  : Database.Status.Result;
@@ -41,7 +42,7 @@ procedure Open_Store
          return;
       end if;
       if Writable and then Exists then
-         Database.Open (Item.DB, Encode (Path));
+         Database.Sessions.Open_Wait (Item.DB, Encode (Path), False, Lock_Wait);
       elsif Writable then
          Database.Create (Item.DB, Encode (Path));
          Created := Database.Last_Operation_Succeeded (Item.DB);

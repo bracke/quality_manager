@@ -8,7 +8,8 @@ procedure Establish_Assessment
       Quality  : Quality_Manager.Integrations.Quality.Adapter;
       Request  : Assessment_Request;
       Evidence : out Assessment_Evidence;
-      Result   : out Operation_Result) is
+      Result   : out Operation_Result;
+      Lease    : access Quality_Manager.Storage.Assessment_Lease := null) is
       Item      : Quality_Manager.Storage.Stored_Entity;
       State     : Quality_Manager.Journal.Journal_State := Quality_Manager.Journal.Prepared;
       Response  : Quality_Manager.Integrations.JSON_CLI.Response;
@@ -192,7 +193,21 @@ procedure Establish_Assessment
               (Authorization_Required, "assessment operation is terminally blocked", "qm.verify.assessment-terminal");
             return;
          end if;
-         Resolve_Producer;
+         if Lease /= null and then State = Quality_Manager.Journal.Invoking then
+            declare
+               Guard : Operation_Result;
+            begin
+               Quality_Manager.Storage.With_Assessment_Reservation
+                 (Store, Request.Project, To_String (Request.Work_Id), Request.Operation,
+                  Lease.all, Resolve_Producer'Access, Guard);
+               if Guard.Kind /= Success then
+                  Result := Make_Result (Interrupted, Message (Guard), "qm.verify.assessment-reservation");
+                  return;
+               end if;
+            end;
+         else
+            Resolve_Producer;
+         end if;
          if Result.Kind /= Success then return; end if;
          case Receipt.State is
             when Durable.Completed_State =>
