@@ -50,6 +50,14 @@ package Quality_Manager.Dispatch is
    --  @param Dispatch Dispatch.
    --  @param Result Result.
 
+   procedure Validate_Renewal
+     (Store    : in out Quality_Manager.Storage.Store;
+      Original : Quality_Manager.Storage.Schema.Dispatch;
+      Approval : Quality_Manager.Storage.Schema.Approval;
+      Now      : Interfaces.Unsigned_64;
+      Result   : out Quality_Manager.Results.Operation_Result);
+   --  Recheck the live dispatch and both durable authorizations at admission.
+
    procedure Publish_Approved
      (Store     : in out Quality_Manager.Storage.Store;
       Planner   : Quality_Manager.Integrations.Improve.Adapter;

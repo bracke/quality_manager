@@ -703,6 +703,49 @@ package body Quality_Manager.Dispatch is
       Result := Make_Result (Success);
    end Validate_Durable_Approval;
 
+   procedure Validate_Renewal
+     (Store    : in out Quality_Manager.Storage.Store;
+      Original : Quality_Manager.Storage.Schema.Dispatch;
+      Approval : Quality_Manager.Storage.Schema.Approval;
+      Now      : Interfaces.Unsigned_64;
+      Result   : out Quality_Manager.Results.Operation_Result) is
+      package S renames Quality_Manager.Storage;
+      package D renames S.Decoding;
+      use type S.Schema.Dispatch, S.Schema.Approval;
+      Active : S.Schema.Dispatch;
+      Old, Scope : S.Schema.Approval;
+      Row : S.Stored_Entity;
+   begin
+      D.Read_Active_Dispatch (Store, To_String (Original.Logical_Remediation), Active, Result);
+      if Result.Kind /= Success then return; end if;
+      if Active /= Original or else not Original.Active or else Approval.Approval_Id = Original.Authorization_Id
+        or else Approval.Created_At > Now or else Approval.Expires_At <= Now
+        or else Approval.Authorized_Action /= "publish"
+        or else Approval.Plan_Id /= Original.Improve_Task.Plan_Id
+        or else Approval.Plan_Revision /= Original.Improve_Task.Revision
+      then
+         Result := Make_Result (Integrity_Error, "invalid dispatch renewal", "qm.dispatch.invalid-renewal");
+         return;
+      end if;
+      Validate_Durable_Approval (Store, Approval, Result);
+      if Result.Kind /= Success then return; end if;
+      S.Read (Store, "approval:" & To_String (Original.Authorization_Id), Row, Result);
+      if Result.Kind /= Success then return; end if;
+      D.Decode_Approval (Row, Old, Result);
+      if Result.Kind /= Success then return; end if;
+      Scope := Approval;
+      Scope.Approval_Id := Original.Authorization_Id;
+      Scope.Created_At := Old.Created_At;
+      Scope.Expires_At := Old.Expires_At;
+      if Old /= Scope or else Old.Expires_At = 0 or else Old.Expires_At >= Now
+        or else Old.Created_At >= Old.Expires_At or else Approval.Created_At <= Old.Created_At
+      then
+         Result := Make_Result (Integrity_Error, "renewal changed authorization scope", "qm.dispatch.scope-drift");
+         return;
+      end if;
+      Validate_Durable_Approval (Store, Old, Result);
+   end Validate_Renewal;
+
    procedure Publish_Approved
      (Store     : in out Quality_Manager.Storage.Store;
       Planner   : Quality_Manager.Integrations.Improve.Adapter;

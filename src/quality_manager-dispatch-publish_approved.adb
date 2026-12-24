@@ -210,10 +210,8 @@ procedure Publish_Approved
    procedure Retain_Publication is
       package S renames Quality_Manager.Storage;
       package D renames Quality_Manager.Storage.Decoding;
-      use type S.Schema.Dispatch, S.Schema.Approval;
+      use type S.Schema.Dispatch;
       Original, Expected : S.Schema.Dispatch;
-      Old, Scope : S.Schema.Approval;
-      Row : S.Stored_Entity;
    begin
       D.Read_Active_Dispatch (Store, To_String (Work.Global_Remediation), Original, Result);
       if Result.Kind = Not_Found and then Work.State = Quality_Manager.Model.Publishing then
@@ -228,21 +226,7 @@ procedure Publish_Approved
          Result := Make_Result (Integrity_Error, "renewal changed published mapping", "qm.dispatch.mapping-drift");
          return;
       end if;
-      S.Read (Store, "approval:" & To_String (Original.Authorization_Id), Row, Result);
-      if Result.Kind /= Success then return; end if;
-      D.Decode_Approval (Row, Old, Result);
-      if Result.Kind /= Success then return; end if;
-      Scope := Approval;
-      Scope.Approval_Id := Original.Authorization_Id;
-      Scope.Created_At := Old.Created_At;
-      Scope.Expires_At := Old.Expires_At;
-      if Old /= Scope or else Old.Expires_At = 0 or else Old.Expires_At >= Now
-        or else Old.Created_At >= Old.Expires_At or else Approval.Created_At <= Old.Created_At
-      then
-         Result := Make_Result (Integrity_Error, "renewal changed authorization scope", "qm.dispatch.scope-drift");
-         return;
-      end if;
-      Validate_Durable_Approval (Store, Old, Result);
+      Validate_Renewal (Store, Original, Approval, Now, Result);
       if Result.Kind = Success then Published := Original; end if;
    end Retain_Publication;
 

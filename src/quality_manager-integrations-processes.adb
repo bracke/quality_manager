@@ -1,5 +1,6 @@
 with Ada.Directories;
 with Ada.Task_Attributes;
+with Ada.Strings.Fixed;
 with Ada.Streams;
 with Ada.Streams.Stream_IO;
 with Ada.Strings.UTF_Encoding.Wide_Wide_Strings;
@@ -7,6 +8,7 @@ with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 
 with Database.UUIDs;
 with Hostkit.Process;
+with Hostkit.Host;
 
 package body Quality_Manager.Integrations.Processes is
    use type Ada.Directories.File_Size;
@@ -24,7 +26,10 @@ package body Quality_Manager.Integrations.Processes is
 
    function Capture_Path (Suffix : String) return String is
    begin
-      return "/tmp/quality-manager-"
+      --  UUID generation is seeded with millisecond precision. Parallel
+      --  drivers can start with the same sequence in a shared /tmp.
+      return "/tmp/quality-manager-" & Ada.Strings.Fixed.Trim
+        (Hostkit.Host.Own_Process_Id'Image, Ada.Strings.Both) & "-"
         & Ada.Strings.UTF_Encoding.Wide_Wide_Strings.Encode
             (Database.UUIDs.UUID_To_String (Database.UUIDs.Generate_UUID))
         & Suffix;

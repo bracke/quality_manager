@@ -255,7 +255,8 @@ procedure QM_Automatic_Assessment is
    procedure Pin (Path, Expected : String) is
       Digest : constant String := Run ("/usr/bin/sha256sum", [B ("--"), B (Path)]);
    begin
-      Need (Hex (Expected) and then Digest (1 .. 64) = Expected, "changed deployment file " & Path);
+      Need (Hex (Expected) and then Digest'Length >= 64 and then Digest (1 .. 64) = Expected,
+            "changed deployment file " & Path);
    end Pin;
    procedure Save (Path, Bytes : String) is
       Tmp : constant String := Path & ".new";
@@ -443,7 +444,9 @@ procedure QM_Automatic_Assessment is
       Job.Expires := Num (Doc, "expires");
       Need (Grant /= "" and then Grant = M.Document (Job) and then Job.Issued <= Clock
             and then Job.Expires = Job.Issued + 300
-            and then (if Archived then Failed > 0 and then Job.Expires <= Clock else Job.Expires > Clock + 115),
+            and then (if Archived then (Failed > 0 or else (Work = "" and then Generation = 0))
+                              and then Job.Expires <= Clock
+                         else Job.Expires > Clock + 115),
             "export differs from approved scope or expired");
    end Verify_Request;
 
@@ -934,6 +937,16 @@ procedure QM_Automatic_Assessment is
          raise;
    end Recover_Reservations;
 
+   Stale_Cause : constant String := "source changed after measurement";
+   function Measured (Event : S.Stored_Entity; Run : Natural) return Boolean is
+     (Run > 0 and then Event.Kind = S.Event_Record and then Event.Terminal
+      and then Event.State = "EXECUTING->AWAITING_ASSESSMENT"
+      and then Event.Payload = "cause=assessment completed" & ASCII.LF & "evidence=assessment:" & Run'Image);
+   function Stale_Result (Event : S.Stored_Entity; Source : String) return Boolean is
+     (Event.Kind = S.Event_Record and then Event.Terminal and then Quality_Manager.Production.Hex (Source, 16)
+      and then Event.State = "AWAITING_ASSESSMENT->INCONCLUSIVE"
+      and then Event.Payload = "cause=" & Stale_Cause & ASCII.LF & "evidence=" & Source);
+
    function Incomplete (Event : S.Stored_Entity) return Boolean is
      (Event.Kind = S.Event_Record and then Event.Terminal
       and then Event.State = "EXECUTING->INCONCLUSIVE"
@@ -982,7 +995,8 @@ procedure QM_Automatic_Assessment is
          Need (Assessment.Work_Id = Work and then Assessment.Global_Remediation = "assessment:" & Job
                and then Assessment.Project.Canonical_Path = Root (N), "inconclusive assessment mismatch");
          Read_Row ("event:" & Work & ":maintenance:blocked");
-         Need (Incomplete (Row), "inconclusive assessment requires review");
+         Need (Incomplete (Row) or else Stale_Result (Row, T (Item.Source)),
+               "inconclusive assessment requires review");
          Read_Row ("capacity:" & Job);
          Need (Row.Kind = S.Lease_Record and then Row.Terminal and then Idle, "assessment still active");
          --  Match Maintenance.Reconcile_Cycles for this job only. The work
@@ -1019,6 +1033,72 @@ procedure QM_Automatic_Assessment is
          end;
          Log ("incomplete assessment " & Job & " retained pending new evidence");
       end Finish_Inconclusive;
+
+      procedure Retire_Stale (Current : String) is
+         Folder : constant String := Spool & Job;
+         Owner : constant String := Hash ("stale-planning/" & Job & "/" & Image (Clock));
+         Assessment : S.Schema.Work_Item;
+         Previous : constant S.Stored_Entity := Row;
+         Fence : Seconds := 0;
+         Held : Boolean := False;
+         Settings : Quality_Manager.Config.Settings;
+         Quality : Q.Adapter;
+         Encoded : U;
+         Binding : O.Binding;
+         Receipt : O.Snapshot;
+      begin
+         Need (Quality_Manager.Production.Hex (Current, 16) and then Item.Source /= Current
+               and then Item.Original = Item.Latest and then Item.Resumptions = 0,
+               "unresolved planning handoff");
+         A.Verify_Exact (Folder & "/grant", Key ("pub"), Setting ("operator"), Job, Status);
+         Check (Status);
+         Verify_Request (N, Read (Folder & "/request.json"), Read (Folder & "/grant"),
+                         T (Item.Source), "", 0, 0, Archived => True);
+         S.Decoding.Decode_Work (Previous, Assessment, Status);
+         Check (Status);
+         Need (Assessment.Work_Id = Work and then Assessment.Global_Remediation = "assessment:" & Job
+               and then Assessment.Project.Canonical_Path = Root (N)
+               and then Assessment.Project.Quality_Project_Id = N
+               and then Assessment.Project.Quality_Database_Id = Setting ("quality_id"), "stale assessment mismatch");
+         S.Read_Operation_Binding (DB, I.Operation_Identity ("maintenance-assessment", Work),
+                                   S.Producer_Request, Encoded, Status);
+         Check (Status);
+         O.Decode_Request (T (Encoded), Binding, Status);
+         Check (Status);
+         Need (O.Source_Fingerprint (Binding) = Item.Source, "original producer source differs");
+         Quality_Manager.Config.Load_Production (Config, "local-observe", Settings, Status);
+         Check (Status);
+         Q.Initialize (Quality, Setting ("quality"), T (Settings.Quality_Database),
+                       Policy_Path => T (Settings.Quality_Policy));
+         O.Lookup (Quality, Binding, Receipt, Status);
+         Check (Status);
+         Read_Row ("event:" & Work & ":maintenance:measured");
+         Need (Receipt.State = O.Completed_State and then Measured (Row, Receipt.Run),
+               "original measurement unconfirmed");
+         S.Acquire_Exclusive_Lease (DB, "active-coordinator", Owner, Clock, Clock + 300, Fence, Status);
+         Check (Status);
+         Held := True;
+         Read_Row ("capacity:" & Job);
+         Need (Row.Kind = S.Lease_Record and then Row.Terminal and then Idle, "assessment still active");
+         Read_Row (Work);
+         Need (Row.Generation = Previous.Generation and then Row.State = Previous.State
+               and then Row.Payload = Previous.Payload and then not Row.Terminal
+               and then Ada_Quality.Checks.Source_Fingerprint (Root (N)) = Current, "assessment changed");
+         S.Transition_Work
+           (DB, Work, Quality_Manager.Model.Awaiting_Assessment, Quality_Manager.Model.Inconclusive,
+            "event:" & Work & ":maintenance:blocked", Stale_Cause, T (Item.Source), Status);
+         Check (Status);
+         Read_Row (Work);
+         Finish_Inconclusive;
+         S.Release_Lease (DB, "active-coordinator", Owner, Fence, Status);
+         Held := False;
+         Check (Status);
+         Log ("retained historical measurement" & Receipt.Run'Image & " for " & Job & ", reassessing " & Current);
+      exception
+         when others =>
+            if Held then S.Release_Lease (DB, "active-coordinator", Owner, Fence, Status); end if;
+            raise;
+      end Retire_Stale;
 
       procedure Finish_Expired is
          package AQ renames Ada_Quality.Storage;
@@ -1170,8 +1250,18 @@ procedure QM_Automatic_Assessment is
          else
             Need (not Cycle.Terminal and then Cycle.State = "QUEUED" and then not Row.Terminal
                   and then T (Row.State) in "EXECUTING" | "AWAITING_ASSESSMENT", "cannot resume cycle");
-            Generation := Row.Generation;
-            if Row.State = "EXECUTING" then Inspect_Owner; end if;
+            if Row.State = "EXECUTING" then
+               Generation := Row.Generation;
+               Inspect_Owner;
+            else
+               declare
+                  Current : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
+               begin
+                  if Current = Item.Source then Generation := Row.Generation;
+                  else Retire_Stale (Current);
+                  end if;
+               end;
+            end if;
          end if;
       end if;
       S.Close (DB, Status);
@@ -1546,6 +1636,16 @@ procedure QM_Automatic_Assessment is
       Event.Terminal := True;
       Event.Payload := B ("cause=unknown" & ASCII.LF & "evidence=");
       Need (not Incomplete (Event), "unrelated outcome accepted");
+      Event.State := B ("EXECUTING->AWAITING_ASSESSMENT");
+      Event.Payload := B ("cause=assessment completed" & ASCII.LF & "evidence=assessment: 42");
+      Need (Measured (Event, 42) and then not Measured (Event, 43), "measurement identity");
+      Event.State := B ("AWAITING_ASSESSMENT->INCONCLUSIVE");
+      Event.Payload := B ("cause=" & Stale_Cause & ASCII.LF & "evidence=1234567890abcdef");
+      Need (Stale_Result (Event, "1234567890abcdef") and then not Stale_Result (Event, "1234567890abcdee"),
+            "stale measurement source");
+      Event.Terminal := False;
+      Need (not Stale_Result (Event, "1234567890abcdef"), "unfinished stale receipt");
+      Event.Terminal := True;
       Event.State := B ("EXECUTING->NEEDS_INTERVENTION");
       Need (not Lost_Heartbeat (Event), "unrelated intervention accepted");
       Event.Payload := B ("cause=assessment heartbeat lost ownership" & ASCII.LF & "evidence=");

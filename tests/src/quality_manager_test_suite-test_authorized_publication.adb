@@ -237,6 +237,13 @@ begin
               and then Replay.Authorization_Id = Published.Authorization_Id
               and then Replay.Native_Task_Id = Published.Native_Task_Id,
               "renewal preserves original immutable dispatch and authorization");
+      Quality_Manager.Dispatch.Validate_Renewal (Store, Replay, Renewed, 110, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Success, "renewal admits unchanged dispatch");
+      Quality_Manager.Dispatch.Validate_Renewal (Store, Replay, Renewed, 201, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Integrity_Error, "expired renewal rejected");
+      Replay.Native_Task_Id := To_Unbounded_String ("different-task");
+      Quality_Manager.Dispatch.Validate_Renewal (Store, Replay, Renewed, 110, Result);
+      Assert (Result.Kind = Quality_Manager.Results.Integrity_Error, "different native task rejected");
       Renewed.Approval_Id := To_Unbounded_String ("different-publisher");
       Renewed.Approver := To_Unbounded_String ("different-operator");
       Quality_Manager.Storage.Records.Save (Store, Renewed, Result);

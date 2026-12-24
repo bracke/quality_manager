@@ -197,6 +197,24 @@ Repeated reconciliations verify the archived grant and the live generation.
 Every dispatch requires a fresh signed request and current observations.
 The timer cannot sign remediation execution, integration or activation.
 
+## Stale planning recovery
+
+A completed assessment can still be waiting for planning when its source
+changes. For an original job with no resumption, the driver checks the
+archived signature, project, source, producer outcome and exact measured
+event. It requires a released capacity reservation and an idle worker.
+Under the coordinator lease it rechecks the work generation and current
+source, records the old planning outcome as inconclusive and completes
+that coordination cycle. The measured result remains historical. Current
+coverage and a fresh assessment are still required. An ambiguous handoff
+or missing receipt keeps the job open.
+
+The two user drivers share the host temporary directory for process
+captures. Their capture names include the process ID because UUID seeds can
+coincide when timers fire together. Both drivers invoke the private Phase 12
+launcher. Adding systemd PrivateTmp to either driver blocked bubblewrap on
+the enrolled host.
+
 ## Recovery observations
 
 The preparation driver records immutable incident events and an atomic
