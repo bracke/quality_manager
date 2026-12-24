@@ -371,10 +371,16 @@ procedure QM_Automatic_Assessment is
       begin
          Need (Report'Length in 1 .. 262_144 and then Current_Report (Report, Source, Setting ("toolchain"))
                and then Ada.Strings.Fixed.Index (Report, ASCII.LF & "file_") > 0, "invalid coverage result");
-         Need (Safe and then Report_Hash (Path) = Prior
-               and then (if C.Argument (1) = "--prepare" then Preparing_Allowed (N) else Idle)
-               and then (N /= 1 or else Report_Hash (Stability) = Previous)
-               and then Ada_Quality.Checks.Source_Fingerprint (Root (N)) = Source, "coverage inputs changed");
+         Need (Safe, "coverage destination or enrollment changed");
+         Need (Report_Hash (Path) = Prior, "coverage summary changed during collection");
+         Need ((if C.Argument (1) = "--prepare" then Preparing_Allowed (N) else Idle),
+               "coverage publication deferred by active work");
+         Need (N /= 1 or else Report_Hash (Stability) = Previous, "coverage stability evidence changed");
+         declare
+            Current : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
+         begin
+            Need (Current = Source, "coverage source changed from " & Source & " to " & Current);
+         end;
          if not F.Exists (Dir) then F.Create_Directory (Dir); end if;
          --  Publish the summary last. An interruption between the two
          --  renames is detected by Needs_Refresh on the next timer tick.
@@ -432,7 +438,16 @@ procedure QM_Automatic_Assessment is
       Job.Project := (B (Setting ("quality_id")), N, B (Root (N)));
       Job.Coordinator := B (Setting ("coordinator"));
       Job.Deployment_Id := B ("local-observe");
-      Job.Config_SHA256 := B (Hash (Read (Config)));
+      --  An expired original assessment identifies a historical observation.
+      --  Its operator signature covers the old config digest. Never execute
+      --  that config or use it for new work or a failure reconciliation.
+      if Archived and then Work = "" and then Failed = 0 and then Generation = 0 then
+         Need (Get (Doc, "action") = "assess-and-plan" and then Hex (Get (Doc, "config_sha256")),
+               "invalid historical assessment");
+         Job.Config_SHA256 := B (Get (Doc, "config_sha256"));
+      else
+         Job.Config_SHA256 := B (Hash (Read (Config)));
+      end if;
       Job.Inspection := B (Get (Doc, "inspection"));
       Job.Policy_SHA256 := B (Setting ("policy" & Id));
       Job.Native_Id := B (Setting ("native" & Id));
@@ -937,6 +952,23 @@ procedure QM_Automatic_Assessment is
          raise;
    end Recover_Reservations;
 
+   function Expired_Original (Lease : S.Stored_Entity; Job : String; Now : Seconds) return Boolean is
+      Pos : Positive := 1;
+   begin
+      if Lease.Kind /= S.Lease_Record or else Lease.Terminal or else Lease.Generation /= 1
+        or else Lease.Entity_Key /= "capacity:" & Job or else not Hex (Job)
+      then return False; end if;
+      declare
+         Owner : constant String := Frames.Take (T (Lease.Payload), Pos);
+         Raw : constant String := Frames.Take (T (Lease.Payload), Pos);
+         Deadline : constant Seconds := Seconds'Value (Raw);
+      begin
+         return Hex (Owner) and then Deadline'Image = Raw and then Deadline > 0 and then Deadline < Now;
+      end;
+   exception
+      when Frames.Invalid | Constraint_Error => return False;
+   end Expired_Original;
+
    Stale_Cause : constant String := "source changed after measurement";
    function Measured (Event : S.Stored_Entity; Run : Natural) return Boolean is
      (Run > 0 and then Event.Kind = S.Event_Record and then Event.Terminal
@@ -976,7 +1008,9 @@ procedure QM_Automatic_Assessment is
 
    --  Only an exact signed reconciliation receipt permits release of a failed
    --  job's original reservation. Unknown worker outcomes retain their fence.
-   procedure Resolve (N : Positive; Item : in out Progress; Generation : out Seconds; Failed : out Natural) is
+   procedure Resolve
+     (N : Positive; Item : in out Progress; Generation : out Seconds; Failed : out Natural;
+      Inspect_Only : Boolean := False) is
       Job : constant String := T (Item.Original);
       Work : constant String := Work_Id (Job);
       DB : S.Store;
@@ -1066,6 +1100,8 @@ procedure QM_Automatic_Assessment is
          O.Decode_Request (T (Encoded), Binding, Status);
          Check (Status);
          Need (O.Source_Fingerprint (Binding) = Item.Source, "original producer source differs");
+         Read_Row ("journal:" & Trim (I.Operation_Identity ("maintenance-assessment", Work)'Image));
+         Need (Row.Kind = S.Journal_Record and then Row.State = "COMMITTED", "uncommitted producer");
          Quality_Manager.Config.Load_Production (Config, "local-observe", Settings, Status);
          Check (Status);
          Q.Initialize (Quality, Setting ("quality"), T (Settings.Quality_Database),
@@ -1075,15 +1111,44 @@ procedure QM_Automatic_Assessment is
          Read_Row ("event:" & Work & ":maintenance:measured");
          Need (Receipt.State = O.Completed_State and then Measured (Row, Receipt.Run),
                "original measurement unconfirmed");
+         if Inspect_Only then
+            Read_Row ("capacity:" & Job);
+            Need (Idle and then Row.Kind = S.Lease_Record, "assessment still active");
+            if not Row.Terminal then
+               Need (Expired_Original (Row, Job, Clock), "reservation live or replaced");
+               Log ("expired original reservation for " & Job);
+            end if;
+            Log ("verified historical measurement" & Receipt.Run'Image & " for " & Job);
+            return;
+         end if;
          S.Acquire_Exclusive_Lease (DB, "active-coordinator", Owner, Clock, Clock + 300, Fence, Status);
          Check (Status);
          Held := True;
-         Read_Row ("capacity:" & Job);
-         Need (Row.Kind = S.Lease_Record and then Row.Terminal and then Idle, "assessment still active");
          Read_Row (Work);
          Need (Row.Generation = Previous.Generation and then Row.State = Previous.State
                and then Row.Payload = Previous.Payload and then not Row.Terminal
                and then Ada_Quality.Checks.Source_Fingerprint (Root (N)) = Current, "assessment changed");
+         Read_Row ("capacity:" & Job);
+         Need (Idle and then Row.Kind = S.Lease_Record and then not F.Exists (Queue & "grant")
+               and then not F.Exists (Queue & "request.json") and then not F.Exists (Queue & "intent.json"),
+               "assessment handoff active");
+         if not Row.Terminal then
+            Need (Expired_Original (Row, Job, Clock), "reservation live or replaced");
+            declare
+               Pos : Positive := 1;
+               Holder : constant String := Frames.Take (T (Row.Payload), Pos);
+               Raw : constant String := Frames.Take (T (Row.Payload), Pos);
+               Deadline : constant Seconds := Seconds'Value (Raw);
+               Original_Fence : Seconds := Row.Generation;
+            begin
+               --  The storage owner validates the complete sealed capacity record
+               --  and checks generation, holder and deadline in its transaction.
+               S.Capacity_Lease (DB, S.Release_Capacity, Job, Holder, Deadline, Original_Fence, Status);
+               Check (Status);
+               Read_Row ("capacity:" & Job);
+               Need (Row.Terminal and then Row.Generation = Original_Fence, "stale reservation retained");
+            end;
+         end if;
          S.Transition_Work
            (DB, Work, Quality_Manager.Model.Awaiting_Assessment, Quality_Manager.Model.Inconclusive,
             "event:" & Work & ":maintenance:blocked", Stale_Cause, T (Item.Source), Status);
@@ -1214,11 +1279,21 @@ procedure QM_Automatic_Assessment is
    begin
       Generation := 0;
       Failed := 0;
-      S.Open (DB, State & "/coordinator.db", True, Status, Require_Existing => True);
+      S.Open (DB, State & "/coordinator.db", not Inspect_Only, Status, Require_Existing => True);
       Check (Status);
       Need (S.Identity (DB) = Setting ("coordinator"), "coordinator identity changed");
       S.Read (DB, "cycle:" & Job, Cycle, Status);
-      if Status.Kind = R.Not_Found then
+      if Inspect_Only then
+         Check (Status);
+         Read_Row (Work);
+         Need (Cycle.Kind = S.Cycle_Record and then Cycle.State = "QUEUED" and then not Cycle.Terminal
+               and then Row.Kind = S.Work_Item_Record and then Row.State = "AWAITING_ASSESSMENT"
+               and then not Row.Terminal, "no pending planning step");
+         Retire_Stale (Ada_Quality.Checks.Source_Fingerprint (Root (N)));
+         S.Close (DB, Status);
+         Check (Status);
+         return;
+      elsif Status.Kind = R.Not_Found then
          S.Read (DB, Work, Row, Status);
          Need (Status.Kind = R.Not_Found, "orphan work");
          S.Read (DB, "capacity:" & Job, Row, Status);
@@ -1563,6 +1638,23 @@ procedure QM_Automatic_Assessment is
       begin
          Frames.Put (Capacity.Payload, Owner);
          Frames.Put (Capacity.Payload, "200");
+         declare
+            Lease : S.Stored_Entity;
+         begin
+            Lease.Kind := S.Lease_Record;
+            Lease.Generation := 1;
+            Lease.Terminal := False;
+            Lease.Entity_Key := B ("capacity:" & Owner);
+            Frames.Put (Lease.Payload, Owner);
+            Frames.Put (Lease.Payload, " 200");
+            Need (Expired_Original (Lease, Owner, 201) and then not Expired_Original (Lease, Owner, 200)
+                  and then not Expired_Original (Lease, Hash ("different"), 201), "reservation identity or expiry");
+            Lease.Generation := 2;
+            Need (not Expired_Original (Lease, Owner, 201), "replaced reservation");
+            Lease.Generation := 1;
+            Lease.Terminal := True;
+            Need (not Expired_Original (Lease, Owner, 201), "already released reservation");
+         end;
          Execution.State := B (Owner);
          Execution.Payload := B ("201");
          Integration := Execution;
@@ -1734,7 +1826,8 @@ begin
       Need ((C.Argument_Count = 3 and then
                C.Argument (1) in "--check" | "--run" | "--refresh" | "--prepare"
                  | "--dispatch" | "--parallel" | "--drain")
-            or else (C.Argument_Count = 4 and then C.Argument (1) = "--recover"), "invalid driver arguments");
+            or else (C.Argument_Count = 4 and then C.Argument (1) in "--recover" | "--inspect-stale"),
+            "invalid driver arguments");
       declare
          Bytes : constant String := Read (C.Argument (2));
       begin
@@ -1747,7 +1840,17 @@ begin
          return;
       end if;
       Validate;
-      if C.Argument (1) = "--drain" then
+      if C.Argument (1) = "--inspect-stale" then
+         declare
+            N : constant Positive range 1 .. 5 := Positive'Value (C.Argument (4));
+            Item : Progress := Decode (Read (Spool & "state-" & Trim (N'Image)));
+            Generation : Seconds;
+            Failed : Natural;
+         begin
+            Need (Hex (T (Item.Original)), "no original assessment");
+            Resolve (N, Item, Generation, Failed, Inspect_Only => True);
+         end;
+      elsif C.Argument (1) = "--drain" then
          Drain;
       elsif C.Argument (1) = "--prepare" then
          Prepare;

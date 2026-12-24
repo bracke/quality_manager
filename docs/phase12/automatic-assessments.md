@@ -202,9 +202,17 @@ The timer cannot sign remediation execution, integration or activation.
 A completed assessment can still be waiting for planning when its source
 changes. For an original job with no resumption, the driver checks the
 archived signature, project, source, producer outcome and exact measured
-event. It requires a released capacity reservation and an idle worker.
-Under the coordinator lease it rechecks the work generation and current
-source, records the old planning outcome as inconclusive and completes
+event. The old configuration digest is checked against the signed historical
+request. Current dispatches always require the active deployment digest.
+Use `--inspect-stale PROFILE DIGEST PROJECT_NUMBER` for a read-only check.
+It verifies the committed producer journal and identifies an expired
+original reservation without releasing it.
+
+Under the coordinator lease the driver rechecks the work generation,
+current source, empty handoff queue and idle worker. If capacity is still
+reserved, only an expired first generation with matching job, holder and
+deadline can be released through the sealed storage transaction. The
+driver records the old planning outcome as inconclusive and completes
 that coordination cycle. The measured result remains historical. Current
 coverage and a fresh assessment are still required. An ambiguous handoff
 or missing receipt keeps the job open.
