@@ -7,6 +7,7 @@ with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Text_IO;
 with Ada_Quality.Checks;
+with Ada_Quality.Storage.Operations;
 with GNAT.OS_Lib;
 with GNAT.SHA256;
 with Hostkit.FS;
@@ -702,6 +703,11 @@ procedure QM_Automatic_Assessment is
       and then Event.State = "EXECUTING->INCONCLUSIVE"
       and then Event.Payload = "cause=assessment evidence is incomplete" & ASCII.LF & "evidence=");
 
+   function Lost_Heartbeat (Event : S.Stored_Entity) return Boolean is
+     (Event.Kind = S.Event_Record and then Event.Terminal
+      and then Event.State = "EXECUTING->NEEDS_INTERVENTION"
+      and then Event.Payload = "cause=assessment heartbeat lost ownership" & ASCII.LF & "evidence=");
+
    --  Only an exact signed reconciliation receipt permits release of a failed
    --  job's original reservation. Unknown worker outcomes retain their fence.
    procedure Resolve (N : Positive; Item : in out Progress; Generation : out Seconds; Failed : out Natural) is
@@ -739,6 +745,72 @@ procedure QM_Automatic_Assessment is
          Save (Spool & "incomplete-" & Trim (N'Image), T (Item.Source) & T (Item.Coverage));
          Log ("incomplete assessment " & Job & " retained pending new evidence");
       end Finish_Inconclusive;
+
+      procedure Finish_Expired is
+         package AQ renames Ada_Quality.Storage;
+         package Ops renames AQ.Operations;
+         package AO renames Ops.O;
+         use type AO.Operation_State, AO.Assessment_Scope, AO.Project_Id;
+         Assessment : S.Schema.Work_Item;
+         Encoded : U;
+         Binding : O.Binding;
+         Store : AQ.Store;
+         Id : AO.Operation_Id;
+         Worker : AO.Worker_Id;
+         Head : Ops.Snapshot;
+      begin
+         S.Decoding.Decode_Work (Row, Assessment, Status);
+         Check (Status);
+         Need (Assessment.Work_Id = Work and then Assessment.Global_Remediation = "assessment:" & Job
+               and then Assessment.Project.Canonical_Path = Root (N)
+               and then Assessment.Project.Quality_Project_Id = N
+               and then Assessment.Project.Quality_Database_Id = Setting ("quality_id"), "blocked assessment mismatch");
+         Need ((not Cycle.Terminal and then Cycle.State = "QUEUED")
+               or else (Cycle.Terminal and then Cycle.State = "VERIFIED"), "unexpected assessment cycle");
+         Read_Row ("event:" & Work & ":maintenance:blocked");
+         Need (Lost_Heartbeat (Row), "intervention requires review");
+         Read_Row ("capacity:" & Job);
+         Need (Row.Kind = S.Lease_Record and then Row.Terminal and then Idle, "assessment still active");
+         S.Read_Operation_Binding (DB, I.Operation_Identity ("maintenance-assessment", Work),
+                                   S.Producer_Request, Encoded, Status);
+         Check (Status);
+         O.Decode_Request (T (Encoded), Binding, Status);
+         Check (Status);
+         declare
+            Doc : constant D.Document := Parse (T (Encoded));
+            Request : constant D.Node := Doc.Member (Doc.Root, "request");
+         begin
+            Need (AO.Parse_Operation_Id (Doc.As_String (Doc.Member (Request, "operation")), Id)
+                  and then AO.Parse_Worker_Id ("qm-recovery-" & Job (1 .. 16), Worker), "invalid recovery identity");
+         end;
+         AQ.Open (Store, State & "/quality.db", Create_If_Missing => False);
+         begin
+            Need (Ops.Database_Identity (Store) = Setting ("quality_id"), "quality database changed");
+            Head := Ops.Lookup (Store, Id);
+            Need (Head.Found and then Head.Run_Id > 0 and then AO.Image (Head.Digest) = O.Digest (Binding)
+                  and then Head.Request.Project = AO.Project_Id (N) and then Head.Request.Project_Path = Root (N)
+                  and then Head.Request.Scope = AO.Registered_Source
+                  and then Head.Request.Source_Fingerprint = Item.Source, "expired assessment binding differs");
+            --  Claim checks expiry atomically. A live lease must never be displaced.
+            if Head.State in AO.Running | AO.Recovering then
+               Head := Ops.Claim (Store, Id, Worker, Seconds => 300);
+               Need (Head.State = AO.Recovering, "unexpected recovery state");
+               Head := Ops.Cancel (Store, Id, Worker, Head.Fence, "assessment heartbeat lost ownership");
+            end if;
+            Need (Head.State = AO.Cancelled, "unresolved assessment outcome");
+         exception
+            when others => AQ.Close (Store); raise;
+         end;
+         AQ.Close (Store);
+         if not Cycle.Terminal then
+            S.Complete_Cycle
+              (DB, "cycle:" & Job, Quality_Manager.Model.Queued, "event:" & Job & ":maintenance:completed",
+               "maintenance coordination pass completed", "work:" & Work & ":NEEDS_INTERVENTION", Status);
+            Check (Status);
+         end if;
+         Schedule_Retry (Item, Clock);
+         Log ("retained cancelled assessment" & Head.Run_Id'Image & " and scheduled reassessment");
+      end Finish_Expired;
 
       procedure Release_Failure is
          Pos : Positive := 1;
@@ -808,6 +880,8 @@ procedure QM_Automatic_Assessment is
          Need (Row.Kind = S.Work_Item_Record and then Cycle.Kind = S.Cycle_Record, "unexpected record");
          if Row.State = "INCONCLUSIVE" then
             Finish_Inconclusive;
+         elsif Row.State = "NEEDS_INTERVENTION" then
+            Finish_Expired;
          elsif Cycle.Terminal and then Cycle.State = "VERIFIED" then
             if Row.Terminal and then Row.State = "FAILED" then
                Release_Failure;
@@ -1001,6 +1075,13 @@ procedure QM_Automatic_Assessment is
       Event.Terminal := True;
       Event.Payload := B ("cause=unknown" & ASCII.LF & "evidence=");
       Need (not Incomplete (Event), "unrelated outcome accepted");
+      Event.State := B ("EXECUTING->NEEDS_INTERVENTION");
+      Need (not Lost_Heartbeat (Event), "unrelated intervention accepted");
+      Event.Payload := B ("cause=assessment heartbeat lost ownership" & ASCII.LF & "evidence=");
+      Need (Lost_Heartbeat (Event), "expired heartbeat missed");
+      Event.Terminal := False;
+      Need (not Lost_Heartbeat (Event), "unfinished heartbeat event accepted");
+      Event.Terminal := True;
       Event.State := B ("QUEUED->VERIFIED");
       Event.Payload := B ("cause=maintenance coordination pass completed" & ASCII.LF & "evidence=work:x:FAILED");
       Need (Completed (Event, "x", "FAILED"), "completion evidence missed");
