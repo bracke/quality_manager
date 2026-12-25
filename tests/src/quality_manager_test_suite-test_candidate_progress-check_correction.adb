@@ -101,6 +101,23 @@ begin
                  and then C.Encode (Previous) = C.Encode (Subject), "new epoch records identical evidence");
          Restart ("repair-owner", Now);
          Assert (Result.Kind /= Success, "fresh ownership cannot be replaced");
+         Subject.Assessment_Run := 124;
+         Subject.Request_Digest := Digest ("updated dependencies");
+         Subject.Manifest_Digest := Digest ("substitution");
+         S.Advance_Candidate
+           (Local, Subject, Candidate_Verifying, Candidate_Verifying, Revision, "repair-owner", Epoch,
+            Now, "remeasure", Result, New_Measurement => True);
+         Assert (Result.Kind /= Success, "remeasurement cannot change candidate manifest");
+         Subject.Manifest_Digest := Previous.Manifest_Digest;
+         S.Advance_Candidate
+           (Local, Subject, Candidate_Verifying, Candidate_Verifying, Revision, "repair-owner", Epoch,
+            Now, "remeasure", Result, New_Measurement => True);
+         Assert (Result.Kind = Success, "new assessment of the same subject " & Message (Result));
+         Revision := Revision + 1;
+         S.Advance_Candidate
+           (Local, Previous, Candidate_Verifying, Candidate_Verifying, Revision, "repair-owner", Epoch,
+            Now, "rollback", Result, New_Measurement => True);
+         Assert (Result.Kind /= Success, "old measurement cannot replace a newer assessment");
       end;
    end if;
    Subject.Preliminary_Report := "preliminary-candidate-sha256-v1:" & Digest ("preliminary");

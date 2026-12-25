@@ -602,7 +602,8 @@ package body Quality_Manager.Storage is
       Cause : String;
       Result : out Operation_Result;
       Permit : access constant Correction_Permit := null;
-      Restart_Verification : Boolean := False) is separate;
+      Restart_Verification : Boolean := False;
+      New_Measurement : Boolean := False) is separate;
 
    procedure Read_Candidate
      (Item : in out Store;

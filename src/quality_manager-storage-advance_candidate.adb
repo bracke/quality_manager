@@ -15,7 +15,8 @@ procedure Advance_Candidate
    Cause : String;
    Result : out Operation_Result;
    Permit : access constant Correction_Permit := null;
-   Restart_Verification : Boolean := False) is
+   Restart_Verification : Boolean := False;
+   New_Measurement : Boolean := False) is
    use Quality_Manager.Model;
    use Quality_Manager.Identities;
    Guard : Serialization (Item.Gate'Access);
@@ -298,6 +299,24 @@ procedure Advance_Candidate
          if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
          Quality_Manager.Candidates.Decode (To_String (Previous_Payload), Previous, Result);
          if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
+         if New_Measurement then
+            --  The old event and AQ request remain immutable. Only the two
+            --  assessment references may differ in the successor event.
+            declare
+               Expected : Quality_Manager.Candidates.Evidence := Previous;
+            begin
+               Expected.Assessment_Run := Value.Assessment_Run;
+               Expected.Request_Digest := Value.Request_Digest;
+               if Previous.Assessment_Run = 0 or else Value.Assessment_Run <= Previous.Assessment_Run
+                 or else Previous.Request_Digest = Value.Request_Digest
+                 or else Length (Previous.Preliminary_Report) > 0 or else Length (Previous.Qualification_Digest) > 0
+                 or else Quality_Manager.Candidates.Encode (Expected) /= Payload
+               then
+                  Reject (Integrity_Error, "new measurement changed subject", "qm.candidate.remeasurement");
+               end if;
+               return;
+            end;
+         end if;
          if (Restart_Verification and then Previous_Payload /= Payload)
            or else not Quality_Manager.Candidates.Preserves (Previous, Value)
          then
@@ -399,8 +418,10 @@ begin
       Result := Make_Result (Authorization_Required, "repair requires independent rejection", "qm.candidate.repair");
       return;
    end if;
-   if Restart_Verification then
-      if Expected_State /= Candidate_Verifying or else New_State /= Expected_State or else Permit /= null then
+   if Restart_Verification or else New_Measurement then
+      if Expected_State /= Candidate_Verifying or else New_State /= Expected_State or else Permit /= null
+        or else (Restart_Verification and then New_Measurement)
+      then
          Result := Make_Result (Invalid_Request, "only pending verification may restart", "qm.candidate.phase");
          return;
       end if;

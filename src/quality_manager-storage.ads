@@ -229,9 +229,11 @@ package Quality_Manager.Storage is
       Cause : String;
       Result : out Quality_Manager.Results.Operation_Result;
       Permit : access constant Correction_Permit := null;
-      Restart_Verification : Boolean := False);
+      Restart_Verification : Boolean := False;
+      New_Measurement : Boolean := False);
    --  Atomically fence, validate and retain candidate progress, work state and immutable history.
    --  Blocked -> Queued preserves the original evidence and attempt journal.
+   --  @param New_Measurement Append a later completed measurement for the identical unqualified subject.
    --  @param Restart_Verification Record a new ownership epoch after expiry for identical measured evidence.
    --  @param Permit Required for a rejected export after native reset. Ordinary callers leave this absent.
    --  @param Item Writable store.
