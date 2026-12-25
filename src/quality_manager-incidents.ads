@@ -8,7 +8,8 @@ package Quality_Manager.Incidents is
    subtype Text is Ada.Strings.Unbounded.Unbounded_String;
    subtype Seconds is Interfaces.Unsigned_64;
    type Cause is (Prerequisite_Test, Build_Failure, Resource_Wait, Process_Failure,
-                  Measurement_Failure, Storage_Conflict, Missing_Assessment, Unknown);
+                  Measurement_Failure, Storage_Conflict, Missing_Assessment,
+                  Health_Refusal, Pending_Notifications, Unknown);
    type Stage is (Preparation, Assessment, Publication, Execution, Verification, Activation);
    type Routing is (Reproduce, Investigate, Await_Resource, Reconcile, Reassess, Remeasure);
    type Incident is record

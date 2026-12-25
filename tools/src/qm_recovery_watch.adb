@@ -53,6 +53,11 @@ procedure QM_Recovery_Watch is
          end loop;
       end if;
       if Has ("entity key already has different content") or else Has ("scope-drift") then return I.Storage_Conflict;
+      elsif Msg in "Blocked: health evidence too old" | "Blocked: supervision expired before dispatch"
+        | "Blocked: grant expired during supervised observation" then return I.Measurement_Failure;
+      elsif Msg = "Blocked: health refused dispatch" then return I.Health_Refusal;
+      elsif Msg = "Blocked: pending notifications" then return I.Pending_Notifications;
+      elsif Msg = "Blocked: cannot publish repair checkpoint" then return I.Process_Failure;
       elsif Has ("missing model peak RSS") or else Has ("MISSING_MEASUREMENT") or else Has ("INVALID_MEASUREMENT")
       then return I.Measurement_Failure;
       elsif Has ("workspace busy") or else Has ("WORKSPACE_BUSY") or else Has ("signed repairs are pending")
@@ -181,6 +186,10 @@ begin
    if C.Argument_Count = 1 and then C.Argument (1) = "--self-test" then
       if Classify ("incident " & String'(1 .. 64 => 'a') & " project 1 source 72b6616b61816c29"
                    & " PREREQUISITE_TEST occurrences 2") /= I.Prerequisite_Test
+        or else Classify ("Blocked: health evidence too old") /= I.Measurement_Failure
+        or else Classify ("Blocked: pending notifications") /= I.Pending_Notifications
+        or else Classify ("Blocked: health refused dispatch") /= I.Health_Refusal
+        or else Classify ("Blocked: unknown health failure") /= I.Unknown
         or else Classify ("Blocked: missing model peak RSS") /= I.Measurement_Failure
         or else Classify ("Blocked: entity key already has different content") /= I.Storage_Conflict
         or else Classify ("waiting for current source assessment") /= I.Missing_Assessment

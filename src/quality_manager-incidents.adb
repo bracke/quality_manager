@@ -34,7 +34,7 @@ package body Quality_Manager.Incidents is
       case Item.Reason is
          when Resource_Wait => return Await_Resource;
          when Missing_Assessment => return Reassess;
-         when Storage_Conflict => return Reconcile;
+         when Storage_Conflict | Health_Refusal | Pending_Notifications => return Reconcile;
          when Measurement_Failure => return Remeasure;
          when others => return (if Item.Occurrences = 1 then Reproduce else Investigate);
       end case;

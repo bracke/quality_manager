@@ -63,5 +63,11 @@ begin
    J.Append (Dir, Changed);
    Assert (Changed.Occurrences = 1 and then I.Next_Action (Changed) = I.Await_Resource
            and then I.Due (Changed, Parent, Inputs, 90), "contention does not consume remediation budget");
+   for Reason in I.Health_Refusal .. I.Pending_Notifications loop
+      Changed := I.Observe (Changed, Parent, Inputs, Evidence, I.Execution, Reason, 91);
+      J.Append (Dir, Changed);
+      Assert (J.Load (Dir, Parent) = Changed and then Changed.Occurrences = 1
+              and then I.Next_Action (Changed) = I.Reconcile, "distinct health and inbox incidents");
+   end loop;
    Ada.Directories.Delete_Tree (Dir);
 end Test_Incidents;
