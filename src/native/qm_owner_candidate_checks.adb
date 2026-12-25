@@ -67,6 +67,10 @@ package body QM_Owner_Candidate_Checks is
       Scope : QM_Candidate_Scope.Report;
       Native : SI.Report;
       Runner : Quality_Manager.Integrations.Runner.Adapter;
+      --  Collection includes several independent full source walks.
+      --  Only the final rechecked observation is eligible for use.
+      Collection_Limit : constant Interfaces.Unsigned_64 := 600;
+      Validity : constant Interfaces.Unsigned_64 := 120;
       Started : Interfaces.Unsigned_64 := 0;
       Finished : Interfaces.Unsigned_64;
       Manifest : O.Manifest_Digest;
@@ -281,7 +285,7 @@ package body QM_Owner_Candidate_Checks is
            (Version => 1, Producer => Producer, State => (if Passed then Q.Satisfied else Q.Rejected),
             Subject_Digest => To_Unbounded_String (C.Qualification_Binding (Candidate)), Policy_Digest => Policy,
             Evidence_Id => To_Unbounded_String (Id), Evidence_Digest => To_Unbounded_String (Digest),
-            Observed_At => Finished, Valid_Until => Started + 120);
+            Observed_At => Finished, Valid_Until => Finished + Validity);
       end Witness;
 
       procedure Assemble is
@@ -375,7 +379,8 @@ package body QM_Owner_Candidate_Checks is
       Result := Make_Result (Not_Ready, "owner observations are missing", "qm.owner-checks.missing");
       Read_Coordinator;
       Started := Clock;
-      Need (Started <= Interfaces.Unsigned_64'Last - 120, "owner observation clock cannot represent validity");
+      Need (Started <= Interfaces.Unsigned_64'Last - Collection_Limit - Validity,
+            "owner observation clock cannot represent validity");
       Read_Plan;
       Check_Inputs;
       Read_Target;
@@ -385,7 +390,8 @@ package body QM_Owner_Candidate_Checks is
       Recheck_Quality;
       Recheck_Coordinator;
       Finished := Clock;
-      Need (Finished >= Started and then Finished < Started + 120, "owner observation validity expired");
+      Need (Finished >= Started and then Finished < Started + Collection_Limit,
+            "owner evidence collection exceeded its deadline");
       Assemble;
       Value := Observed;
       Result := Make_Result (Success);
