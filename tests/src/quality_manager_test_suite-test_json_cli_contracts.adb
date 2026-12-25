@@ -83,6 +83,22 @@ Assert (Identity_Result.Kind = Quality_Manager.Results.Success,
       Assert (To_String (Database_Identity) = "123e4567-e89b-12d3-a456-426614174000",
          "Ada Quality durable database identity is validated and retained");
       Quality_Manager.Integrations.Quality.Initialize
+        (Quality_Adapter, "./bin/qm_adapter_fixture", "busy-quality.db");
+      Quality_Manager.Integrations.Quality.Resolve_Database_Identity
+        (Quality_Adapter, Database_Identity, Identity_Result);
+      Ada.Directories.Delete_Directory ("busy-quality.db.marker");
+      Assert (Identity_Result.Kind = Quality_Manager.Results.Success
+        and then Length (Database_Identity) > 0,
+        "database identity resolves after the writer releases its lock");
+      Quality_Manager.Integrations.Quality.Initialize
+        (Quality_Adapter, "./bin/qm_adapter_fixture", "other-quality.db");
+      Quality_Manager.Integrations.Quality.Resolve_Database_Identity
+        (Quality_Adapter, Database_Identity, Identity_Result);
+      Ada.Directories.Delete_Directory ("other-quality.db.marker");
+      Assert (Identity_Result.Kind = Quality_Manager.Results.Integrity_Error
+        and then Length (Database_Identity) = 0,
+        "a lock on another database must not trigger another read");
+      Quality_Manager.Integrations.Quality.Initialize
         (Quality_Adapter, "./bin/qm_adapter_fixture", "missing-identity.db");
       Quality_Manager.Integrations.Quality.Resolve_Database_Identity
         (Quality_Adapter, Database_Identity, Identity_Result);

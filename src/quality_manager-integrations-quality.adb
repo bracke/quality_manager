@@ -1,3 +1,4 @@
+with Ada.Real_Time;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
 with Ada.Strings.UTF_Encoding.Wide_Wide_Strings;
@@ -131,10 +132,41 @@ package body Quality_Manager.Integrations.Quality is
       for Argument of Arguments loop
          Args.Append (Argument);
       end loop;
-      JSON_CLI.Execute
-        (To_String (Item.Executable), Args, To_String (Item.Working_Directory), Item.Environment,
-         JSON_CLI.Ada_Quality_Contract, Schema_Version, 3_600, 16 * 1_024 * 1_024, Result,
-         (if Kind = "" then "" else "kind"), Kind);
+      declare
+         use Ada.Real_Time;
+         use type Results.Result_Kind;
+         Remaining : Positive := 3_600;
+         Deadline : constant Time := Clock + Seconds (Remaining);
+         Busy : constant String := "database is locked by another process: "
+           & To_String (Item.Database_Path) & ASCII.LF;
+      begin
+         loop
+            JSON_CLI.Execute
+              (To_String (Item.Executable), Args, To_String (Item.Working_Directory), Item.Environment,
+               JSON_CLI.Ada_Quality_Contract, Schema_Version, Remaining, 16 * 1_024 * 1_024, Result,
+               (if Kind = "" then "" else "kind"), Kind);
+            --  Only repeat a read rejected at open. Never replay a check or
+            --  treat partial evidence or an unrelated integrity failure as busy.
+            exit when Kind not in "database-statistics" | "project-list"
+              or else Result.Status.Kind /= Results.Integrity_Error or else Result.Exit_Status /= 4
+              or else Length (Result.Document) /= 0 or else Result.Diagnostics /= Busy;
+            declare
+               Wake : constant Time := Clock + Seconds (1);
+            begin
+               delay until (if Wake < Deadline then Wake else Deadline);
+            end;
+            declare
+               Left : constant Duration := To_Duration (Deadline - Clock);
+            begin
+               if Left < 1.0 then
+                  Result.Status := Results.Make_Result
+                    (Results.Temporarily_Unavailable, "Ada Quality database busy", "qm.quality.busy");
+                  return;
+               end if;
+               Remaining := Positive (Left - 0.5);
+            end;
+         end loop;
+      end;
    end Invoke;
 
    procedure Discover_Eligible

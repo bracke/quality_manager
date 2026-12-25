@@ -477,6 +477,15 @@ procedure QM_Adapter_Fixture is
          elsif Ada.Strings.Fixed.Index (Text, "doctor ") = 1 then
             Kind := To_Unbounded_String ("doctor-report");
          elsif Text = "database stats" then
+            if To_String (Database_Path) in "busy-quality.db" | "other-quality.db"
+              and then not Ada.Directories.Exists (To_String (Database_Path) & ".marker")
+            then
+               Ada.Directories.Create_Directory (To_String (Database_Path) & ".marker");
+               Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error,
+                 "database is locked by another process: busy-quality.db");
+               Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Exit_Status (4));
+               Done := True; return;
+            end if;
             Kind := To_Unbounded_String ("database-statistics");
             Is_Database_Statistics := True;
          elsif Text = "rev-parse HEAD" then
