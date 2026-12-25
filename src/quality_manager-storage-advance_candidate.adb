@@ -412,13 +412,19 @@ procedure Advance_Candidate
    end Commit_Progress;
    Replayed : Boolean;
 begin
-   if Ada.Strings.Fixed.Index (Cause, "repair-v1:") = 1 and then
+   if (Ada.Strings.Fixed.Index (Cause, "repair-v1:") = 1
+       or else Ada.Strings.Fixed.Index (Cause, "repair-exhausted:") = 1) and then
      (Permit = null or else not Permit.Authorized)
    then
       Result := Make_Result (Authorization_Required, "repair requires independent rejection", "qm.candidate.repair");
       return;
    end if;
-   if Restart_Verification or else New_Measurement then
+   if Restart_Verification and then Expected_State = Needs_Intervention and then New_State = Blocked
+     and then Permit /= null and then Permit.Authorized and then not New_Measurement
+   then
+      Result := Quality_Manager.Transitions.Validate (Expected_State, New_State);
+      if Result.Kind /= Success then return; end if;
+   elsif Restart_Verification or else New_Measurement then
       if Expected_State /= Candidate_Verifying or else New_State /= Expected_State or else Permit /= null
         or else (Restart_Verification and then New_Measurement)
       then

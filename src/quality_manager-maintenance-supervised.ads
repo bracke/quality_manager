@@ -9,6 +9,8 @@ package Quality_Manager.Maintenance.Supervised is
    type Action is (Assess_And_Plan, Resume_Planning, Reconcile_Failure, Execute_Approved);
    type Request is record
       Failed_Run : Natural := 0;
+      Attempt_Base : Natural := 0;
+      --  Signed number of completed attempts before this isolated execution batch.
       Operation : Action := Assess_And_Plan;
       Project : Identities.Project_Key;
       Coordinator, Deployment_Id, Config_SHA256, Inspection, Policy_SHA256, Native_Id : Text;

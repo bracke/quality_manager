@@ -7,6 +7,14 @@ package Quality_Manager.Storage.Corrections is
    function Pending (Fence : Candidate_Fence) return Boolean;
    --  True only for a durable correction intent. Resume checks the subject and live lease again.
 
+   function Renewable (Fence : Candidate_Fence) return Boolean;
+   --  Only exhausted owner target and regression receipts may enter a new batch.
+
+   procedure Renew
+     (Item : in out Store; Work_Id : String; Completed : Positive;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  After fresh delegation, restore the exact rejection at the signed attempt boundary.
+
    procedure Reject
      (Item : in out Store; Value : Quality_Manager.Candidates.Evidence;
       Gates : Quality_Manager.Qualification.Witness_Set;

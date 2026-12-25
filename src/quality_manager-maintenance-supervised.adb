@@ -37,6 +37,7 @@ package body Quality_Manager.Maintenance.Supervised is
       use Identities;
       function Field (Data : Text) return Identity_Field is (Text_Value (To_String (Data)));
    begin
+      if Value.Attempt_Base > 0 and then Value.Operation /= Execute_Approved then return ""; end if;
       if Value.Issued = 0 or else Value.Expires <= Value.Issued or else Value.Expires - Value.Issued > 3_600
         or else Value.Revision = 0 or else Length (Value.Deployment_Id) = 0
         or else Length (Value.Coordinator) = 0 or else Length (Value.Native_Id) = 0
@@ -57,7 +58,8 @@ package body Quality_Manager.Maintenance.Supervised is
       then return ""; end if;
       return "qm-supervised-v1 " & Value.Operation'Image & " " & Canonical_Digest
         ([Text_Value ("qm-supervised-v1"),
-          Text_Value (Value.Operation'Image & (if Value.Failed_Run > 0 then Value.Failed_Run'Image else "")),
+          Text_Value (Value.Operation'Image & (if Value.Failed_Run > 0 then Value.Failed_Run'Image else "")
+                      & (if Value.Attempt_Base > 0 then " batch" & Value.Attempt_Base'Image else "")),
           Field (Value.Coordinator),
           Field (Value.Deployment_Id), Field (Value.Config_SHA256), Field (Value.Inspection),
           Field (Value.Project.Quality_Database_Id), Number_Value (Seconds (Value.Project.Quality_Project_Id)),
@@ -139,9 +141,15 @@ package body Quality_Manager.Maintenance.Supervised is
             Result := Make_Result (Stale_Evidence, "approved queued work changed");
             return;
          end if;
+         if Value.Attempt_Base mod Settings.Remediation_Attempts /= 0
+           or else Value.Attempt_Base > Positive'Last - Settings.Remediation_Attempts
+         then
+            Result := Make_Result (Authorization_Required, "invalid signed execution batch");
+            return;
+         end if;
          Dispatch.Execute_Persisted
            (DB, Runner, To_String (Value.Work_Id), Owner, Clock, Deadline, Settings.Maximum_Task_Seconds,
-            Snapshot, Result, Maximum_Attempts => Settings.Remediation_Attempts,
+            Snapshot, Result, Maximum_Attempts => Value.Attempt_Base + Settings.Remediation_Attempts,
             Prior_Source => Prior_Source, Started => Started'Access);
          --  A decoded snapshot alone cannot establish that the worker stopped.
          --  Require the dispatch result produced after committing its observation.

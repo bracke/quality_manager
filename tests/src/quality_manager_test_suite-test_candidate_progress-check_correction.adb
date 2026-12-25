@@ -164,6 +164,20 @@ begin
       Assert (Result.Kind /= Success and then Calls = 0, "no native reset after exhaustion");
       S.Read (Local, Key, Stored, Result);
       Assert (Stored.State = Needs_Intervention'Image, "exhaustion visible to operator");
+      R.Renew (Local, Key, 2, Result);
+      Assert (Result.Kind /= Success, "wrong attempt boundary cannot renew");
+      R.Renew (Local, Key, 1, Result);
+      Assert (Result.Kind = Success, "renew exact exhausted correction " & Message (Result));
+      R.Renew (Local, Key, 1, Result);
+      Assert (Result.Kind /= Success, "cannot renew twice");
+      R.Resume (Local, Key, Budget, Reset'Access, Result);
+      Assert (Result.Kind /= Success and then Calls = 0, "old grant cannot execute after renewal");
+      R.Resume (Local, Key, 2, Reset'Access, Result);
+      Assert (Result.Kind = Interrupted, "new batch may correct the retained failure");
+      R.Resume (Local, Key, 2, Reset'Access, Result);
+      Assert (Result.Kind = Success and then Calls = 2, "resume renewed correction " & Message (Result));
+      D.Next_Execution_Attempt (Local, To_String (Mapping.Dispatch_Id), Attempt, Op, Result);
+      Assert (Result.Kind = Success and then Attempt = 2, "renewal never resets attempt history");
    else
       Assert (Result.Kind = Success, "record independent rejection " & Message (Result));
       R.Resume (Local, Key, Budget, Reset'Access, Result);

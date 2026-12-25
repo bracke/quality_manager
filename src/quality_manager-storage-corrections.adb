@@ -20,6 +20,22 @@ package body Quality_Manager.Storage.Corrections is
    function Pending (Fence : Candidate_Fence) return Boolean is
      (Ada.Strings.Fixed.Index (T (Fence.Cause), Prefix) = 1);
 
+   Exhausted : constant String := "repair-exhausted:";
+   function Renewable (Fence : Candidate_Fence) return Boolean is
+      Cause : constant String := T (Fence.Cause);
+   begin
+      for Why in Missed_Target .. Introduced_Regression loop
+         declare
+            Start : constant String := Exhausted & Why'Image & ":";
+         begin
+            if Cause'Length = Start'Length + 64 and then Cause (1 .. Start'Length) = Start
+              and then (for all Ch of Cause (Start'Length + 1 .. Cause'Last) => Ch in '0' .. '9' | 'a' .. 'f')
+            then return True; end if;
+         end;
+      end loop;
+      return False;
+   end Renewable;
+
    function Identity (Candidate : C.Evidence; Why : Reason; Receipt : String) return String is
      (I.Canonical_Digest ([I.Text_Value (Prefix), I.Text_Value (C.Qualification_Binding (Candidate)),
                            I.Text_Value (Why'Image), I.Text_Value (Receipt)]));
@@ -27,7 +43,7 @@ package body Quality_Manager.Storage.Corrections is
    procedure Load
      (Item : in out Store; Key : String; Work : out Schema.Work_Item; Row : out Stored_Entity;
       Value : out C.Evidence; Fence : aliased out Candidate_Fence; Attempts : out Positive;
-      Result : out Operation_Result) is
+      Result : out Operation_Result; Expired : access Boolean := null) is
       Mapping : Schema.Dispatch;
       Op : I.Operation_Id;
       Lease : Stored_Entity;
@@ -57,11 +73,43 @@ package body Quality_Manager.Storage.Corrections is
               I.Text_Value (T (Work.Project.Canonical_Path))]), Lease, Result);
       if Result.Kind /= Success then return; end if;
       if Lease.Kind /= Lease_Record or else Lease.State /= Fence.Owner or else Lease.Generation /= Fence.Generation
-        or else Seconds'Value (T (Lease.Payload)) <= Clock
-      then Result := Make_Result (Authorization_Required, "correction lease expired"); end if;
+        or else Seconds'Value (T (Lease.Payload)) = 0
+      then
+         Result := Make_Result (Authorization_Required, "correction lease changed");
+      elsif Seconds'Value (T (Lease.Payload)) <= Clock then
+         if Expired = null then
+            Result := Make_Result (Authorization_Required, "correction lease expired");
+         else
+            Expired.all := True;
+         end if;
+      end if;
    exception
       when Constraint_Error => Result := Make_Result (Integrity_Error, "invalid correction lease");
    end Load;
+
+   procedure Renew
+     (Item : in out Store; Work_Id : String; Completed : Positive; Result : out Operation_Result) is
+      Work : Schema.Work_Item;
+      Row : Stored_Entity;
+      Value : C.Evidence;
+      Fence : aliased Candidate_Fence;
+      Attempts : Positive;
+      Expired : aliased Boolean := False;
+   begin
+      Load (Item, Work_Id, Work, Row, Value, Fence, Attempts, Result, Expired'Access);
+      if Result.Kind /= Success then return; end if;
+      if Work.State /= M.Needs_Intervention or else Attempts /= Completed or else not Renewable (Fence)
+        or else Value.Assessment_Run = 0 or else Length (Value.Preliminary_Report) = 0
+      then
+         Result := Make_Result (Not_Ready, "no matching exhausted correction");
+         return;
+      end if;
+      Advance_Candidate
+        (Item, Value, Work.State, M.Blocked, Row.Generation, T (Fence.Owner),
+         Fence.Generation + Boolean'Pos (Expired), Clock,
+         Prefix & Slice (Fence.Cause, Exhausted'Length + 1, Length (Fence.Cause)),
+         Result, Token'Access, Restart_Verification => Expired);
+   end Renew;
 
    procedure Schedule
      (Item : in out Store; Value : C.Evidence; Gates : Q.Witness_Set; Output : Boolean;
