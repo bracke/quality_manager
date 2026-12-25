@@ -155,7 +155,8 @@ package body QM_Owner_Candidate_Checks is
                "candidate measurement bindings are absent or malformed");
          Before := Improve.Source_Bindings.Capture
            (To_String (Work.Project.Canonical_Path), State_Path, To_String (Work.Planned_Source_Fingerprint),
-            Improve.Config.Evidence_Limits_Of (Settings));
+            Improve.Config.Evidence_Limits_Of (Settings), To_String (Binding.Native_Source),
+            To_String (Candidate.Native.Workspace_Id));
          Match_Owner (Before);
          Need (Candidate.Native.Project_Id = Before.Native_Project
                and then Candidate.Native.Source_Fingerprint = Before.Native_Source
@@ -238,7 +239,8 @@ package body QM_Owner_Candidate_Checks is
       begin
          After := Improve.Source_Bindings.Capture
            (To_String (Work.Project.Canonical_Path), State_Path, To_String (Work.Planned_Source_Fingerprint),
-            Improve.Config.Evidence_Limits_Of (Settings));
+            Improve.Config.Evidence_Limits_Of (Settings), To_String (Binding.Native_Source),
+            To_String (Candidate.Native.Workspace_Id));
          Match_Owner (After);
          Need (After = Before, "source owner identities changed during observation");
          SI.Inspect
