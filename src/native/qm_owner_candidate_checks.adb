@@ -163,7 +163,8 @@ package body QM_Owner_Candidate_Checks is
             To_String (Candidate.Native.Workspace_Id));
          Match_Owner (Before);
          Need (Candidate.Native.Project_Id = Before.Native_Project
-               and then Candidate.Native.Source_Fingerprint = Before.Native_Source
+               and then (Candidate.Native.Source_Fingerprint = Before.Native_Source
+                         or else Candidate.Native.Source_Fingerprint = Before.Content_Source)
                and then Candidate.Native.Execution_Policy = Before.Native_Policy,
                "candidate native source ownership differs from the original project");
       end Check_Inputs;

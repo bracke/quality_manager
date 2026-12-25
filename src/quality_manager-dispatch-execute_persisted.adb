@@ -10,7 +10,9 @@ procedure Execute_Persisted
    Snapshot         : out Quality_Manager.Integrations.Runner.Task_Snapshot;
    Result           : out Operation_Result;
    Maximum_Attempts : Positive := 1;
-   Reserved : access constant Quality_Manager.Storage.Portfolio_Reservation := null) is
+   Reserved : access constant Quality_Manager.Storage.Portfolio_Reservation := null;
+   Prior_Source : access function (Root, Current : String) return String := null;
+   Started : access Boolean := null) is
    Work       : Quality_Manager.Storage.Schema.Work_Item;
    Binding    : Quality_Manager.Source_Bindings.Binding;
    Mapping    : Quality_Manager.Storage.Schema.Dispatch;
@@ -180,6 +182,17 @@ procedure Execute_Persisted
            (Not_Ready, "published native task is not ready", "qm.dispatch.native-not-ready");
       end if;
       if Result.Kind = Success then
+         if Current = Quality_Manager.Model.Queued and then Prior_Source /= null
+           and then Binding.Native_Source /= Inspected.Source_Fingerprint
+           and then Length (Binding.Native_Source) > 0
+           and then Length (Inspected.Execution_Generation) > 0
+           and then Interfaces.Unsigned_64'Value (To_String (Inspected.Execution_Generation)) > 0
+           and then Binding.Native_Source = Prior_Source
+             (To_String (Work.Project.Canonical_Path), To_String (Inspected.Source_Fingerprint))
+         then
+            --  Only the in-memory execution request uses the new identity.
+            Binding.Native_Source := Inspected.Source_Fingerprint;
+         end if;
          Quality_Manager.Source_Bindings.Check_Native
            (Binding, To_String (Work.Planned_Source_Fingerprint), To_String (Inspected.Source_Fingerprint),
             To_String (Inspected.Project_Identity), To_String (Inspected.Execution_Policy), Result);
@@ -237,6 +250,7 @@ procedure Execute_Persisted
             To_String (Mapping.Dispatch_Id));
       end if;
       if Result.Kind = Success then
+         if Started /= null then Started.all := True; end if;
          Execute_Or_Reconcile
            (Store, Runner, Operation, To_String (Mapping.Dispatch_Id), To_String (Resource), Lease_Owner,
             Expected, (if Reserved = null then Expected + 1 else Expected), Lease_Expires_At,

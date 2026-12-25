@@ -892,7 +892,9 @@ package body Quality_Manager.Dispatch is
       Snapshot         : out Quality_Manager.Integrations.Runner.Task_Snapshot;
       Result           : out Operation_Result;
       Maximum_Attempts : Positive := 1;
-      Reserved : access constant Quality_Manager.Storage.Portfolio_Reservation := null) is separate;
+      Reserved : access constant Quality_Manager.Storage.Portfolio_Reservation := null;
+      Prior_Source : access function (Root, Current : String) return String := null;
+      Started : access Boolean := null) is separate;
 
    procedure Integrate_Or_Reconcile
      (Store                     : in out Quality_Manager.Storage.Store;

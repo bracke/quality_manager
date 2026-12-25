@@ -29,7 +29,8 @@ package Quality_Manager.Maintenance.Supervised is
       Alerts : in out Storage.Store; Result : out Results.Operation_Result;
       Collect : access procedure
         (Reading : out Health.Snapshot; Cost : out Storage.Capacity_Request;
-         Status : out Results.Operation_Result) := null);
+         Status : out Results.Operation_Result) := null;
+      Prior_Source : access function (Root, Current : String) return String := null);
    --  Require independent operator trust, current onboarding, health and a capacity reservation.
    --  The driver supplies authoritative observations separately from the grant. Never integrates changes.
    --  Collect optionally supplies signed observations after deployment inspection, before opening

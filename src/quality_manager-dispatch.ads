@@ -125,8 +125,12 @@ package Quality_Manager.Dispatch is
       Snapshot         : out Quality_Manager.Integrations.Runner.Task_Snapshot;
       Result           : out Quality_Manager.Results.Operation_Result;
       Maximum_Attempts : Positive := 1;
-      Reserved : access constant Quality_Manager.Storage.Portfolio_Reservation := null);
+      Reserved : access constant Quality_Manager.Storage.Portfolio_Reservation := null;
+      Prior_Source : access function (Root, Current : String) return String := null;
+      Started : access Boolean := null);
    --  Perform Execute Persisted.
+   --  @param Prior_Source Native owner projection of the same inspected graph for a queued retry.
+   --  @param Started Set immediately before entering native execution or reconciliation.
    --  @param Reserved Optional exact portfolio reservation. Keep its generation through dispatch.
    --  @param Store Store.
    --  @param Runner Runner.

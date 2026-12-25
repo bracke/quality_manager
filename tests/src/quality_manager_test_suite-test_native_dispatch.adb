@@ -246,8 +246,14 @@ begin
    Assert (Result.Kind = Quality_Manager.Results.Integrity_Error,
            "persisted execution rejects native task drift");
    Persist_Boundary ("execute-source-drift", Quality_Manager.Model.Queued, "different-source");
-   Quality_Manager.Dispatch.Execute_Persisted
-     (Store, Runner, "work:execute-source-drift", "owner", 10, Future, 60, Snapshot, Result);
+   declare
+      Started : aliased Boolean := False;
+   begin
+      Quality_Manager.Dispatch.Execute_Persisted
+        (Store, Runner, "work:execute-source-drift", "owner", 10, Future, 60, Snapshot, Result,
+         Started => Started'Access);
+      Assert (not Started, "source preflight refusal cannot leave a worker reservation");
+   end;
    Assert (Result.Kind = Quality_Manager.Results.Stale_Evidence,
            "persisted execution rejects native source drift");
    declare
@@ -261,6 +267,7 @@ begin
          Published : constant Quality_Manager.Storage.Schema.Dispatch :=
            Boundary_Mapping (Name, "work:" & Name);
          Loaded_Work : Quality_Manager.Storage.Schema.Work_Item;
+         Started : aliased Boolean := False;
       begin
          Work.Project.Canonical_Path := To_Unbounded_String (Path_Value);
          Quality_Manager.Storage.Records.Save (Store, Work, Result);
@@ -270,7 +277,8 @@ begin
          Assert (Result.Kind = Quality_Manager.Results.Success,
                  "mapping persisted for " & Name & ": " & Quality_Manager.Results.Message (Result));
          Quality_Manager.Dispatch.Execute_Persisted
-           (Store, Runner, "work:" & Name, "owner", 10, Future, 60, Snapshot, Result);
+           (Store, Runner, "work:" & Name, "owner", 10, Future, 60, Snapshot, Result, Started => Started'Access);
+         Assert (Started = (Path_Value /= "/missing-identity"), "worker launch is tracked for " & Name);
          Assert (Result.Kind = Expected, "persisted execution classifies " & Name);
          Quality_Manager.Storage.Decoding.Read_Work (Store, "work:" & Name, Loaded_Work, Result);
 Assert (Result.Kind = Quality_Manager.Results.Success,

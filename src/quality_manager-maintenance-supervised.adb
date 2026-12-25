@@ -23,6 +23,7 @@ package body Quality_Manager.Maintenance.Supervised is
    use type Interfaces.Unsigned_64;
    use type Config.Project_Mode;
    use type Model.Work_State;
+   use type Integrations.Runner.Execution_State;
    use type Policies.Permission;
    use type Resources.Estimates.Work_Class;
    package S renames Storage;
@@ -72,7 +73,8 @@ package body Quality_Manager.Maintenance.Supervised is
       Alerts : in out Storage.Store; Result : out Results.Operation_Result;
       Collect : access procedure
         (Reading : out Health.Snapshot; Cost : out Storage.Capacity_Request;
-         Status : out Results.Operation_Result) := null) is
+         Status : out Results.Operation_Result) := null;
+      Prior_Source : access function (Root, Current : String) return String := null) is
       Bytes : constant String := Document (Value);
       Job : constant String := GNAT.SHA256.Digest (Bytes);
       Owner : constant String := GNAT.SHA256.Digest
@@ -87,7 +89,8 @@ package body Quality_Manager.Maintenance.Supervised is
       Effective : Policies.Policy_Set;
       View : Health.Report;
       Generation, Fence, Deadline : Seconds := 0;
-      Locked, Reserved, Started, Finished : Boolean := False;
+      Locked, Reserved, Finished : Boolean := False;
+      Started : aliased Boolean := False;
       Current_Checks : Health.Snapshot := Checks;
       Request_Cost : S.Capacity_Request := Demand;
       Quality : Integrations.Quality.Adapter;
@@ -136,12 +139,20 @@ package body Quality_Manager.Maintenance.Supervised is
             Result := Make_Result (Stale_Evidence, "approved queued work changed");
             return;
          end if;
-         Started := True;
          Dispatch.Execute_Persisted
            (DB, Runner, To_String (Value.Work_Id), Owner, Clock, Deadline, Settings.Maximum_Task_Seconds,
-            Snapshot, Result, Maximum_Attempts => Settings.Remediation_Attempts);
-         Finished := Result.Kind = Success and then Snapshot.State in
-           Integrations.Runner.Awaiting_Integration_State | Integrations.Runner.Completed_State;
+            Snapshot, Result, Maximum_Attempts => Settings.Remediation_Attempts,
+            Prior_Source => Prior_Source, Started => Started'Access);
+         --  A decoded snapshot alone cannot establish that the worker stopped.
+         --  Require the dispatch result produced after committing its observation.
+         Finished :=
+           (Result.Kind = Success and then Snapshot.State in
+              Integrations.Runner.Awaiting_Integration_State | Integrations.Runner.Completed_State)
+           or else (Result.Kind = Negative_Result and then Snapshot.State in
+                      Integrations.Runner.Failed_State | Integrations.Runner.Blocked_State
+                    and then Diagnostic_Strings.To_String (Result.Upstream_Code) = "qm.dispatch.negative")
+           or else (Result.Kind = Interrupted and then Snapshot.State = Integrations.Runner.Cancelled_State
+                    and then Diagnostic_Strings.To_String (Result.Upstream_Code) = "qm.dispatch.cancelled");
       end Execute;
 
       procedure Process is
