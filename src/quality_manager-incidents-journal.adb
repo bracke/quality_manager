@@ -118,4 +118,103 @@ package body Quality_Manager.Incidents.Journal is
          return Ada.Directories.Exists (Receipt) and then Read (Receipt) = Inputs & Report;
       end;
    end Reported;
+
+   function Key_For (Event : Incident; Inputs, Report : String) return String is
+   begin
+      if not Production.Hex (Inputs) or else not Production.Hex (Report) then raise Invalid; end if;
+      return Identity (Encode (Event) & Inputs & Report);
+   end Key_For;
+
+   procedure Stage_Report (Directory, Parent, Inputs, Report : String) is
+      Event : constant Incident := Load (Directory, Parent);
+   begin
+      if Event.Occurrences = 0 then return; end if;
+      Publish (Directory, Path (Directory, "staged", Key_For (Event, Inputs, Report)), Inputs & Report, True);
+   end Stage_Report;
+
+   procedure Follow (Directory, Parent, Inputs, Report, Job : String) is
+      Event : constant Incident := Load (Directory, Parent);
+   begin
+      if Event.Occurrences = 0 then return; end if;
+      declare
+         Key : constant String := Key_For (Event, Inputs, Report);
+         Staged : constant String := Path (Directory, "staged", Key);
+      begin
+         if not Reported (Directory, Event, Inputs, Report) then
+            --  The caller has just revalidated the source and on-disk report.
+            if not Ada.Directories.Exists (Staged) or else Read (Staged) /= Inputs & Report then return; end if;
+            Publish (Directory, Path (Directory, "report", Key), Inputs & Report, True);
+         end if;
+         Publish (Directory, Path (Directory, "follow", Job), Key, True);
+      end;
+   end Follow;
+
+   function Following (Directory, Parent, Inputs, Report, Job : String) return Boolean is
+      Event : constant Incident := Load (Directory, Parent);
+      Link : constant String := Path (Directory, "follow", Job);
+   begin
+      return Reported (Directory, Event, Inputs, Report)
+        and then Ada.Directories.Exists (Link) and then Read (Link) = Key_For (Event, Inputs, Report);
+   end Following;
+
+   function Progressed (Directory : String; Event : Incident; Inputs, Report : String) return Boolean is
+   begin
+      if not Reported (Directory, Event, Inputs, Report) then return False; end if;
+      declare
+         Key : constant String := Key_For (Event, Inputs, Report);
+         Receipt : constant String := Path (Directory, "progress", Key);
+      begin
+         if not Ada.Directories.Exists (Receipt) then return False; end if;
+         declare
+            Bytes : constant String := Read (Receipt);
+         begin
+            return Bytes'Length > 193 and then Bytes (1 .. 64) = Key
+              and then Production.Hex (Bytes (65 .. 128)) and then Production.Hex (Bytes (129 .. 192))
+              and then Positive'Value (Bytes (193 .. Bytes'Last))'Image = Bytes (193 .. Bytes'Last)
+              and then Read (Path (Directory, "follow", Bytes (65 .. 128))) = Key;
+         end;
+      end;
+   exception
+      when Constraint_Error => raise Invalid;
+   end Progressed;
+
+   procedure Record_Progress (Directory, Parent, Inputs, Report, Job, Work : String; Run : Positive) is
+      Event : constant Incident := Load (Directory, Parent);
+      Key : constant String := Key_For (Event, Inputs, Report);
+      Link : constant String := Path (Directory, "follow", Job);
+   begin
+      if not Production.Hex (Work) or else not Ada.Directories.Exists (Link) or else Read (Link) /= Key
+        or else not Reported (Directory, Event, Inputs, Report)
+      then raise Invalid; end if;
+      if Progressed (Directory, Event, Inputs, Report) then
+         declare
+            Bytes : constant String := Read (Path (Directory, "progress", Key));
+         begin
+            if Bytes (65 .. 128) /= Job then return; end if;
+         end;
+      end if;
+      Publish (Directory, Path (Directory, "progress", Key), Key & Job & Work & Run'Image, True);
+   end Record_Progress;
+
+   function Last_Verification (Directory : String) return Seconds is
+      Pointer : constant String := Path (Directory, "latest", Identity ("verified-assessment-v1"));
+   begin
+      if not Ada.Directories.Exists (Pointer) then return 0; end if;
+      return Seconds'Value (Read (Path (Directory, "verified", Read (Pointer))));
+   end Last_Verification;
+
+   procedure Observe_Verification (Directory, Job : String; Stamp : Seconds) is
+      use type Seconds;
+      Receipt : constant String := Path (Directory, "verified", Job);
+      Pointer : constant String := Path (Directory, "latest", Identity ("verified-assessment-v1"));
+   begin
+      if Stamp = 0 then raise Invalid; end if;
+      if not Ada.Directories.Exists (Receipt) then
+         Publish (Directory, Receipt, Stamp'Image, True);
+      end if;
+      --  Also repairs a crash between the immutable receipt and pointer publication.
+      if Seconds'Value (Read (Receipt)) > Last_Verification (Directory) then
+         Publish (Directory, Pointer, Job, False);
+      end if;
+   end Observe_Verification;
 end Quality_Manager.Incidents.Journal;

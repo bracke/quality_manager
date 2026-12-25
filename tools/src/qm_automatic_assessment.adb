@@ -384,6 +384,9 @@ procedure QM_Automatic_Assessment is
          if not F.Exists (Dir) then F.Create_Directory (Dir); end if;
          --  Publish the summary last. An interruption between the two
          --  renames is detected by Needs_Refresh on the next timer tick.
+         if C.Argument (1) = "--prepare" then
+            Events.Stage_Report (Incident_Dir, Parent_Key (N), Input_Key (N, Source), Hash (Report));
+         end if;
          if N = 1 then Save (Stability, Report); end if;
          Save (Path, Report);
          if C.Argument (1) = "--prepare" then
@@ -822,6 +825,17 @@ procedure QM_Automatic_Assessment is
       Save (Folder & "/request.json", Data);
       Sign (Folder & "/grant", Grant);
       if Generation = 0 then
+         if Managed (N) then
+            declare
+               Report : constant String := Root (N) & "/coverage/gcov-summary.txt";
+               Source : constant String := T (Item.Source);
+            begin
+               Need (Ada_Quality.Checks.Source_Fingerprint (Root (N)) = Source
+                     and then not Needs_Refresh (N, Report, Source)
+                     and then Report_Hash (Report) = Item.Coverage, "assessment inputs changed during export");
+               Events.Follow (Incident_Dir, Parent_Key (N), Input_Key (N, Source), T (Item.Coverage), Job);
+            end;
+         end if;
          Item.Original := B (Job);
          Item.Attempts := Increment (Item.Attempts);
          Item.Resumptions := 0;
@@ -1213,6 +1227,46 @@ procedure QM_Automatic_Assessment is
          S.Read (DB, Name, Row, Status);
          Check (Status);
       end Read_Row;
+      procedure Link_Verified is
+         Parent : constant String := Parent_Key (N);
+         Source : constant String := T (Item.Source);
+         Inputs : constant String := Input_Key (N, Source);
+         Report : constant String := T (Item.Coverage);
+         File : constant String := Root (N) & "/coverage/gcov-summary.txt";
+         Assessment : S.Schema.Work_Item;
+         Event : S.Stored_Entity;
+         Prefix : constant String := "cause=assessment completed" & ASCII.LF & "evidence=assessment:";
+      begin
+         if not Events.Following (Incident_Dir, Parent, Inputs, Report, Job) then return; end if;
+         if Ada_Quality.Checks.Source_Fingerprint (Root (N)) /= Source or else Needs_Refresh (N, File, Source)
+           or else Report_Hash (File) /= Report
+         then
+            Log ("assessment superseded before incident verification " & Job);
+            return;
+         end if;
+         A.Verify_Exact (Spool & Job & "/grant", Key ("pub"), Setting ("operator"), Job, Status);
+         Check (Status);
+         S.Decoding.Decode_Work (Row, Assessment, Status);
+         Check (Status);
+         Need (Assessment.Work_Id = Work and then Assessment.Global_Remediation = "assessment:" & Job
+               and then Assessment.Project.Canonical_Path = Root (N)
+               and then Assessment.Project.Quality_Project_Id = N
+               and then Assessment.Project.Quality_Database_Id = Setting ("quality_id"), "verified work mismatch");
+         S.Read (DB, "event:" & Job & ":maintenance:completed", Event, Status);
+         Check (Status);
+         Need (Completed (Event, Work, "VERIFIED"), "missing completion evidence");
+         S.Read (DB, "event:" & Work & ":maintenance:measured", Event, Status);
+         Check (Status);
+         Need (Index (Event.Payload, Prefix) = 1, "missing measured run");
+         declare
+            Run : constant Positive :=
+              Positive'Value (Slice (Event.Payload, Prefix'Length + 1, Length (Event.Payload)));
+         begin
+            Need (Measured (Event, Run), "unconfirmed measured run");
+            Events.Record_Progress (Incident_Dir, Parent, Inputs, Report, Job, Work, Run);
+            Log ("verified preparation successor project" & N'Image & " assessment" & Run'Image & " job " & Job);
+         end;
+      end Link_Verified;
       procedure Finish_Inconclusive is
          Assessment : S.Schema.Work_Item;
       begin
@@ -1558,6 +1612,7 @@ procedure QM_Automatic_Assessment is
                Schedule_Retry (Item, Clock);
             else
                Need (Row.Terminal and then Row.State = "VERIFIED", "work requires review");
+               Link_Verified;
                Item.Attempts := 0;
                Item.Backoff := 0;
                Item.Retry_At := 0;
@@ -1648,13 +1703,71 @@ procedure QM_Automatic_Assessment is
       end;
    end Investigate;
 
+   subtype Project_Number is Positive range 1 .. 5;
+   subtype Served_Set is String (Project_Number);
+   type Project_Sizes is array (Project_Number) of Natural;
+
+   --  The last inventory is a cost hint only. Unknown projects get a
+   --  discovery turn. No inventory value can make an ineligible job ready.
+   function Estimate_Size (Report : String) return Positive is
+      Prefix : constant String := ASCII.LF & "total=";
+      Start : constant Natural := Ada.Strings.Fixed.Index (Report, Prefix);
+      First : constant Positive := Start + Prefix'Length;
+      Last : Natural;
+   begin
+      if Start = 0 or else First > Report'Last then return 1; end if;
+      Last := Ada.Strings.Fixed.Index (Report, "" & ASCII.LF, First);
+      if Last <= First then return 1; end if;
+      return Positive'Value (Report (First .. Last - 1));
+   exception
+      when Constraint_Error => return 1;
+   end Estimate_Size;
+
+   --  Pick the smallest eligible inventory once per round. Persist the
+   --  turn before collecting so repeated failures also yield to larger jobs.
+   procedure Choose_Project
+     (Sizes : Project_Sizes; First : Project_Number; Served : in out Served_Set; Choice : out Natural) is
+   begin
+      Choice := 0;
+      if (for all N in Project_Number => Sizes (N) = 0) then return; end if;
+      if (for all N in Project_Number => Sizes (N) = 0 or else Served (N) = '1') then
+         Served := [others => '0'];
+      end if;
+      for J in 0 .. 4 loop
+         declare
+            N : constant Project_Number := (First + J - 1) mod 5 + 1;
+         begin
+            if Sizes (N) > 0 and then Served (N) = '0'
+              and then (Choice = 0 or else Sizes (N) < Sizes (Choice))
+            then
+               Choice := N;
+            end if;
+         end;
+      end loop;
+      Served (Choice) := '1';
+   end Choose_Project;
+
    --  Independent of the coordinator databases. Only publish a still-current
    --  coverage summary. The coordinator always reads it back under its lock.
    procedure Prepare is
       Cursor : constant String := Spool & "coverage-cursor";
+      Rounds : constant String := Spool & "coverage-served";
+      Served : Served_Set := [others => '0'];
+      Sizes : Project_Sizes := [others => 0];
+      Sources : array (Project_Number) of U;
+      Choice : Natural;
       First : constant Positive := (if F.Exists (Cursor) then Positive'Value (Read (Cursor)) else 1);
    begin
       Need (First <= 5, "invalid coverage cursor");
+      if F.Exists (Rounds) then
+         declare
+            Raw : constant String := Read (Rounds);
+         begin
+            if Raw'Length = Served'Length and then (for all Ch of Raw => Ch in '0' | '1') then
+               Served := Raw;
+            end if;
+         end;
+      end if;
       if Workspace_Busy or else not F.Exists (Spool & "coverage-enabled") then return; end if;
       if Assessment_Turn or else Repair_Probe_Waiting then
          Log ("coverage deferred for pending assessment export or repair probe");
@@ -1675,19 +1788,33 @@ procedure QM_Automatic_Assessment is
                         Prior : constant Inc.Incident := Events.Load (Incident_Dir, Parent);
                      begin
                         if Inc.Due (Prior, Parent, Input_Key (N, Source), Clock) then
-                           Save (Cursor, Positive'Image (N mod 5 + 1));
-                           Refresh (N, Source, Path, Report_Hash (Path));
-                           return;
+                           Sources (N) := B (Source);
+                           Sizes (N) := (if F.Exists (Path) then Estimate_Size (Read (Path)) else 1);
+                        else
+                           Try_Investigation (N, Source, Prior);
+                           Log ("incident pending project" & N'Image & " " & Inc.Next_Action (Prior)'Image
+                                & " since " & Image (Prior.First) & " check=" & Image (Prior.Next_Check));
                         end if;
-                        Try_Investigation (N, Source, Prior);
-                        Log ("incident pending project" & N'Image & " " & Inc.Next_Action (Prior)'Image
-                             & " since " & Image (Prior.First) & " check=" & Image (Prior.Next_Check));
                      end;
                   end if;
                end;
             end if;
          end;
       end loop;
+      Choose_Project (Sizes, First, Served, Choice);
+      if Choice = 0 or else Assessment_Turn or else Repair_Probe_Waiting or else Workspace_Busy then return; end if;
+      declare
+         Path : constant String := Root (Choice) & "/coverage/gcov-summary.txt";
+         Source : constant String := T (Sources (Choice));
+      begin
+         if not Preparing_Allowed (Choice) or else Ada_Quality.Checks.Source_Fingerprint (Root (Choice)) /= Source
+           or else not Needs_Refresh (Choice, Path, Source)
+         then return; end if;
+         Save (Rounds, Served);
+         Save (Cursor, Positive'Image (Choice mod 5 + 1));
+         Log ("coverage turn project" & Choice'Image & " estimated lines" & Sizes (Choice)'Image);
+         Refresh (Choice, Source, Path, Report_Hash (Path));
+      end;
    end Prepare;
 
    function Interrupted (Result : String) return Boolean is
@@ -2152,6 +2279,25 @@ procedure QM_Automatic_Assessment is
             when Program_Error => null;
          end;
       end;
+      declare
+         Sizes : Project_Sizes := [16_570, 0, 10_257, 156_341, 24_083];
+         Served : Served_Set := [others => '0'];
+         Order : constant Project_Sizes := [3, 1, 5, 4, 3];
+         Choice : Natural;
+      begin
+         for Expected of Order loop
+            Choose_Project (Sizes, 4, Served, Choice);
+            Need (Choice = Expected, "small-first coverage rotation");
+         end loop;
+         Sizes := [others => 0];
+         Choose_Project (Sizes, 4, Served, Choice);
+         Need (Choice = 0, "idle coverage rotation");
+         Sizes := [others => 1];
+         Choose_Project (Sizes, 4, Served, Choice);
+         Need (Choice = 4, "coverage tie did not honor cursor");
+         Need (Estimate_Size ("covered=1" & ASCII.LF & "total=23" & ASCII.LF) = 23
+               and then Estimate_Size ("unknown") = 1, "coverage inventory estimate");
+      end;
       Log ("automatic assessment state tests passed");
    end Self_Test;
 begin
@@ -2206,6 +2352,9 @@ begin
                         Log ("last preparation incident " & Hash (Inc.Encode (Prior)) & " " & Prior.Reason'Image
                              & " count" & Prior.Occurrences'Image & " since " & Image (Prior.First)
                              & " fresh report " & Events.Reported
+                               (Incident_Dir, Prior, Input_Key (N, Source),
+                                Report_Hash (Root (N) & "/coverage/gcov-summary.txt"))'Image);
+                        Log ("verified preparation successor " & Events.Progressed
                                (Incident_Dir, Prior, Input_Key (N, Source),
                                 Report_Hash (Root (N) & "/coverage/gcov-summary.txt"))'Image);
                      end if;

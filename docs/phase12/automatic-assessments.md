@@ -223,7 +223,33 @@ coincide when timers fire together. Both drivers invoke the private Phase 12
 launcher. Adding systemd PrivateTmp to either driver blocked bubblewrap on
 the enrolled host.
 
+## Coverage selection
+
+Each preparation tick checks eligibility before comparing project sizes. The
+previous gcov inventory supplies the estimated line count. A project with
+no usable estimate gets an early discovery turn. The smallest eligible
+project goes first, with the rotating cursor breaking ties. The driver
+persists one served bit per project in `coverage-served` before collection.
+When all currently eligible projects have had a turn, a new round starts.
+A failed small project cannot keep a continuously ready large one waiting.
+Exclusion for active work, probe priority and all report checks still apply.
+
 ## Recovery observations
+
+Preparation records the intended report digest before publication. If the
+process stops after the final rename, the next signed assessment can recover
+the receipt only after checking the on-disk report, source and stability
+requirements. The original signed job is linked to the active incident and
+report. Its completion requires verified work, the matching completion event
+and a measured run for the same project. `--check` reports the fresh report
+and the verified successor separately. A verified assessment may still
+contain violations and does not establish that a repair was integrated.
+
+The independent watch tracks when it first observed each distinct verified
+assessment job. Replaying a journal message cannot reset its age. A new
+observer reports the age as unavailable until it sees a verified assessment.
+Capacity waits, missing assessments, completed collections and publication
+checks that selected no work do not reset this clock.
 
 The preparation driver records immutable incident events and an atomic
 head per project in the automatic spool. A changed source, toolchain or

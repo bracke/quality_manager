@@ -63,6 +63,37 @@ begin
       when I.Invalid => null;
    end;
    Assert (not J.Reported (Dir, Again, Inputs, Evidence), "failure is not a report");
+   declare
+      Job : constant String := I.Identity ("signed job");
+      Work : constant String := I.Identity ("work");
+   begin
+      J.Follow (Dir, Parent, Inputs, Evidence, Job);
+      Assert (not J.Following (Dir, Parent, Inputs, Evidence, Job), "unpublished report followed");
+      J.Stage_Report (Dir, Parent, Inputs, Evidence);
+      Assert (not J.Reported (Dir, Again, Inputs, Evidence), "staging alone claimed publication");
+      J.Follow (Dir, Parent, Inputs, I.Identity ("stale"), Job);
+      Assert (not J.Following (Dir, Parent, Inputs, Evidence, Job), "stale report followed");
+      J.Follow (Dir, Parent, Inputs, Evidence, Job);
+      Assert (J.Following (Dir, Parent, Inputs, Evidence, Job)
+              and then not J.Progressed (Dir, Again, Inputs, Evidence), "dispatch counted as verified");
+      begin
+         J.Record_Progress (Dir, Parent, Inputs, Evidence, I.Identity ("other"), Work, 79);
+         Assert (False, "unrelated dispatch accepted");
+      exception
+         when I.Invalid => null;
+      end;
+      J.Record_Progress (Dir, Parent, Inputs, Evidence, Job, Work, 79);
+      J.Record_Progress (Dir, Parent, Inputs, Evidence, Job, Work, 79);
+      Assert (J.Progressed (Dir, J.Load (Dir, Parent), Inputs, Evidence)
+              and then not J.Progressed (Dir, Again, I.Identity ("changed"), Evidence),
+              "verified successor missing or incorrectly reused");
+      begin
+         J.Record_Progress (Dir, Parent, Inputs, Evidence, Job, Work, 80);
+         Assert (False, "verified assessment replaced");
+      exception
+         when I.Invalid => null;
+      end;
+   end;
    J.Record_Report (Dir, Parent, Inputs, Evidence);
    Assert (J.Reported (Dir, Again, Inputs, Evidence)
            and then not J.Reported (Dir, Again, I.Identity ("different"), Evidence), "bound report");
@@ -76,5 +107,14 @@ begin
       Assert (J.Load (Dir, Parent) = Changed and then Changed.Occurrences = 1
               and then I.Next_Action (Changed) = I.Reconcile, "distinct health and inbox incidents");
    end loop;
+   begin
+      Assert (J.Last_Verification (Dir) = 0, "unknown progress reported as observed");
+      J.Observe_Verification (Dir, Parent, 100);
+      J.Observe_Verification (Dir, Parent, 200);
+      J.Observe_Verification (Dir, Inputs, 90);
+      Assert (J.Last_Verification (Dir) = 100, "replay or old observation changed progress");
+      J.Observe_Verification (Dir, Evidence, 150);
+      Assert (J.Last_Verification (Dir) = 150, "new independent progress was not retained");
+   end;
    Ada.Directories.Delete_Tree (Dir);
 end Test_Incidents;

@@ -1,4 +1,6 @@
+with Ada.Calendar.Conversions;
 with Ada.Command_Line;
+with Quality_Manager.Production;
 with Ada.Directories;
 with Ada.Environment_Variables;
 with Ada.Exceptions;
@@ -34,6 +36,15 @@ procedure QM_Recovery_Watch is
       Start : constant Natural := Ada.Strings.Fixed.Index (Msg, " project ");
       Last : constant Natural := Ada.Strings.Fixed.Index (Msg, " source ");
    begin
+      if Msg in "Blocked: defer for available memory" | "Waiting for available memory before repair planning" then
+         return " memory";
+      elsif Msg = "Blocked: defer for outstanding reservations" then return " reservations";
+      elsif Msg = "Blocked: defer for workspace disk space" then return " disk";
+      elsif Starts (Msg, "project ") and then Msg'Length > 10 and then Msg (Msg'First + 8) in '1' .. '5'
+        and then Starts (Msg (Msg'First + 9 .. Msg'Last), " waiting for ")
+      then
+         return " project " & Msg (Msg'First + 8);
+      end if;
       if Starts (Msg, "incident ") and then Start = Msg'First + 73
         and then Last = Start + 10 and then Msg'Last >= Last + 24
         and then Msg (Last - 1) in '1' .. '5'
@@ -60,6 +71,10 @@ procedure QM_Recovery_Watch is
       elsif Msg = "Blocked: cannot publish repair checkpoint" then return I.Process_Failure;
       elsif Has ("missing model peak RSS") or else Has ("MISSING_MEASUREMENT") or else Has ("INVALID_MEASUREMENT")
       then return I.Measurement_Failure;
+      elsif Msg in "Blocked: defer for available memory" | "Blocked: defer for outstanding reservations"
+        | "Blocked: defer for workspace disk space" | "Waiting for available memory before repair planning"
+        | "coverage deferred for pending assessment export or repair probe"
+        or else Has ("waiting for its signed repair") then return I.Resource_Wait;
       elsif Has ("workspace busy") or else Has ("WORKSPACE_BUSY") or else Has ("signed repairs are pending")
       then return I.Resource_Wait;
       elsif Has ("current source assessment") or else Has ("current assessment") or else Has ("waiting for independent")
@@ -71,8 +86,12 @@ procedure QM_Recovery_Watch is
       end if;
    end Classify;
 
+   function Verified (Msg : String) return Boolean is
+     (Starts (Msg, "verified ") and then Msg'Length = 73
+      and then Quality_Manager.Production.Hex (Msg (Msg'First + 9 .. Msg'Last)));
+
    function Progress (Msg : String) return Boolean is
-     (Starts (Msg, "verified ") or else Starts (Msg, "refreshed coverage for project ")
+     (Verified (Msg) or else Starts (Msg, "refreshed coverage for project ")
       or else Starts (Msg, "Independent qualification retained") or else Starts (Msg, "Integrated "));
 
    function Query (Cursor : String) return String is
@@ -102,7 +121,7 @@ procedure QM_Recovery_Watch is
       Add ("--grep=^(incident [0-9a-f]{64} project |"
            & "Blocked:|FAIL |raised |waiting for |Waiting for |workspace busy|deferring assessment"
            & "|project [0-9]+ waiting for|verified |refreshed coverage for project |Independent qualification retained"
-           & "|Integrated |coordinator health unverified)");
+           & "|coverage deferred for pending assessment|Integrated |coordinator health unverified)");
       if Cursor = "" then
          Add ("--since=-1hour");
       else
@@ -144,7 +163,15 @@ procedure QM_Recovery_Watch is
          if not Starts (Unit, "quality-manager-") and then not Starts (Unit, "improve-coverage-") then
             raise I.Invalid;
          end if;
-         if Progress (Message) then
+         if Message = "Waiting for exact audit publication approval" then
+            --  No matching work was selected. Already published tasks also take this path.
+            null;
+         elsif Verified (Message) and then Unit = "quality-manager-automatic.service" then
+            J.Observe_Verification (Directory, Message (Message'First + 9 .. Message'Last), At_Time);
+            Log ("verified assessment observed at" & At_Time'Image);
+         elsif Starts (Message, "verified preparation successor project") then
+            Log ("linked assessment evidence=" & Hash (Message));
+         elsif Progress (Message) then
             Log ("progress " & Unit & " at" & At_Time'Image & " evidence=" & Hash (Message));
          else
             declare
@@ -180,11 +207,27 @@ procedure QM_Recovery_Watch is
          Consume (Directory, Data (First .. Last - 1));
          First := Last + 1;
       end loop;
+      declare
+         Last_Verified : constant I.Seconds := J.Last_Verification (Directory);
+         Now : constant I.Seconds := I.Seconds (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
+      begin
+         if Last_Verified = 0 or else Now < Last_Verified then
+            Log ("verified assessment age unavailable");
+         else
+            Log ("seconds since last verified assessment" & I.Seconds'Image (Now - Last_Verified));
+         end if;
+      end;
    end Poll;
 begin
    C.Set_Exit_Status (C.Failure);
    if C.Argument_Count = 1 and then C.Argument (1) = "--self-test" then
-      if Classify ("incident " & String'(1 .. 64 => 'a') & " project 1 source 72b6616b61816c29"
+      if Classify ("Blocked: defer for available memory") /= I.Resource_Wait
+        or else Classify ("Waiting for available memory before repair planning") /= I.Resource_Wait
+        or else Subject ("Blocked: defer for available memory") =
+          Subject ("Blocked: defer for outstanding reservations")
+        or else Subject ("project 1 waiting for coverage") = Subject ("project 3 waiting for coverage")
+        or else Verified ("verified preparation successor FALSE") or else not Verified ("verified " & Hash ("job"))
+        or else Classify ("incident " & String'(1 .. 64 => 'a') & " project 1 source 72b6616b61816c29"
                    & " PREREQUISITE_TEST occurrences 2") /= I.Prerequisite_Test
         or else Classify ("Blocked: health evidence too old") /= I.Measurement_Failure
         or else Classify ("Blocked: pending notifications") /= I.Pending_Notifications
