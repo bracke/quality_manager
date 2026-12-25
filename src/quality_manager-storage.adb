@@ -601,7 +601,8 @@ package body Quality_Manager.Storage is
       Lease_Generation, Now : Interfaces.Unsigned_64;
       Cause : String;
       Result : out Operation_Result;
-      Permit : access constant Correction_Permit := null) is separate;
+      Permit : access constant Correction_Permit := null;
+      Restart_Verification : Boolean := False) is separate;
 
    procedure Read_Candidate
      (Item : in out Store;

@@ -61,7 +61,10 @@ begin
    Subject.Work_Digest := To_Unbounded_String (C.Work_Digest (To_String (Stored.Payload)));
    Subject.Native := Value.Native;
    Subject.Native.Operation_Id := To_Unbounded_String (D.Operation_Name (Op));
-   S.Acquire_Exclusive_Lease (Local, Resource ("project-execution:"), "repair-owner", Now, Now + 900, Epoch, Result);
+   S.Acquire_Exclusive_Lease
+     (Local, Resource ("project-execution:"), "repair-owner", Now,
+      (if Regression then Interfaces.Unsigned_64 (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)) + 2
+       else Now + 900), Epoch, Result);
    Move_Correction (Executing, Awaiting_Candidate);
    Subject.Candidate_Id := Digest ("rejected");
    Subject.Manifest_Digest := Digest ("manifest");
@@ -70,6 +73,36 @@ begin
    Move_Correction (Awaiting_Candidate, Candidate_Assessing);
    Subject.Assessment_Run := 123;
    Move_Correction (Candidate_Assessing, Candidate_Verifying);
+   if Regression then
+      declare
+         Saved : aliased S.Candidate_Fence;
+         procedure Restart (Owner : String; At_Time : Interfaces.Unsigned_64) is
+         begin
+            S.Advance_Candidate
+              (Local, Subject, Candidate_Verifying, Candidate_Verifying, Revision, Owner, Epoch + 1,
+               At_Time, "restart verification", Result, Restart_Verification => True);
+         end Restart;
+      begin
+         Restart ("repair-owner", Now + 3_600);
+         Assert (Result.Kind /= Success, "caller time cannot expire a live lease");
+         delay 2.2;
+         Restart ("wrong-owner", Now);
+         Assert (Result.Kind /= Success, "another owner cannot replace the verification lease");
+         Subject.Assessment_Run := 124;
+         Restart ("repair-owner", Now);
+         Assert (Result.Kind /= Success, "recovery cannot change the measured subject");
+         Subject.Assessment_Run := 123;
+         Restart ("repair-owner", Now);
+         Assert (Result.Kind = Success, "expired verification recovery " & Message (Result));
+         Revision := Revision + 1;
+         Epoch := Epoch + 1;
+         S.Read_Candidate (Local, Key, Previous, Result, Saved'Access);
+         Assert (Result.Kind = Success and then Saved.Generation = Epoch
+                 and then C.Encode (Previous) = C.Encode (Subject), "new epoch records identical evidence");
+         Restart ("repair-owner", Now);
+         Assert (Result.Kind /= Success, "fresh ownership cannot be replaced");
+      end;
+   end if;
    Subject.Preliminary_Report := "preliminary-candidate-sha256-v1:" & Digest ("preliminary");
    for Gate in Q.Gate_Kind loop
       Gates (Gate) :=

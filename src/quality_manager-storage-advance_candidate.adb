@@ -14,7 +14,8 @@ procedure Advance_Candidate
    Lease_Generation, Now : Interfaces.Unsigned_64;
    Cause : String;
    Result : out Operation_Result;
-   Permit : access constant Correction_Permit := null) is
+   Permit : access constant Correction_Permit := null;
+   Restart_Verification : Boolean := False) is
    use Quality_Manager.Model;
    use Quality_Manager.Identities;
    Guard : Serialization (Item.Gate'Access);
@@ -199,6 +200,26 @@ procedure Advance_Candidate
       Checked_Now := Interfaces.Unsigned_64'Max
         (Now, Interfaces.Unsigned_64 (Long_Long_Integer'Max
           (0, Long_Long_Integer (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock)))));
+      if Restart_Verification then
+         --  A caller-supplied future time cannot expire a live lease. Compare
+         --  and replace the old epoch inside the candidate event transaction.
+         declare
+            Actual : constant Interfaces.Unsigned_64 :=
+              Interfaces.Unsigned_64 (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
+         begin
+            if Lease.Kind /= Lease_Record or else To_String (Lease.State) /= Lease_Owner
+              or else Lease.Generation = 0 or else Lease.Generation + 1 /= Lease_Generation
+              or else Lease_Generation > Interfaces.Unsigned_64 (Interfaces.Integer_64'Last)
+              or else Interfaces.Unsigned_64'Value (To_String (Lease.Payload)) not in 1 .. Actual
+              or else Now > Actual
+            then
+               Reject (Authorization_Required, "verification lease is not reclaimable", "qm.candidate.reclaim");
+               return;
+            end if;
+            Lease.Generation := Lease_Generation;
+            Lease.Payload := To_Unbounded_String (Interfaces.Unsigned_64'Image (Actual + 1_800));
+         end;
+      end if;
       if Lease.Kind /= Lease_Record or else To_String (Lease.State) /= Lease_Owner
         or else Lease.Generation /= Lease_Generation
         or else Interfaces.Unsigned_64'Value (To_String (Lease.Payload)) <= Checked_Now
@@ -277,7 +298,9 @@ procedure Advance_Candidate
          if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
          Quality_Manager.Candidates.Decode (To_String (Previous_Payload), Previous, Result);
          if Result.Kind /= Success then Database.Transactions.Rollback (Tx); return; end if;
-         if not Quality_Manager.Candidates.Preserves (Previous, Value) then
+         if (Restart_Verification and then Previous_Payload /= Payload)
+           or else not Quality_Manager.Candidates.Preserves (Previous, Value)
+         then
             Reject (Integrity_Error, "established candidate evidence changed", "qm.candidate.substitution");
             return;
          end if;
@@ -344,6 +367,9 @@ procedure Advance_Candidate
          Status := (if New_Candidate then Entity_Tables.Insert (Tx, Item.DB, Item.Table, Candidate)
                     else Entity_Tables.Update (Tx, Item.DB, Item.Table, Candidate));
       end if;
+      if Database.Status.Is_Ok (Status) and then Restart_Verification then
+         Status := Entity_Tables.Update (Tx, Item.DB, Item.Table, Lease);
+      end if;
       if Database.Status.Is_Ok (Status) and then Retiring and then Permit /= null and then Permit.Authorized then
          --  A new supervised job has its own owner. Release only this exact live fence in the same commit.
          Lease.Payload := To_Unbounded_String (Interfaces.Unsigned_64'Image (0));
@@ -373,8 +399,15 @@ begin
       Result := Make_Result (Authorization_Required, "repair requires independent rejection", "qm.candidate.repair");
       return;
    end if;
-   Result := Quality_Manager.Transitions.Validate (Expected_State, New_State);
-   if Result.Kind /= Success then return; end if;
+   if Restart_Verification then
+      if Expected_State /= Candidate_Verifying or else New_State /= Expected_State or else Permit /= null then
+         Result := Make_Result (Invalid_Request, "only pending verification may restart", "qm.candidate.phase");
+         return;
+      end if;
+   else
+      Result := Quality_Manager.Transitions.Validate (Expected_State, New_State);
+      if Result.Kind /= Success then return; end if;
+   end if;
    Result := Quality_Manager.Candidates.Validate (Value, New_State);
    if Result.Kind /= Success then return; end if;
    if Lease_Owner = "" or else Lease_Generation = 0 or else Cause'Length not in 1 .. 1_024

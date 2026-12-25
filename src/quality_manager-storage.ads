@@ -228,9 +228,11 @@ package Quality_Manager.Storage is
       Lease_Generation, Now : Interfaces.Unsigned_64;
       Cause : String;
       Result : out Quality_Manager.Results.Operation_Result;
-      Permit : access constant Correction_Permit := null);
+      Permit : access constant Correction_Permit := null;
+      Restart_Verification : Boolean := False);
    --  Atomically fence, validate and retain candidate progress, work state and immutable history.
    --  Blocked -> Queued preserves the original evidence and attempt journal.
+   --  @param Restart_Verification Record a new ownership epoch after expiry for identical measured evidence.
    --  @param Permit Required for a rejected export after native reset. Ordinary callers leave this absent.
    --  @param Item Writable store.
    --  @param Value Exact monotonically extended evidence.
