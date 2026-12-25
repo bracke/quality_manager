@@ -1192,6 +1192,12 @@ procedure QM_Automatic_Assessment is
       and then Event.State = "EXECUTING->NEEDS_INTERVENTION"
       and then Event.Payload = "cause=assessment heartbeat lost ownership" & ASCII.LF & "evidence=");
 
+   function Refused_Open (Event : S.Stored_Entity) return Boolean is
+     (Event.Kind = S.Event_Record and then Event.Terminal
+      and then Event.State = "EXECUTING->NEEDS_INTERVENTION"
+      and then Event.Payload = "cause=open database: database file is locked by another process"
+        & ASCII.LF & "evidence=");
+
    --  Only an exact signed reconciliation receipt permits release of a failed
    --  job's original reservation. Unknown worker outcomes retain their fence.
    procedure Resolve
@@ -1363,6 +1369,7 @@ procedure QM_Automatic_Assessment is
          Id : AO.Operation_Id;
          Worker : AO.Worker_Id;
          Head : Ops.Snapshot;
+         Refused : Boolean;
       begin
          S.Decoding.Decode_Work (Row, Assessment, Status);
          Check (Status);
@@ -1373,7 +1380,8 @@ procedure QM_Automatic_Assessment is
          Need ((not Cycle.Terminal and then Cycle.State = "QUEUED")
                or else (Cycle.Terminal and then Cycle.State = "VERIFIED"), "unexpected assessment cycle");
          Read_Row ("event:" & Work & ":maintenance:blocked");
-         Need (Lost_Heartbeat (Row), "intervention requires review");
+         Refused := Refused_Open (Row);
+         Need (Refused or else Lost_Heartbeat (Row), "intervention requires review");
          Read_Row ("capacity:" & Job);
          Need (Row.Kind = S.Lease_Record and then Row.Terminal and then Idle, "assessment still active");
          S.Read_Operation_Binding (DB, I.Operation_Identity ("maintenance-assessment", Work),
@@ -1388,6 +1396,53 @@ procedure QM_Automatic_Assessment is
             Need (AO.Parse_Operation_Id (Doc.As_String (Doc.Member (Request, "operation")), Id)
                   and then AO.Parse_Worker_Id ("qm-recovery-" & Job (1 .. 16), Worker), "invalid recovery identity");
          end;
+         if Refused then
+            --  Never infer absence from the diagnostic. Bind the original
+            --  signed request to an invoking journal and inspect the owner
+            --  while the coordinator and producer both exclude writers.
+            declare
+               Folder : constant String := Spool & Job;
+               Op : constant String := Trim (I.Operation_Identity ("maintenance-assessment", Work)'Image);
+               Caller : constant String := "qm:" & S.Identity (DB) & ":assessment:" & Op;
+               Prefix : constant String := "kind=authoritative-assessment-v2" & ASCII.LF & "intent=";
+               First : constant Positive := Prefix'Length + 1;
+            begin
+               Need (Item.Original = Item.Latest and then Item.Resumptions = 0
+                     and then Row.Generation = 1 and then not F.Exists (Queue & "grant")
+                     and then not F.Exists (Queue & "intent.json"), "unresolved assessment handoff");
+               A.Verify_Exact (Folder & "/grant", Key ("pub"), Setting ("operator"), Job, Status);
+               Check (Status);
+               Verify_Request (N, Read (Folder & "/request.json"), Read (Folder & "/grant"),
+                               T (Item.Source), "", 0, 0, Archived => True);
+               Read_Row ("journal:" & Op);
+               Need (Row.Kind = S.Journal_Record and then Row.State = "INVOKING" and then not Row.Terminal
+                     and then Index (Row.Payload, Prefix) = 1 and then Length (Row.Payload) >= First + 64
+                     and then Element (Row.Payload, First + 64) = ASCII.LF
+                     and then Hex (Slice (Row.Payload, First, First + 63))
+                     and then O.Matches
+                       (Binding, Assessment.Project, Caller, "qm:" & Op & ":" & Slice (Row.Payload, First, First + 63),
+                        T (Item.Source), Setting ("quality_policy"), Setting ("toolchain")),
+                     "unconfirmed producer invocation");
+               AQ.Open (Store, State & "/quality.db", Create_If_Missing => False);
+               begin
+                  Need (Ops.Database_Identity (Store) = Setting ("quality_id"), "quality database changed");
+                  Head := Ops.Lookup (Store, Id);
+                  Need (not Head.Found and then Idle, "producer operation exists or worker active");
+                  if not Cycle.Terminal then
+                     S.Complete_Cycle
+                       (DB, "cycle:" & Job, Quality_Manager.Model.Queued, "event:" & Job & ":maintenance:completed",
+                        "maintenance coordination pass completed", "work:" & Work & ":NEEDS_INTERVENTION", Status);
+                     Check (Status);
+                  end if;
+               exception
+                  when others => AQ.Close (Store); raise;
+               end;
+               AQ.Close (Store);
+               Schedule_Retry (Item, Clock);
+               Log ("confirmed absent operation after database lock, scheduled fresh assessment " & Job);
+               return;
+            end;
+         end if;
          AQ.Open (Store, State & "/quality.db", Create_If_Missing => False);
          begin
             Need (Ops.Database_Identity (Store) = Setting ("quality_id"), "quality database changed");
@@ -1979,7 +2034,12 @@ procedure QM_Automatic_Assessment is
       Event.Terminal := True;
       Event.State := B ("EXECUTING->NEEDS_INTERVENTION");
       Need (not Lost_Heartbeat (Event), "unrelated intervention accepted");
+      Event.Payload := B ("cause=open database: database file is locked by another process" & ASCII.LF & "evidence=");
+      Need (Refused_Open (Event) and then not Lost_Heartbeat (Event), "database lock not recognized");
+      Append (Event.Payload, "assessment:1");
+      Need (not Refused_Open (Event), "lock with producer evidence accepted");
       Event.Payload := B ("cause=assessment heartbeat lost ownership" & ASCII.LF & "evidence=");
+      Need (not Refused_Open (Event), "heartbeat mistaken for lock");
       Need (Lost_Heartbeat (Event), "expired heartbeat missed");
       Event.Terminal := False;
       Need (not Lost_Heartbeat (Event), "unfinished heartbeat event accepted");
