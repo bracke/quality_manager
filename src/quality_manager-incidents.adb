@@ -18,7 +18,14 @@ package body Quality_Manager.Incidents is
          when Workspace_Busy => return Resource_Wait;
          when Invalid_Measurement | Missing_Measurement => return Measurement_Failure;
          when Command_Failed =>
-            if Has ("entity key already has different content") then return Storage_Conflict;
+            --  Inventory failures belong to the measurement producer. A
+            --  complexity finding elsewhere cannot repair missing gcov notes.
+            if Has ("raised PROGRAM_ERROR : missing coverage object ")
+              or else Has ("raised PROGRAM_ERROR : ambiguous notes for ")
+              or else Has ("raised PROGRAM_ERROR : incomplete coverage for ")
+            then
+               return Measurement_Failure;
+            elsif Has ("entity key already has different content") then return Storage_Conflict;
             elsif Has ("waiting for current source assessment") then return Missing_Assessment;
             elsif Has ("FAIL ") or else Has ("coverage test failed") then return Prerequisite_Test;
             elsif Has ("compilation failed") or else Has ("gprbuild:") then return Build_Failure;

@@ -28,6 +28,13 @@ begin
    First := J.Load (Dir, Parent);
    Assert (I.Due (First, Parent, Inputs, 1), "new project");
    Assert (I.Classify (Output, Obs.Inspect (Output, False).Kind) = I.Prerequisite_Test, "test failure");
+   Output.Error_Output := To_Unbounded_String
+     (ASCII.LF & "raised PROGRAM_ERROR : missing coverage object improve-incident_planning" & ASCII.LF);
+   Assert (I.Classify (Output, Obs.Inspect (Output, False).Kind) = I.Measurement_Failure,
+           "missing gcov notes must not trigger unrelated source edits");
+   Changed := I.Observe (First, Parent, Inputs, Evidence, I.Preparation, I.Measurement_Failure, 10);
+   Changed := I.Observe (Changed, Parent, Inputs, Evidence, I.Preparation, I.Measurement_Failure, 80);
+   Assert (I.Next_Action (Changed) = I.Remeasure, "repeated inventory failures stay with the collector");
    Output.Timed_Out := True;
    Assert (I.Classify (Output, Obs.Inspect (Output, False).Kind) = I.Process_Failure, "transport takes precedence");
    First := I.Observe (First, Parent, Inputs, Evidence, I.Preparation, I.Prerequisite_Test, 10);
