@@ -197,6 +197,22 @@ Repeated reconciliations verify the archived grant and the live generation.
 Every dispatch requires a fresh signed request and current observations.
 The timer cannot sign remediation execution, integration or activation.
 
+## Signed plan refused before execution
+
+If the live plan differs from the signed assessment request, the driver
+checks the original expired signature and project binding. Only an initial
+dispatch with the exact plan refusal, no producer journal or measurement,
+a released first reservation, an idle worker and an empty handoff queue
+qualifies. A resumed operation or any other intervention stays on hold.
+
+The driver marks the old work superseded and closes its coordination cycle.
+It preserves the refusal event and can finish an interrupted retirement
+from its recorded receipt. The next assessment uses fresh coverage checks,
+observations and a new signed request. A changed source is immediately
+eligible. Unchanged sources follow the normal retry delay.
+Use `--inspect-stale PROFILE DIGEST PROJECT_NUMBER` to check eligibility
+without changing work or scheduler state.
+
 ## Stale planning recovery
 
 A completed assessment can still be waiting for planning when its source

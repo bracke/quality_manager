@@ -1201,6 +1201,16 @@ procedure QM_Automatic_Assessment is
                    (if Marker'Length = 144 and then Ada.Strings.Fixed.Index (Marker, Source & Coverage) = 1
                     then Ada_Quality.Operation_Inputs.Dependencies (Root (N)) else "")));
 
+   function Plan_Refusal (Event : S.Stored_Entity) return Boolean is
+     (Event.Kind = S.Event_Record and then Event.Terminal and then Event.Generation = 1
+      and then Event.State = "EXECUTING->NEEDS_INTERVENTION"
+      and then Event.Payload = "cause=signed assessment plan changed" & ASCII.LF & "evidence=");
+
+   function Initial_Dispatch (Event : S.Stored_Entity) return Boolean is
+     (Event.Kind = S.Event_Record and then Event.Terminal and then Event.Generation = 1
+      and then Event.State = "QUEUED->EXECUTING"
+      and then Event.Payload = "cause=authoritative assessment dispatched" & ASCII.LF & "evidence=");
+
    function Lost_Heartbeat (Event : S.Stored_Entity) return Boolean is
      (Event.Kind = S.Event_Record and then Event.Terminal
       and then Event.State = "EXECUTING->NEEDS_INTERVENTION"
@@ -1411,6 +1421,107 @@ procedure QM_Automatic_Assessment is
             raise;
       end Retire_Stale;
 
+      --  Execute_Assessment refuses a changed signed plan before Establish_Evidence.
+      --  Prove this was the original preflight, never a resumed or running operation.
+      procedure Retire_Refusal is
+         Folder : constant String := Spool & Job;
+         Owner : constant String := Hash ("plan-refusal/" & Job & "/" & Image (Clock));
+         Op : constant I.Operation_Id := I.Operation_Identity ("maintenance-assessment", Work);
+         Prefix : constant String := "event:" & Work & ":maintenance:";
+         Cause : constant String := "signed assessment refused before producer invocation";
+         Assessment : S.Schema.Work_Item;
+         Previous : constant S.Stored_Entity := Row;
+         Retired : constant Boolean := Row.State = "SUPERSEDED";
+         Fence : Seconds := 0;
+         Held : Boolean := False;
+
+         procedure Require_Absent (Name : String) is
+         begin
+            S.Read (DB, Name, Row, Status);
+            Need (Status.Kind = R.Not_Found, "cannot rule out producer activity " & Name);
+         end Require_Absent;
+      begin
+         Need (Item.Original = Item.Latest and then Item.Resumptions = 0
+               and then Previous.Kind = S.Work_Item_Record and then Previous.Terminal = Retired
+               and then (if Retired then Previous.Generation = 4
+                         else Previous.State = "NEEDS_INTERVENTION" and then Previous.Generation = 3),
+               "unexpected assessment history");
+         S.Decoding.Decode_Work (Previous, Assessment, Status);
+         Check (Status);
+         Need (Assessment.Work_Id = Work and then Assessment.Global_Remediation = "assessment:" & Job
+               and then Assessment.Project.Canonical_Path = Root (N)
+               and then Assessment.Project.Quality_Project_Id = N
+               and then Assessment.Project.Quality_Database_Id = Setting ("quality_id"), "plan refusal mismatch");
+         A.Verify_Exact (Folder & "/grant", Key ("pub"), Setting ("operator"), Job, Status);
+         Check (Status);
+         Verify_Request (N, Read (Folder & "/request.json"), Read (Folder & "/grant"),
+                         T (Item.Source), "", 0, 0, Archived => True);
+         if not Inspect_Only then
+            S.Acquire_Exclusive_Lease (DB, "active-coordinator", Owner, Clock, Clock + 300, Fence, Status);
+            Check (Status);
+            Held := True;
+         end if;
+         Read_Row (Work);
+         Need (Row.Generation = Previous.Generation and then Row.State = Previous.State
+               and then Row.Terminal = Previous.Terminal and then Row.Payload = Previous.Payload,
+               "assessment changed during recovery");
+         Read_Row (Prefix & "executing");
+         Need (Initial_Dispatch (Row), "not an initial assessment");
+         Read_Row (Prefix & "blocked");
+         Need (Plan_Refusal (Row), "different intervention");
+         Require_Absent ("journal:" & Trim (Op'Image));
+         Require_Absent (Prefix & "measured");
+         Read_Row ("capacity:" & Job);
+         Need (Row.Kind = S.Lease_Record and then Row.Terminal and then Row.Generation = 1
+               and then Idle and then not F.Exists (Queue & "grant") and then not F.Exists (Queue & "request.json")
+               and then not F.Exists (Queue & "intent.json"), "assessment handoff active");
+         Read_Row ("cycle:" & Job);
+         Need (Row.Kind = S.Cycle_Record and then
+               ((Row.State = "QUEUED" and then not Row.Terminal)
+                or else (Row.State = "VERIFIED" and then Row.Terminal)),
+               "unexpected assessment cycle");
+         Cycle := Row;
+         if Cycle.Terminal then
+            Read_Row ("event:" & Job & ":maintenance:completed");
+            Need (Row.Kind = S.Event_Record and then Row.Terminal and then Row.State = "QUEUED->VERIFIED"
+                  and then (Row.Payload = "cause=maintenance coordination pass completed" & ASCII.LF
+                            & "evidence=work:" & Work & ":NEEDS_INTERVENTION"
+                            or else (Retired and then Row.Payload = "cause=maintenance coordination pass completed"
+                                     & ASCII.LF & "evidence=work:" & Work & ":SUPERSEDED")),
+                  "different cycle outcome");
+         end if;
+         if Retired then
+            Read_Row (Prefix & "plan-refused");
+            Need (Row.Kind = S.Event_Record and then Row.Terminal and then Row.State = "NEEDS_INTERVENTION->SUPERSEDED"
+                  and then Row.Payload = "cause=" & Cause & ASCII.LF & "evidence=" & Job, "different retirement");
+         end if;
+         if Inspect_Only then
+            Log ("verified pre-dispatch plan refusal for " & Job);
+            return;
+         end if;
+         if not Retired then
+            S.Transition_Work
+              (DB, Work, Quality_Manager.Model.Needs_Intervention, Quality_Manager.Model.Superseded,
+               Prefix & "plan-refused", Cause, Job, Status);
+            Check (Status);
+         end if;
+         if not Cycle.Terminal then
+            S.Complete_Cycle
+              (DB, "cycle:" & Job, Quality_Manager.Model.Queued, "event:" & Job & ":maintenance:completed",
+               "maintenance coordination pass completed", "work:" & Work & ":SUPERSEDED", Status);
+            Check (Status);
+         end if;
+         S.Release_Lease (DB, "active-coordinator", Owner, Fence, Status);
+         Check (Status);
+         Held := False;
+         Schedule_Retry (Item, Clock);
+         Log ("superseded refused assessment " & Job & ", scheduling fresh plan for project" & N'Image);
+      exception
+         when others =>
+            if Held then S.Release_Lease (DB, "active-coordinator", Owner, Fence, Status); end if;
+            raise;
+      end Retire_Refusal;
+
       procedure Finish_Expired is
          package AQ renames Ada_Quality.Storage;
          package Ops renames AQ.Operations;
@@ -1434,6 +1545,11 @@ procedure QM_Automatic_Assessment is
          Need ((not Cycle.Terminal and then Cycle.State = "QUEUED")
                or else (Cycle.Terminal and then Cycle.State = "VERIFIED"), "unexpected assessment cycle");
          Read_Row ("event:" & Work & ":maintenance:blocked");
+         if Plan_Refusal (Row) then
+            Read_Row (Work);
+            Retire_Refusal;
+            return;
+         end if;
          Refused := Refused_Open (Row);
          Need (Refused or else Lost_Heartbeat (Row), "intervention requires review");
          Read_Row ("capacity:" & Job);
@@ -1581,10 +1697,14 @@ procedure QM_Automatic_Assessment is
       if Inspect_Only then
          Check (Status);
          Read_Row (Work);
-         Need (Cycle.Kind = S.Cycle_Record and then Cycle.State = "QUEUED" and then not Cycle.Terminal
-               and then Row.Kind = S.Work_Item_Record and then Row.State = "AWAITING_ASSESSMENT"
-               and then not Row.Terminal, "no pending planning step");
-         Retire_Stale (Ada_Quality.Checks.Source_Fingerprint (Root (N)));
+         if T (Row.State) in "NEEDS_INTERVENTION" | "SUPERSEDED" then
+            Retire_Refusal;
+         else
+            Need (Cycle.Kind = S.Cycle_Record and then Cycle.State = "QUEUED" and then not Cycle.Terminal
+                  and then Row.Kind = S.Work_Item_Record and then Row.State = "AWAITING_ASSESSMENT"
+                  and then not Row.Terminal, "no pending planning step");
+            Retire_Stale (Ada_Quality.Checks.Source_Fingerprint (Root (N)));
+         end if;
          S.Close (DB, Status);
          Check (Status);
          return;
@@ -1606,6 +1726,9 @@ procedure QM_Automatic_Assessment is
             Finish_Inconclusive;
          elsif Row.State = "NEEDS_INTERVENTION" then
             Finish_Expired;
+         elsif Row.State = "SUPERSEDED" then
+            --  Restart after committing the retirement but before saving progress.
+            Retire_Refusal;
          elsif Cycle.Terminal and then Cycle.State = "VERIFIED" then
             if Row.Terminal and then Row.State = "FAILED" then
                Release_Failure;
@@ -2161,6 +2284,20 @@ procedure QM_Automatic_Assessment is
       Event.Terminal := True;
       Event.State := B ("EXECUTING->NEEDS_INTERVENTION");
       Need (not Lost_Heartbeat (Event), "unrelated intervention accepted");
+      Event.Generation := 1;
+      Event.Payload := B ("cause=signed assessment plan changed" & ASCII.LF & "evidence=");
+      Need (Plan_Refusal (Event), "initial plan refusal missed");
+      Event.Terminal := False;
+      Need (not Plan_Refusal (Event), "unfinished refusal accepted");
+      Event.Terminal := True;
+      Append (Event.Payload, "assessment:1");
+      Need (not Plan_Refusal (Event), "refusal with producer evidence accepted");
+      Event.State := B ("QUEUED->EXECUTING");
+      Event.Payload := B ("cause=original assessment request resumed" & ASCII.LF & "evidence=");
+      Need (not Initial_Dispatch (Event), "resumed operation mistaken for fresh dispatch");
+      Event.Payload := B ("cause=authoritative assessment dispatched" & ASCII.LF & "evidence=");
+      Need (Initial_Dispatch (Event), "initial dispatch missed");
+      Event.State := B ("EXECUTING->NEEDS_INTERVENTION");
       Event.Payload := B ("cause=open database: database file is locked by another process" & ASCII.LF & "evidence=");
       Need (Refused_Open (Event) and then not Lost_Heartbeat (Event), "database lock not recognized");
       Append (Event.Payload, "assessment:1");
