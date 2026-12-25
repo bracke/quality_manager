@@ -34,7 +34,7 @@ config = { url = "https://github.com/bracke/config.git", commit = "70325b0e27c8d
 jsonlib = { url = "https://github.com/bracke/jsonlib.git", commit = "24a1b18a7be19bb65725d8114c4f069658ced614" }
 
 [[pins]]
-database = { url = "https://github.com/bracke/database.git", commit = "389445ab12edf3206dadae902907bb1e92475673" }
+database = { url = "https://github.com/bracke/database.git", commit = "7c90270453a75e7e9895bafaccbbc87bf3362175" }
 
 [[pins]]
 hostkit = { url = "https://github.com/bracke/hostkit.git", commit = "03a1a8409df863ad21660db5a2391fff0a39913e" }
