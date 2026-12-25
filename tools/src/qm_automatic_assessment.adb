@@ -465,7 +465,11 @@ procedure QM_Automatic_Assessment is
             "export differs from approved scope or expired");
    end Verify_Request;
 
-   function Observe (N : Positive; Job, Folder : String) return String is
+   function Recent (Stamp, Now : Seconds) return Boolean is
+     (Stamp > 0 and then Stamp <= Now and then Now - Stamp <= 5);
+
+   function Observe
+     (N : Positive; Job, Folder : String; Capacity_Sample : not null access function return U) return String is
       Doc : D.Document;
       procedure Text (Name, Value : String) is
       begin
@@ -508,15 +512,6 @@ procedure QM_Automatic_Assessment is
       Number ("schema_version", 1);
       Text ("root", Root (N));
       Text ("job", Job);
-      declare
-         task Sampler;
-         task body Sampler is
-         begin
-            Sample := B (Run (Tool ("capacity"), [B (Config), B ("local-observe"), B (Root (N)),
-                                                   B ("6442450944"), B ("2")]));
-         exception
-            when E : others => Log (Ada.Exceptions.Exception_Message (E));
-         end Sampler;
       begin
          --  A warm model can finish in one second. Start it midway through
          --  capacity sampling so it stays fresh until the sample is available.
@@ -528,6 +523,7 @@ procedure QM_Automatic_Assessment is
                           B ("--max-tokens"), B ("2")], 45));
          Oldest := Clock;
          Need (Trim (Line (T (Model))) = "2", "model probe failed");
+         Sample := Capacity_Sample.all;
          Cap := B (Run (Setting ("quality"), [B ("assessment-operation"), B ("capabilities")]));
          declare
             Reply : constant D.Document := Parse (T (Cap));
@@ -854,12 +850,74 @@ procedure QM_Automatic_Assessment is
          delay Duration (Wait);
       end;
       Need (Show ("MainPID") = T (PID) and then Clock < Expires, "worker changed before observation");
-      Sign (Folder & "/observations.json", Observe (N, Job, Folder));
-      Need (Show ("MainPID") = T (PID) and then Clock < Num (Parse (Data), "expires"), "worker changed");
-      Publish ("observations.json.sig");
-      Publish ("observations.json");
-      Publish ("request.json");
-      Log ("submitted " & Job);
+      declare
+         --  The installed assessment worker accepts one timestamp for all
+         --  components. Keep sampling while the model loads. A partial
+         --  interval is never published, even when the probe finishes early.
+         protected Samples is
+            procedure Put (Data : U);
+            entry Take (Data : out U);
+            procedure Stop;
+            function Done return Boolean;
+         private
+            Latest : U;
+            Ready, Stopped : Boolean := False;
+         end Samples;
+         protected body Samples is
+            procedure Put (Data : U) is
+            begin
+               Latest := Data;
+               Ready := True;
+            end Put;
+            entry Take (Data : out U) when Ready is
+            begin
+               Data := Latest;
+               Ready := False;
+            end Take;
+            procedure Stop is
+            begin
+               Stopped := True;
+            end Stop;
+            function Done return Boolean is (Stopped);
+         end Samples;
+         task Sampler;
+         task body Sampler is
+         begin
+            while not Samples.Done loop
+               declare
+                  Data : constant U := B (Run (Tool ("capacity"),
+                    [B (Config), B ("local-observe"), B (Root (N)), B ("6442450944"), B ("2")]));
+               begin
+                  Samples.Put (Data);
+               end;
+            end loop;
+         exception
+            when E : others =>
+               Log (Ada.Exceptions.Exception_Message (E));
+               Samples.Put (Null_Unbounded_String);
+         end Sampler;
+         function Current_Sample return U is
+            Value : U;
+         begin
+            Samples.Take (Value);
+            if Length (Value) > 0 and then not Recent (Num (Parse (T (Value)), "observed"), Clock) then
+               Samples.Take (Value);
+            end if;
+            Samples.Stop;
+            return Value;
+         end Current_Sample;
+      begin
+         Sign (Folder & "/observations.json", Observe (N, Job, Folder, Current_Sample'Access));
+         Need (Show ("MainPID") = T (PID) and then Clock < Num (Parse (Data), "expires"), "worker changed");
+         Publish ("observations.json.sig");
+         Publish ("observations.json");
+         Publish ("request.json");
+         Log ("submitted " & Job);
+      exception
+         when others =>
+            Samples.Stop;
+            raise;
+      end;
       if C.Argument (1) = "--parallel" then F.Delete_File (Handoff & "exporting"); end if;
       if C.Argument (1) = "--parallel" then delay 5.0; end if;
       while Show ("MainPID") = T (PID) loop
@@ -1994,6 +2052,8 @@ procedure QM_Automatic_Assessment is
          Journal.Terminal := False;
          Need (not Preflight_Closed (Journal, Aborted, Event, Proof, "receipt"), "open preflight journal");
       end;
+      Need (Recent (95, 100) and then not Recent (94, 100) and then not Recent (101, 100)
+            and then not Recent (0, 1), "capacity observation selection");
       Item.Original := B (Hash ("original"));
       Item.Latest := B (Hash ("reconciliation"));
       for N in 1 .. 12 loop
