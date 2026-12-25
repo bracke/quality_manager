@@ -877,6 +877,21 @@ procedure QM_Automatic_Assessment is
       Await_Quiet_Worker;
    end Submit;
 
+   function Same_Reservation (Project : S.Stored_Entity; Holder, Deadline : String) return Boolean is
+     (Project.Kind = S.Lease_Record and then not Project.Terminal and then Project.Generation = 1
+      and then Hex (Holder) and then Project.State = Holder and then Seconds'Value (Deadline) > 0
+      and then (Project.Payload = Deadline or else Project.Payload = Seconds'Image (0)));
+
+   function Preflight_Closed
+     (Journal, Aborted, Event : S.Stored_Entity; Proof, Receipt : String) return Boolean is
+     (Hex (Proof) and then Journal.Kind = S.Journal_Record and then Journal.Terminal and then Journal.State = "ABORTED"
+      and then Tail (Journal.Payload, Receipt'Length) = Receipt
+      and then Journal.Internal_Id < Aborted.Internal_Id and then Aborted.Internal_Id < Event.Internal_Id
+      and then Aborted.Kind = S.Event_Record and then Aborted.Terminal and then Aborted.State = "EXECUTING->QUEUED"
+      and then Aborted.Payload = "cause=native preflight failed before invocation" & ASCII.LF & "evidence=" & Proof
+      and then Event.Kind = S.Event_Record and then Event.Terminal and then Event.State = "QUEUED->SUPERSEDED"
+      and then Event.Payload = "cause=reassess after native model enrollment" & ASCII.LF & "evidence=" & Proof);
+
    function Completed (Event : S.Stored_Entity; Work, Outcome : String) return Boolean is
      (Outcome in "VERIFIED" | "FAILED"
       and then Event.Kind = S.Event_Record and then Event.Terminal and then Event.State = "QUEUED->VERIFIED"
@@ -908,6 +923,100 @@ procedure QM_Automatic_Assessment is
          end loop;
          return False;
       end Confirmed;
+      procedure Rejected_Repair (Lease : S.Stored_Entity; Job : String) is
+         Rows : S.Entity_Vectors.Vector;
+         Work : S.Schema.Work_Item;
+         Project, Event, Abort_Event, Journal : S.Stored_Entity;
+         Map : S.Schema.Dispatch;
+         Pos : Positive := 1;
+         Holder : constant String := Frames.Take (T (Lease.Payload), Pos);
+         Deadline : constant String := Frames.Take (T (Lease.Payload), Pos);
+         Fence : Seconds := Lease.Generation;
+         Binding : U;
+
+         function Found (Key : String; Row : out S.Stored_Entity) return Boolean is
+         begin
+            S.Read (DB, Key, Row, Status);
+            if Status.Kind = R.Not_Found then return False; end if;
+            Check (Status);
+            return True;
+         end Found;
+
+         procedure Match (N : Positive) is
+            Id : constant String := T (Work.Work_Id);
+            Key : constant String := "project-execution:" & I.Canonical_Digest
+              ([I.Text_Value (T (Work.Project.Quality_Database_Id)), I.Number_Value (Seconds (N)),
+                I.Text_Value (Root (N))]);
+            Model : constant String := Hash
+              (Setting ("model") & ASCII.LF & Setting ("native" & Trim (N'Image)) & ASCII.LF
+               & T (Work.Planned_Source_Fingerprint));
+            Plan : U;
+         begin
+            if not Found ("event:" & Id & ":model-enrolled", Event)
+              or else not Found ("event:" & Id & ":preflight-aborted", Abort_Event)
+              or else not Found ("lease:" & Key, Project)
+              or else not Same_Reservation (Project, Holder, Deadline)
+              or else Project.Internal_Id <= Lease.Internal_Id or else Project.Internal_Id >= Abort_Event.Internal_Id
+            then return; end if;
+            Frames.Put (Plan, "local-observe");
+            Frames.Put (Plan, Root (N));
+            Frames.Put (Plan, Model);
+            Frames.Put (Plan, "AGENT");
+            if Binding /= Hash (T (Plan))
+            then return; end if;
+            S.Decoding.Read_Active_Dispatch (DB, T (Work.Global_Remediation), Map, Status);
+            Check (Status);
+            if not Map.Active or else Map.Work_Id /= Work.Work_Id then return; end if;
+            declare
+               Op : constant I.Operation_Id := I.Operation_Identity
+                 ("model-runner-execution", I.Execution_Identity (T (Map.Dispatch_Id), 1));
+               Proof : constant String := T (Tail (Event.Payload, 64));
+               Receipt : constant String := ASCII.LF & "external_id=qm-execution-" & Trim (Op'Image)
+                 & ASCII.LF & "diagnostic=" & Proof;
+            begin
+               if not Found ("journal:" & Trim (Op'Image), Journal)
+                 or else not Preflight_Closed (Journal, Abort_Event, Event, Proof, Receipt)
+                 or else Journal.Internal_Id <= Project.Internal_Id
+               then return; end if;
+            end;
+            Need (Idle and then not F.Exists (Queue & "grant") and then not F.Exists (Queue & "intent.json")
+                  and then not F.Exists (Queue & "request.json"), "assessment handoff active");
+            --  The coordinator flock fences new scheduling. Release the project
+            --  first so an interrupted cleanup can resume with its zero deadline.
+            if Project.Payload = Deadline and then Seconds'Value (Deadline) > Clock then
+               S.Capacity_Lease (DB, S.Check_Capacity, Job, Holder, Seconds'Value (Deadline), Fence, Status);
+               Check (Status);
+               S.Release_Lease (DB, Key, Holder, Project.Generation, Status);
+               Check (Status);
+            end if;
+            S.Capacity_Lease (DB, S.Release_Capacity, Job, Holder, Seconds'Value (Deadline), Fence, Status);
+            Check (Status);
+            Log ("released rejected preflight reservation " & Job);
+         end Match;
+      begin
+         for Budget in 1 .. 3 loop
+            declare
+               Raw : constant String := Frames.Take (T (Lease.Payload), Pos);
+            begin
+               if Seconds'Value (Raw) = 0 and then Budget /= 2 then return; end if;
+            end;
+         end loop;
+         Binding := B (Frames.Take (T (Lease.Payload), Pos));
+         if Pos <= Length (Lease.Payload) or else not Hex (T (Binding)) then return; end if;
+         S.List (DB, S.Work_Item_Record, Rows, 100_000, Status);
+         Check (Status);
+         Need (Natural (Rows.Length) < 100_000, "incomplete preflight history");
+         for Row of Rows loop
+            if Row.Terminal and then Row.State = "SUPERSEDED" then
+               S.Decoding.Decode_Work (Row, Work, Status);
+               Check (Status);
+               if Work.Project.Quality_Database_Id = Setting ("quality_id")
+                 and then Work.Project.Quality_Project_Id in 1 .. 5
+                 and then Work.Project.Canonical_Path = Root (Work.Project.Quality_Project_Id)
+               then Match (Work.Project.Quality_Project_Id); end if;
+            end if;
+         end loop;
+      end Rejected_Repair;
       procedure Inspect (Lease : S.Stored_Entity; Job : String) is
          Work : constant String := Work_Id (Job);
          Cycle, Row, Event : S.Stored_Entity;
@@ -916,7 +1025,10 @@ procedure QM_Automatic_Assessment is
          Fence : Seconds := Lease.Generation;
       begin
          S.Read (DB, "cycle:" & Job, Cycle, Status);
-         if Status.Kind = R.Not_Found then return; end if;
+         if Status.Kind = R.Not_Found then
+            if not F.Exists (Queue & "grant") then Rejected_Repair (Lease, Job); end if;
+            return;
+         end if;
          Check (Status);
          if Cycle.Kind /= S.Cycle_Record or else not Cycle.Terminal or else Cycle.State /= "VERIFIED" then
             return;
@@ -1854,6 +1966,33 @@ procedure QM_Automatic_Assessment is
          Need (Decode (Encode (Test)) = Test, "lost enrollment event on restart");
          Schedule_Retry (Test, 100);
          Need (Decode (Encode (Test)) = Test, "lost enrollment event during backoff");
+      end;
+      declare
+         Holder : constant String := Hash ("owner");
+         Proof : constant String := Hash ("proof");
+         Lease, Journal, Aborted, Event : S.Stored_Entity;
+      begin
+         Lease.Kind := S.Lease_Record;
+         Lease.State := B (Holder);
+         Lease.Payload := B (" 200");
+         Lease.Generation := 1;
+         Need (Same_Reservation (Lease, Holder, " 200")
+               and then not Same_Reservation (Lease, Hash ("other"), " 200")
+               and then not Same_Reservation (Lease, Holder, " 201"), "preflight reservation mismatch");
+         Lease.Payload := B (" 0");
+         Need (Same_Reservation (Lease, Holder, " 200"), "interrupted preflight cleanup");
+         Lease.Generation := 2;
+         Need (not Same_Reservation (Lease, Holder, " 200"), "replacement preflight reservation");
+         Journal := (1, S.Journal_Record, B ("journal"), B ("ABORTED"), B ("receipt"), True, 3);
+         Aborted := (2, S.Event_Record, B ("abort"), B ("EXECUTING->QUEUED"),
+                     B ("cause=native preflight failed before invocation" & ASCII.LF & "evidence=" & Proof), True, 1);
+         Event := (3, S.Event_Record, B ("retire"), B ("QUEUED->SUPERSEDED"),
+                   B ("cause=reassess after native model enrollment" & ASCII.LF & "evidence=" & Proof), True, 1);
+         Need (Preflight_Closed (Journal, Aborted, Event, Proof, "receipt")
+               and then not Preflight_Closed (Journal, Aborted, Event, Proof, "changed")
+               and then not Preflight_Closed (Journal, Aborted, Event, Holder, "receipt"), "preflight proof mismatch");
+         Journal.Terminal := False;
+         Need (not Preflight_Closed (Journal, Aborted, Event, Proof, "receipt"), "open preflight journal");
       end;
       Item.Original := B (Hash ("original"));
       Item.Latest := B (Hash ("reconciliation"));
