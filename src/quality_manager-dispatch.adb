@@ -317,6 +317,46 @@ package body Quality_Manager.Dispatch is
       Operation := Execution_Operation (Dispatch_Id, Attempt_Number);
    end Next_Execution_Attempt;
 
+   procedure Abort_Preflight
+     (Store : in out Quality_Manager.Storage.Store; Dispatch_Id : String;
+      Request : Quality_Manager.Integrations.Runner.Execution_Request; Receipt : String;
+      Result : out Quality_Manager.Results.Operation_Result)
+   is
+      Operation : Quality_Manager.Identities.Operation_Id;
+      Attempt : Positive;
+      Row : Quality_Manager.Storage.Stored_Entity;
+      State : Quality_Manager.Journal.Journal_State;
+   begin
+      Next_Execution_Attempt (Store, Dispatch_Id, Attempt, Operation, Result);
+      if Result.Kind /= Success then return; end if;
+      if Attempt /= 1 or else Request.Operation_Id /= Operation_Name (Operation) or else Receipt = "" then
+         Result := Make_Result (Integrity_Error, "preflight attempt differs");
+         return;
+      end if;
+      Read_Journal (Store, Operation, Row, State, Result);
+      if Result.Kind /= Success then return; end if;
+      if not Has_Exact_Intent (Row, Intent_For (Dispatch_Id, Request), Operation_Name (Operation))
+        or else State not in Quality_Manager.Journal.Invoking | Quality_Manager.Journal.Aborted
+      then
+         Result := Make_Result (Integrity_Error, "preflight journal differs");
+         return;
+      end if;
+      if State = Quality_Manager.Journal.Aborted then
+         declare
+            Suffix : constant String := ASCII.LF & "diagnostic=" & Receipt;
+         begin
+            if Length (Row.Payload) < Suffix'Length
+              or else Tail (Row.Payload, Suffix'Length) /= Suffix
+            then
+               Result := Make_Result (Integrity_Error, "preflight receipt differs");
+            end if;
+         end;
+         return;
+      end if;
+      Quality_Manager.Storage.Advance_Operation
+        (Store, Operation, State, Quality_Manager.Journal.Aborted, Operation_Name (Operation), Receipt, Result);
+   end Abort_Preflight;
+
    procedure Latest_Execution_Attempt
      (Store          : in out Quality_Manager.Storage.Store;
       Dispatch_Id    : String;

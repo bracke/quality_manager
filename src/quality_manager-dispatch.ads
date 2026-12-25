@@ -33,6 +33,14 @@ package Quality_Manager.Dispatch is
       Result         : out Quality_Manager.Results.Operation_Result);
    --  Resolve the restart-stable identity for the next uncompleted native attempt.
 
+   procedure Abort_Preflight
+     (Store : in out Quality_Manager.Storage.Store; Dispatch_Id : String;
+      Request : Quality_Manager.Integrations.Runner.Execution_Request; Receipt : String;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Caller holds the native writer and coordinator lease and has proven
+   --  a terminal preflight rejection with no invocation or workspace.
+   --  Refuse a different journal intent, completed attempt or operation.
+
    procedure Latest_Execution_Attempt
      (Store          : in out Quality_Manager.Storage.Store;
       Dispatch_Id    : String;

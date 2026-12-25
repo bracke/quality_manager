@@ -576,7 +576,7 @@ procedure QM_Automatic_Assessment is
    end Observe;
 
    type Progress is record
-      Source, Original, Latest, Coverage : U;
+      Source, Original, Latest, Coverage, Refresh_Event : U;
       Attempts, Resumptions : Natural := 0;
       Backoff : Natural range 0 .. 5 := 0;
       Retry_At : Seconds := 0;
@@ -590,6 +590,10 @@ procedure QM_Automatic_Assessment is
       Frames.Put (Data, T (Item.Latest));
       Frames.Put (Data, Item.Attempts'Image);
       Frames.Put (Data, Item.Resumptions'Image);
+      if Item.Refresh_Event /= "" then
+         Frames.Put (Data, "model-enrolled-v1");
+         Frames.Put (Data, T (Item.Refresh_Event));
+      end if;
       if Item.Backoff > 0 then
          Frames.Put (Data, Item.Backoff'Image);
          Frames.Put (Data, Image (Item.Retry_At));
@@ -611,6 +615,18 @@ procedure QM_Automatic_Assessment is
          Item.Attempts := Natural'Value (Tries);
          Item.Resumptions := Natural'Value (Resumes);
       end;
+      if Pos <= Data'Last then
+         declare
+            Start : constant Positive := Pos;
+         begin
+            if Frames.Take (Data, Pos) = "model-enrolled-v1" then
+               Item.Refresh_Event := B (Frames.Take (Data, Pos));
+               Need (Hex (T (Item.Refresh_Event)), "invalid model enrollment event");
+            else
+               Pos := Start;
+            end if;
+         end;
+      end if;
       if Pos <= Data'Last then
          Need (Data (Pos) in '0' .. '9', "invalid progress extension");
          declare
@@ -1490,6 +1506,52 @@ procedure QM_Automatic_Assessment is
       end if;
    end Recover_Unit;
 
+   --  A rejected operation cannot be reused under a different native
+   --  policy. Consume its terminal event with the next durable grant.
+   function Enrollment_Event (N : Positive; Source : String) return U is
+      DB : S.Store;
+      Rows : S.Entity_Vectors.Vector;
+      Work : S.Schema.Work_Item;
+      Event : S.Stored_Entity;
+      Status : R.Operation_Result;
+      Newest : Natural := 0;
+      Answer : U;
+   begin
+      S.Open (DB, State & "/coordinator.db", False, Status, Require_Existing => True);
+      Check (Status);
+      Need (S.Identity (DB) = Setting ("coordinator"), "wrong enrollment coordinator");
+      S.List (DB, S.Work_Item_Record, Rows, 100_000, Status);
+      Check (Status);
+      Need (Natural (Rows.Length) < 100_000, "incomplete enrollment scan");
+      for Row of Rows loop
+         if Row.Terminal and then Row.State = "SUPERSEDED" then
+            S.Decoding.Decode_Work (Row, Work, Status);
+            Check (Status);
+            if Work.Project.Canonical_Path = Root (N) and then Work.Project.Quality_Project_Id = N
+              and then Work.Planned_Source_Fingerprint = Source
+            then
+               S.Read (DB, "event:" & T (Work.Work_Id) & ":model-enrolled", Event, Status);
+               if Status.Kind /= R.Not_Found then
+                  Check (Status);
+                  Need (Event.Kind = S.Event_Record and then Event.Terminal
+                        and then Event.State = "QUEUED->SUPERSEDED", "invalid model enrollment event");
+                  if Event.Internal_Id > Newest then
+                     Newest := Event.Internal_Id;
+                     Answer := B (Hash (T (Event.Entity_Key) & ASCII.LF & T (Event.Payload)));
+                  end if;
+               end if;
+            end if;
+         end if;
+      end loop;
+      S.Close (DB, Status);
+      Check (Status);
+      return Answer;
+   exception
+      when others =>
+         if S.Is_Open (DB) then S.Close (DB, Status); end if;
+         raise;
+   end Enrollment_Event;
+
    procedure Tick is
       Waiting : Boolean := False;
       Generation : Seconds;
@@ -1566,6 +1628,7 @@ procedure QM_Automatic_Assessment is
                Report : constant String := Root (N) & "/coverage/gcov-summary.txt";
                Coverage : String := Report_Hash (Report);
                Blocked : constant String := Spool & "incomplete-" & Id;
+               Enrollment : U;
             begin
                Need (Quality_Manager.Production.Hex (Source, 16), "missing source");
                if Generation = 0 and then Managed (N) and then Needs_Refresh (N, Report, Source) then
@@ -1580,16 +1643,22 @@ procedure QM_Automatic_Assessment is
                   Refresh (N, Source, Report, Coverage);
                   Coverage := Report_Hash (Report);
                end if;
+               if Generation = 0 and then Item.Original = "" and then Item.Attempts = 0 then
+                  Enrollment := Enrollment_Event (N, Source);
+               end if;
                if Generation = 0 and then Item.Attempts > 0 and then F.Exists (Blocked)
                  and then Still_Blocked (N, Read (Blocked), Source, Coverage)
                then
                   Waiting := True;
                   Log ("project " & Id & " incomplete, waiting for changed source, coverage or dependency evidence");
-               elsif Due (Item, Source, Coverage) then
+               elsif Due (Item, Source, Coverage)
+                 or else (Enrollment /= "" and then Item.Refresh_Event /= Enrollment)
+               then
                   if Workspace_Busy then Wait_For_Workspace; return; end if;
                   Check_Reconciliation (N, Item, Generation, Failed);
                   if Generation = 0 and then Item.Source /= Source then Item := (B (Source), others => <>); end if;
                   if Generation = 0 then Item.Coverage := B (Coverage); end if;
+                  if Enrollment /= "" then Item.Refresh_Event := Enrollment; end if;
                   Need (Generation = 0 or else Failed > 0 or else Item.Source = Source, "stale planning resumption");
                   Save (Path, Positive'Image (N mod 5 + 1));
                   if C.Argument (1) = "--parallel" then
@@ -1778,6 +1847,14 @@ procedure QM_Automatic_Assessment is
          Need (Due (Item, T (Item.Source), Hash ("report")), "retry blocked by count");
       end loop;
       Need (Increment (Natural'Last) = Natural'Last, "counter overflow");
+      declare
+         Test : Progress := Item;
+      begin
+         Test.Refresh_Event := B (Hash ("enrolled"));
+         Need (Decode (Encode (Test)) = Test, "lost enrollment event on restart");
+         Schedule_Retry (Test, 100);
+         Need (Decode (Encode (Test)) = Test, "lost enrollment event during backoff");
+      end;
       Item.Original := B (Hash ("original"));
       Item.Latest := B (Hash ("reconciliation"));
       for N in 1 .. 12 loop
