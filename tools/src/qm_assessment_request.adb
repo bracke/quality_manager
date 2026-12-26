@@ -131,7 +131,7 @@ procedure QM_Assessment_Request is
       end Number;
    begin
       Job.Issued := Seconds (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
-      Job.Expires := Job.Issued + 300;
+      Job.Expires := Job.Issued + M.Assessment_Grant_Seconds;
       Require (M.Document (Job) /= "", "incomplete operation identity");
       Doc.Set_Root (Doc.New_Object);
       Number ("schema_version", 1);

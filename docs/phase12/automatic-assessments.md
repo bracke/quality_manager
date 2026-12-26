@@ -98,8 +98,18 @@ a successful previous worker exit. Active workers still need a live pulse.
 
 The deployment check gives `improve status --all` 360 seconds to read the
 portfolio. The assessment driver allows 450 seconds for request export,
-including the other probes. The five-minute request lifetime starts after
-inspection. A timeout produces no approval or usable plan.
+including the other probes. The ten-minute request lifetime starts after
+export inspection and includes both worker inspections. The worker still
+enforces the deployment policy and the resource observation freshness limit.
+Only archived evidence checks accept expired five-minute requests. A timeout
+produces no approval or usable plan.
+
+When source changes after measurement, the scheduler can retire a pending
+plan even after refused retries. It verifies every signed retry against the
+same work generation and checks the sealed capacity decisions. Each must
+show a refusal within the grant period, a zero fence and no reservation.
+The worker must be idle and the original reservation expired or released.
+Missing receipts or uncertain outcomes keep the reservation in place.
 
 The driver and request exporter are separate executables. Rebuild both,
 update the request digest and tools path in the profile, then pin the new

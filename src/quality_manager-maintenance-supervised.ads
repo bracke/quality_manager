@@ -6,6 +6,8 @@ with Quality_Manager.Storage;
 --  Single-project supervised maintenance for a trusted deployment driver.
 package Quality_Manager.Maintenance.Supervised is
    subtype Text is Ada.Strings.Unbounded.Unbounded_String;
+   Assessment_Grant_Seconds : constant Interfaces.Unsigned_64 := 600;
+   --  Allow two worker deployment inspections and fresh independent observations.
    type Action is (Assess_And_Plan, Resume_Planning, Reconcile_Failure, Execute_Approved);
    type Request is record
       Failed_Run : Natural := 0;

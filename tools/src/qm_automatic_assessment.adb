@@ -426,6 +426,12 @@ procedure QM_Automatic_Assessment is
       return Run (Tool ("request"), (if Failed > 0 then Resume & B (Trim (Failed'Image))
                                      elsif Work /= "" then Resume else Base), 450);
    end Export;
+   function Valid_Window (Issued, Expires, Now : Seconds; Archived : Boolean) return Boolean is
+     (Issued > 0 and then Issued <= Now and then Expires > Issued
+      and then (Expires - Issued = M.Assessment_Grant_Seconds
+                or else (Archived and then Expires - Issued = 300))
+      and then (if Archived then Expires <= Now else Expires > Now and then Expires - Now > 115));
+
    procedure Verify_Request
      (N : Positive; Data, Grant, Source, Work : String; Generation : Seconds; Failed : Natural;
       Archived : Boolean := False) is
@@ -460,10 +466,8 @@ procedure QM_Automatic_Assessment is
       Job.Revision := Approved_Revision (Profile, Id);
       Job.Issued := Num (Doc, "issued");
       Job.Expires := Num (Doc, "expires");
-      Need (Grant /= "" and then Grant = M.Document (Job) and then Job.Issued <= Clock
-            and then Job.Expires = Job.Issued + 300
-            and then (if Archived then Job.Expires <= Clock
-                         else Job.Expires > Clock + 115),
+      Need (Grant /= "" and then Grant = M.Document (Job)
+            and then Valid_Window (Job.Issued, Job.Expires, Clock, Archived),
             "export differs from approved scope or expired");
    end Verify_Request;
 
@@ -2494,6 +2498,11 @@ procedure QM_Automatic_Assessment is
                and then not Refused (Decision ("RESOURCE_LIMIT", "1", "null"), "request", 100, 105),
                "unsafe planning refusal");
       end;
+      Need (Valid_Window (100, 700, 101, False) and then Valid_Window (100, 400, 401, True)
+            and then Valid_Window (100, 700, 700, True) and then not Valid_Window (100, 400, 101, False)
+            and then not Valid_Window (100, 700, 699, True) and then not Valid_Window (100, 701, 101, False)
+            and then not Valid_Window (100, 700, 585, False) and then not Valid_Window (101, 701, 100, False)
+            and then Sample_Delay (100, 257, 700) = 157, "invalid assessment authorization window");
       Need (Fresh_For_Handoff (93, 100) and then not Fresh_For_Handoff (92, 100)
             and then not Fresh_For_Handoff (101, 100) and then not Fresh_For_Handoff (0, 1),
             "expired or future observation accepted");
