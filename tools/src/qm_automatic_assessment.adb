@@ -1747,6 +1747,8 @@ procedure QM_Automatic_Assessment is
          Check (Status);
          Read_Row ("capacity:" & Job);
          Need (Row.Terminal, "reservation retained");
+         Log ("Released confirmed failed assessment reservation project" & N'Image & " job=" & Job
+              & " confirmation=" & T (Item.Latest));
       end Release_Failure;
       procedure Inspect_Owner is
          Settings : Quality_Manager.Config.Settings;
@@ -2109,6 +2111,77 @@ procedure QM_Automatic_Assessment is
          raise;
    end Enrollment_Event;
 
+   function Reconciliation_Due
+     (Generation : Seconds; Failed : Natural; Retry_At, Now : Seconds) return Boolean is
+     (Generation > 0 and then Failed > 0 and then Retry_At <= Now);
+
+   --  Complete the owner handoff while the serial driver still owns the
+   --  coordinator lock. A different project's turn must not strand capacity.
+   procedure Settle (N : Positive; Path : String; Item : in out Progress; Allow_Close : Boolean) is
+      Generation : Seconds;
+      Failed : Natural;
+      Original : constant String := T (Item.Original);
+      Previous : constant U := Item.Latest;
+      procedure Refresh is
+      begin
+         Need (Idle and then not F.Exists (Queue & "grant") and then not F.Exists (Queue & "intent.json")
+               and then not F.Exists (Queue & "request.json"), "assessment handoff active");
+         Resolve (N, Item, Generation, Failed);
+         Save (Path, Encode (Item));
+      end Refresh;
+   begin
+      if Original = "" then return; end if;
+      Refresh;
+      if Failed = 0 then return; end if;
+      Log ("Assessment failed project" & N'Image & " run" & Failed'Image & " job=" & Original
+           & " generation=" & Image (Generation) & " release requires signed failure confirmation");
+      if not Allow_Close or else not Reconciliation_Due (Generation, Failed, Item.Retry_At, Clock) then
+         Log ("Failure reconciliation pending job=" & Original & " retry_after=" & Image (Item.Retry_At));
+         return;
+      end if;
+      if Workspace_Busy then Wait_For_Workspace; return; end if;
+      Check_Reconciliation (N, Item, Generation, Failed);
+      Submit (N, Path, Item, Generation, Failed);
+      if Previous = Item.Latest then return; end if;
+      --  Resolve checks the terminal cycle and the exact FAILURE_CONFIRMED
+      --  receipt before releasing the original, generation-fenced reservation.
+      Refresh;
+      if Item.Original /= "" then
+         Log ("Failure confirmation incomplete project" & N'Image & " job=" & Original
+              & " retry_after=" & Image (Item.Retry_At));
+      end if;
+   end Settle;
+
+   procedure Settle_Pending is
+   begin
+      if not Idle or else Signed_Repair_Pending or else F.Exists (Queue & "grant")
+        or else F.Exists (Queue & "intent.json") or else F.Exists (Queue & "request.json")
+      then
+         Log ("Settlement deferred while signed work is active");
+         return;
+      end if;
+      Recover_Reservations;
+      for N in 1 .. 5 loop
+         declare
+            Path : constant String := Spool & "state-" & Trim (N'Image);
+         begin
+            if F.Exists (Path) then
+               declare
+                  Item : Progress := Decode (Read (Path));
+               begin
+                  if Item.Original /= "" then
+                     Settle (N, Path, Item, Allow_Close => True);
+                  end if;
+               end;
+            end if;
+         exception
+            when E : others =>
+               Log ("Settlement deferred project" & N'Image & " reason=" & Ada.Exceptions.Exception_Message (E));
+               exit when not Idle or else F.Exists (Queue & "grant");
+         end;
+      end loop;
+   end Settle_Pending;
+
    procedure Tick is
       Waiting : Boolean := False;
       Generation : Seconds;
@@ -2224,6 +2297,9 @@ procedure QM_Automatic_Assessment is
                   end if;
                   begin
                      Submit (N, Progress_Path, Item, Generation, Failed);
+                     if C.Argument (1) = "--dispatch" and then Item.Original /= "" then
+                        Settle (N, Progress_Path, Item, Allow_Close => Failed = 0);
+                     end if;
                   exception
                      when others =>
                         if C.Argument (1) = "--parallel" and then F.Exists (Handoff & "exporting") then
@@ -2542,6 +2618,10 @@ procedure QM_Automatic_Assessment is
          Need (Estimate_Size ("covered=1" & ASCII.LF & "total=23" & ASCII.LF) = 23
                and then Estimate_Size ("unknown") = 1, "coverage inventory estimate");
       end;
+      Need (Reconciliation_Due (1, 41, 100, 100)
+            and then not Reconciliation_Due (0, 41, 100, 100)
+            and then not Reconciliation_Due (1, 0, 100, 100)
+            and then not Reconciliation_Due (1, 41, 101, 100), "failure confirmation eligibility");
       Log ("automatic assessment state tests passed");
    end Self_Test;
 begin
@@ -2551,7 +2631,7 @@ begin
    else
       Need ((C.Argument_Count = 3 and then
                C.Argument (1) in "--check" | "--run" | "--refresh" | "--prepare"
-                 | "--dispatch" | "--parallel" | "--drain")
+                 | "--dispatch" | "--parallel" | "--drain" | "--settle")
             or else (C.Argument_Count = 4 and then C.Argument (1) in "--recover" | "--inspect-stale"),
             "invalid driver arguments");
       declare
@@ -2576,6 +2656,8 @@ begin
             Need (Hex (T (Item.Original)), "no original assessment");
             Resolve (N, Item, Generation, Failed, Inspect_Only => True);
          end;
+      elsif C.Argument (1) = "--settle" then
+         Settle_Pending;
       elsif C.Argument (1) = "--drain" then
          Drain;
       elsif C.Argument (1) = "--prepare" then

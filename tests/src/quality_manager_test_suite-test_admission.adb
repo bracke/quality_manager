@@ -104,6 +104,12 @@ begin
    Take (Empty);
    Assert (Status.Kind = R.Resource_Limit and then Q.Work_Id (Empty) = "", "capacity lowers worker count");
    Explain ("a", "outstanding reservations");
+   Explain ("a", "requested memory_bytes=");
+   Explain ("a", "remaining memory_bytes=");
+   Explain ("a", "disk_bytes=");
+   Explain ("a", "cpu_cores=");
+   Explain ("a", "held_by=" & Q.Job_Key ("b", "project:b", Q.Assessment_Resource));
+   Explain ("a", "expires_unix=");
    Mode := 5;
    Take (Empty);
    Assert (Status.Kind = R.Interrupted and then Q.Pending_Count (Queue) = 2, "stop during selection");

@@ -35,7 +35,18 @@ procedure Capacity_Lease
 
    Found : Boolean := False;
    Now : Amount;
-   Free, Cost : C.Budget;
+   Free, Cost, Required : C.Budget;
+   Outstanding : Natural := 0;
+   Overcommitted : Boolean := False;
+   Details : Unbounded_String;
+   function Decimal (Value : Amount) return String is
+      Raw : constant String := Value'Image;
+   begin
+      return Raw (2 .. Raw'Last);
+   end Decimal;
+   function Amounts (Value : C.Budget) return String is
+     (" memory_bytes=" & Decimal (Value.Memory) & " disk_bytes=" & Decimal (Value.Disk)
+      & " cpu_cores=" & Decimal (Value.CPU));
    Invalid, Shortage : exception;
 
    function Digest (S : String) return Boolean is
@@ -77,12 +88,15 @@ procedure Capacity_Lease
          return N;
       end Number;
       Demand : C.Budget;
+      Until_Time : Amount;
       Binding : Unbounded_String;
    begin
       if Ada.Strings.Fixed.Index (Name, "capacity:") /= 1 then return; end if;
       if not Digest (Name (10 .. Name'Last)) or else Row.Generation = 0 or else Row.State /= Capacity_Seal (Item, Row)
-        or else not Digest (Frames.Take (Bytes, Pos)) or else Number = 0
+        or else not Digest (Frames.Take (Bytes, Pos))
       then raise Invalid; end if;
+      Until_Time := Number;
+      if Until_Time = 0 then raise Invalid; end if;
       Demand.Memory := Number;
       Demand.Disk := Number;
       Demand.CPU := Number;
@@ -97,10 +111,19 @@ procedure Capacity_Lease
          Plan := Binding;
       elsif Action = Reserve_Capacity and then not Row.Terminal then
          --  Even an expired worker can still be consuming resources.
-         if Demand.Memory > Free.Memory or else Demand.Disk > Free.Disk or else Demand.CPU > Free.CPU then
-            raise Shortage;
+         Outstanding := Outstanding + 1;
+         if Outstanding <= 4 then
+            Append (Details, " held_by=" & Name (10 .. Name'Last) & " expires_unix=" & Decimal (Until_Time)
+                    & " expired=" & Boolean'Image (Until_Time <= Now) & Amounts (Demand));
          end if;
-         Free := (Free.Memory - Demand.Memory, Free.Disk - Demand.Disk, Free.CPU - Demand.CPU);
+         --  Keep scanning to report the actual remaining budget, including
+         --  reservations that individually exceed today's sample.
+         if Demand.Memory > Free.Memory or else Demand.Disk > Free.Disk or else Demand.CPU > Free.CPU then
+            Overcommitted := True;
+         end if;
+         Free := (Free.Memory - Amount'Min (Free.Memory, Demand.Memory),
+                  Free.Disk - Amount'Min (Free.Disk, Demand.Disk),
+                  Free.CPU - Amount'Min (Free.CPU, Demand.CPU));
       end if;
    end Inspect;
 
@@ -115,6 +138,7 @@ procedure Capacity_Lease
          Result := View.Result;
          if Result.Kind /= Success then return; end if;
          Free := View.Available;
+         Required := View.Required;
       end if;
       Status := Entity_Tables.Scan (Tx, Item.DB, Item.Table, Filter, Cursor);
       while Database.Status.Is_Ok (Status) and then Entity_Tables.Has_Element (Cursor) loop
@@ -132,7 +156,7 @@ procedure Capacity_Lease
            C.Evaluate (Request.Policy, Request.Observation, To_String (Request.Root), To_String (Request.Model_Id),
                        Lease_Time, Request.Work, Request.Scratch, Request.Workers).Result.Kind /= Success
          then return; end if;
-         if View.Required.Memory > Free.Memory or else View.Required.Disk > Free.Disk
+         if Overcommitted or else View.Required.Memory > Free.Memory or else View.Required.Disk > Free.Disk
            or else View.Required.CPU > Free.CPU then raise Shortage; end if;
          if Found and then not Existing.Terminal then
             if Fresh_Only or else Existing.Payload /= Payload (View.Required, Plan_Id)
@@ -200,7 +224,10 @@ begin
       Decide;
    exception
       when Shortage =>
-         Result := Make_Result (Resource_Limit, "defer for outstanding reservations");
+         Result := Make_Result
+           (Resource_Limit, "defer for outstanding reservations job=" & Job & " requested" & Amounts (Required)
+            & " remaining" & Amounts (Free) & " reservations_seen=" & Outstanding'Image
+            & To_String (Details) & " next=confirm-worker-stop-before-release", "qm.capacity.reserved");
    end;
    if not Finished and then Fresh_Only and then Action = Reserve_Capacity
      and then Result.Kind in Not_Ready | Resource_Limit | Stale_Evidence
