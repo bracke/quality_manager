@@ -1,4 +1,5 @@
 with Ada.Calendar.Conversions;
+with Ada.Characters.Handling;
 with Ada.Command_Line;
 with Ada.Directories;
 with Ada.Environment_Variables;
@@ -143,11 +144,60 @@ procedure QM_Automatic_Assessment is
               & " incident " & Hash (Inc.Encode (Prior)));
    end Try_Investigation;
 
+   --  Only display a recognized diagnostic, never a dump of subprocess output.
+   --  Keep the original byte digest for incident matching.
+   function Collector_Detail (Data : String) return String is
+      function Find (Pattern : String) return Natural is (Ada.Strings.Fixed.Index (Data, Pattern));
+      First : Natural := Find ("coverage test failed:");
+   begin
+      if Data'Length = 0 then return "no stderr received"; end if;
+      if First = 0 then First := Find ("FAIL "); end if;
+      if First = 0 then First := Find ("ERROR "); end if;
+      if First = 0 then First := Find ("raised "); end if;
+      if First = 0 then
+         First := Find ("error: ");
+         while First > Data'First and then Data (First - 1) not in ASCII.LF | ASCII.CR loop
+            First := First - 1;
+         end loop;
+      end if;
+      if First = 0 then First := Find ("gprbuild:"); end if;
+      if First = 0 then First := Find ("Another Phase 12 run is active"); end if;
+      if First = 0 then First := Find ("alr failed"); end if;
+      if First = 0 then First := Find ("gprbuild failed"); end if;
+      if First = 0 then return "no recognized diagnostic in stderr"; end if;
+      declare
+         Last : Natural := First;
+      begin
+         while Last < Data'Last and then Data (Last + 1) not in ASCII.LF | ASCII.CR loop
+            Last := Last + 1;
+         end loop;
+         declare
+            Line : constant String := Data (First .. Last);
+            Lower : constant String := Ada.Characters.Handling.To_Lower (Line);
+            function Has (Pattern : String) return Boolean is (Ada.Strings.Fixed.Index (Lower, Pattern) > 0);
+            Shown : String := Line (First .. Natural'Min (First + 479, Last));
+         begin
+            if Has ("password") or else Has ("secret") or else Has ("token") or else Has ("authorization:")
+              or else Has ("private key") or else Has ("api_key") or else Has ("https://") or else Has ("http://")
+            then
+               return "[sensitive diagnostic withheld]";
+            end if;
+            for Ch of Shown loop
+               if Ch not in ' ' .. '~' then Ch := ' '; end if;
+            end loop;
+            return Trim (Shown) & (if Last > Shown'Last then " [truncated]" else "");
+         end;
+      end;
+   end Collector_Detail;
+
    procedure Capture (N : Positive; Source : String; Output : P.Execution_Result; Sample : Obs.Observation) is
       Parent : constant String := Parent_Key (N);
       Previous : constant Inc.Incident := Events.Load (Incident_Dir, Parent);
       Data : U;
    begin
+      Log ("Coverage failure project=" & Root (N) & " source=" & Source
+           & " collector=phase12-coverage-refresh " & Obs.Diagnostic (Output, Sample)
+           & " detail=" & Collector_Detail (T (Output.Error_Output)));
       Frames.Put (Data, Obs.Diagnostic (Output, Sample));
       Frames.Put (Data, Hash (T (Output.Standard_Output)));
       declare
@@ -804,8 +854,12 @@ procedure QM_Automatic_Assessment is
 
    procedure Wait_For_Workspace is
    begin
-      if C.Argument (1) = "--parallel" then Save (Turn_Path, Image (Clock)); end if;
-      Log ("workspace busy, requesting the next assessment slot");
+      if C.Argument (1) = "--parallel" then
+         Save (Turn_Path, Image (Clock));
+         Log ("workspace busy, requesting the next assessment slot");
+      else
+         Log ("workspace busy, Phase 12 lock held, " & C.Argument (1) & " deferred until the next cycle");
+      end if;
    end Wait_For_Workspace;
 
    procedure Submit (N : Positive; Path : String; Item : in out Progress; Generation : Seconds; Failed : Natural) is
@@ -2334,6 +2388,16 @@ procedure QM_Automatic_Assessment is
         (Started => True, Exit_Status => 1,
          Error_Output => B ("Another Phase 12 run is active" & ASCII.LF), others => <>);
    begin
+      Need (Collector_Detail ("noise" & ASCII.LF & "coverage test failed: ./bin/tests test FAIL parser"
+                              & ASCII.LF & "other") = "coverage test failed: ./bin/tests test FAIL parser",
+            "collector test context");
+      Need (Collector_Detail ("FAIL parser" & ASCII.ESC & "bad" & ASCII.CR & "other") = "FAIL parser bad"
+            and then Collector_Detail ("unit.adb:2:1: error: bad input") = "unit.adb:2:1: error: bad input"
+            and then Collector_Detail ("ERROR Secret=hidden") = "[sensitive diagnostic withheld]"
+            and then Collector_Detail ("") = "no stderr received"
+            and then Collector_Detail ("private output") = "no recognized diagnostic in stderr"
+            and then Collector_Detail ("FAIL " & String'(1 .. 600 => 'a'))'Length = 492,
+            "collector output bounds and redaction");
       declare
          Capacity, Execution, Integration, Global : S.Stored_Entity;
          Owner : constant String := Hash ("fixture owner");
