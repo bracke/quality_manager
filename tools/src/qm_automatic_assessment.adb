@@ -471,6 +471,9 @@ procedure QM_Automatic_Assessment is
    function Recent (Stamp, Now : Seconds) return Boolean is
      (Stamp > 0 and then Stamp <= Now and then Now - Stamp <= 5);
 
+   function Fresh_For_Handoff (Oldest, Now : Seconds) return Boolean is
+     (Oldest > 0 and then Oldest <= Now and then Now - Oldest < 8);
+
    function Observe
      (N : Positive; Job, Folder : String; Capacity_Sample : not null access function return U) return String is
       Doc : D.Document;
@@ -570,7 +573,9 @@ procedure QM_Automatic_Assessment is
       Record_Check ("MODEL", T (Model));
       Record_Check ("STATE_INTEGRITY", T (Report));
       Record_Check ("ASSESSMENT", T (Cap));
-      Need (Clock < Oldest + 9, "health evidence too old, age" & Seconds'Image (Clock - Oldest) & "s");
+      --  All components share one signed timestamp. Recollect the entire set
+      --  rather than substituting a later timestamp for an earlier reading.
+      if not Fresh_For_Handoff (Oldest, Clock) then return ""; end if;
       return Jsonlib.Serializers.To_String (Doc) & ASCII.LF;
    end Observe;
 
@@ -690,13 +695,13 @@ procedure QM_Automatic_Assessment is
      (if Data'Length >= 2 and then Data (Data'Last - 1 .. Data'Last) = ASCII.LF & ASCII.LF
       then Data (Data'First .. Data'Last - 1) else Data);
 
-   --  The service inspects the portfolio before its first heartbeat and again
-   --  before collecting observations. Sample late enough for the second pass,
-   --  leaving time for the bounded model check within the original grant.
+   --  The worker inspects the same deployment twice. Use the first pass to
+   --  estimate when to start listening for a fresh heartbeat on the second.
+   --  The actual handoff is synchronized with progress, never just a timer.
    function Sample_Delay (Started, Pulse, Expires : Seconds) return Seconds is
    begin
-      if Pulse < Started or else Pulse >= Expires or else Expires - Pulse <= 60 then return 0; end if;
-      return Seconds'Min (Seconds'Max (25, Seconds'Min (Pulse - Started, 120) + 10), Expires - Pulse - 60);
+      if Pulse < Started or else Pulse >= Expires or else Expires - Pulse <= 30 then return 0; end if;
+      return Seconds'Min (Seconds'Max (10, Pulse - Started), Expires - Pulse - 30);
    end Sample_Delay;
 
    function Handoff return String is
@@ -808,9 +813,12 @@ procedure QM_Automatic_Assessment is
       Grant : constant String := Grant_Line (Reply (Split + 1 .. Reply'Last));
       Job : constant String := Hash (Grant);
       Folder : constant String := Spool & Job;
-      Before, PID : U;
-      Started : Seconds;
+      Before, PID, Invocation : U;
       Expires : constant Seconds := Num (Parse (Data), "expires");
+      function Same_Worker return Boolean is
+        (Clock < Expires and then Show ("MainPID") = T (PID)
+         and then Show ("InvocationID") = T (Invocation));
+      Started : Seconds;
       procedure Publish (Name : String; Target : String := "") is
       begin
          Need (Hostkit.FS.Create_Hard_Link (Folder & "/" & Name, Queue & (if Target = "" then Name else Target)),
@@ -852,18 +860,26 @@ procedure QM_Automatic_Assessment is
       Started := Clock;
       Publish ("request.json", "intent.json");
       for J in 1 .. 480 loop
-         exit when Clock + 60 >= Expires or else Read (State & "/coordinator.pulse") /= T (Before);
+         exit when Clock + 30 >= Expires or else Read (State & "/coordinator.pulse") /= T (Before);
          delay 0.5;
       end loop;
       PID := B (Show ("MainPID"));
-      Need (PID /= "0" and then Read (State & "/coordinator.pulse") /= T (Before), "worker did not start");
+      Invocation := B (Show ("InvocationID"));
+      Need (PID /= "0" and then Length (Invocation) = 32
+            and then Read (State & "/coordinator.pulse") /= T (Before), "worker did not start");
       declare
          Wait : constant Seconds := Sample_Delay (Started, Clock, Expires);
       begin
          Need (Wait > 0, "insufficient time for fresh observations");
          delay Duration (Wait);
       end;
-      Need (Show ("MainPID") = T (PID) and then Clock < Expires, "worker changed before observation");
+      Before := B (Read (State & "/coordinator.pulse"));
+      while Read (State & "/coordinator.pulse") = T (Before) loop
+         Need (Clock + 12 < Expires and then Same_Worker, "worker stopped before fresh observations");
+         delay 0.5;
+      end loop;
+      Need (Same_Worker, "worker changed before observation");
+      Log ("collecting fresh observations for " & Job);
       declare
          --  The installed assessment worker accepts one timestamp for all
          --  components. Keep sampling while the model loads. A partial
@@ -917,12 +933,26 @@ procedure QM_Automatic_Assessment is
             if Length (Value) > 0 and then not Recent (Num (Parse (T (Value)), "observed"), Clock) then
                Samples.Take (Value);
             end if;
-            Samples.Stop;
             return Value;
          end Current_Sample;
       begin
-         Sign (Folder & "/observations.json", Observe (N, Job, Folder, Current_Sample'Access));
-         Need (Show ("MainPID") = T (PID) and then Clock < Num (Parse (Data), "expires"), "worker changed");
+         loop
+            declare
+               Bytes : constant String := Observe (N, Job, Folder, Current_Sample'Access);
+            begin
+               Need (Same_Worker, "worker changed during observation");
+               if Bytes /= "" and then Fresh_For_Handoff (Num (Parse (Bytes), "observed"), Clock) then
+                  Sign (Folder & "/observations.json", Bytes);
+                  Need (Same_Worker, "worker changed before publication");
+                  exit when Fresh_For_Handoff (Num (Parse (Bytes), "observed"), Clock);
+                  F.Delete_File (Folder & "/observations.json.sig");
+                  F.Delete_File (Folder & "/observations.json");
+               end if;
+               Need (Clock + 12 < Expires, "grant too short to refresh observations");
+               Log ("refreshing expired observations for " & Job);
+            end;
+         end loop;
+         Samples.Stop;
          Publish ("observations.json.sig");
          Publish ("observations.json");
          Publish ("request.json");
@@ -2400,8 +2430,12 @@ procedure QM_Automatic_Assessment is
       exception
          when Program_Error => null;
       end;
-      Need (Sample_Delay (100, 110, 400) = 25 and then Sample_Delay (100, 192, 400) = 102
-            and then Sample_Delay (100, 300, 400) = 40 and then Sample_Delay (100, 340, 400) = 0
+      Need (Fresh_For_Handoff (93, 100) and then not Fresh_For_Handoff (92, 100)
+            and then not Fresh_For_Handoff (101, 100) and then not Fresh_For_Handoff (0, 1),
+            "expired or future observation accepted");
+      Need (Sample_Delay (100, 110, 400) = 10 and then Sample_Delay (100, 192, 400) = 92
+            and then Sample_Delay (100, 236, 400) = 134
+            and then Sample_Delay (100, 300, 400) = 70 and then Sample_Delay (100, 370, 400) = 0
             and then Sample_Delay (100, 99, 400) = 0 and then Sample_Delay (100, 401, 400) = 0,
             "observation timing must stay inside the signed window");
       declare
