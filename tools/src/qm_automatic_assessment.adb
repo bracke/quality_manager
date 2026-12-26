@@ -462,8 +462,7 @@ procedure QM_Automatic_Assessment is
       Job.Expires := Num (Doc, "expires");
       Need (Grant /= "" and then Grant = M.Document (Job) and then Job.Issued <= Clock
             and then Job.Expires = Job.Issued + 300
-            and then (if Archived then (Failed > 0 or else (Work = "" and then Generation = 0))
-                              and then Job.Expires <= Clock
+            and then (if Archived then Job.Expires <= Clock
                          else Job.Expires > Clock + 115),
             "export differs from approved scope or expired");
    end Verify_Request;
@@ -1199,6 +1198,15 @@ procedure QM_Automatic_Assessment is
       when Frames.Invalid | Constraint_Error => return False;
    end Expired_Original;
 
+   --  Explain_Capacity authenticates the decision and checks for a lease in
+   --  the same database snapshot. Missing evidence is never a refusal.
+   function Refused (Reply : D.Document; Job : String; Issued, Expires : Seconds) return Boolean is
+     (Num (Reply, "schema_version") = 1 and then Get (Reply, "command") = "resources show"
+      and then Get (Reply, "job") = Job and then Num (Reply, "decided_at") in Issued .. Expires - 1
+      and then Get (Reply, "decision") in "NOT_READY" | "STALE_EVIDENCE" | "RESOURCE_LIMIT"
+      and then Num (Reply, "decision_fence") = 0
+      and then Reply.Kind (Reply.Member (Reply.Root, "reservation")) = D.Null_Value);
+
    Stale_Cause : constant String := "source changed after measurement";
    function Measured (Event : S.Stored_Entity; Run : Natural) return Boolean is
      (Run > 0 and then Event.Kind = S.Event_Record and then Event.Terminal
@@ -1354,6 +1362,44 @@ procedure QM_Automatic_Assessment is
          Log ("incomplete assessment " & Job & " retained pending new evidence");
       end Finish_Inconclusive;
 
+      --  A planning retry can be refused before it runs. Account for every
+      --  retry of this exact work generation before retiring its original.
+      procedure Check_Resumptions (Revision : Seconds) is
+         Count : Natural := 0;
+         Latest : Boolean := False;
+         procedure Inspect (File : F.Directory_Entry_Type) is
+            Id : constant String := F.Simple_Name (File);
+            Folder : constant String := Spool & Id;
+            Path : constant String := Folder & "/request.json";
+            Reply : U;
+         begin
+            if not Hex (Id) or else Hostkit.FS.Is_Link (Folder) or else not F.Exists (Path) then return; end if;
+            declare
+               Data : constant String := Read (Path);
+               Doc : constant D.Document := Parse (Data);
+            begin
+               if not Doc.Has_Member (Doc.Root, "work") or else Get (Doc, "work") /= Work then return; end if;
+               Need (Get (Doc, "action") = "resume-planning" and then Num (Doc, "generation") = Revision,
+                     "unexpected planning operation");
+               A.Verify_Exact (Folder & "/grant", Key ("pub"), Setting ("operator"), Id, Status);
+               Check (Status);
+               Verify_Request (N, Data, Read (Folder & "/grant"), T (Item.Source), Work, Revision, 0,
+                               Archived => True);
+               S.Explain_Capacity (DB, Id, Reply, Status);
+               Check (Status);
+               Need (Refused (Parse (T (Reply)), Id, Num (Doc, "issued"), Num (Doc, "expires")),
+                     "planning admission unresolved");
+               Count := Count + 1;
+               Latest := Latest or else Item.Latest = Id;
+            end;
+         end Inspect;
+      begin
+         if Item.Resumptions = 0 then return; end if;
+         F.Search (Spool, "*", [F.Directory => True, others => False], Inspect'Access);
+         Need (Latest and then Count = Item.Resumptions, "incomplete planning retry history");
+         Log ("verified refused planning attempts" & Count'Image & " for " & Job);
+      end Check_Resumptions;
+
       procedure Retire_Stale (Current : String) is
          Folder : constant String := Spool & Job;
          Owner : constant String := Hash ("stale-planning/" & Job & "/" & Image (Clock));
@@ -1368,8 +1414,10 @@ procedure QM_Automatic_Assessment is
          Receipt : O.Snapshot;
       begin
          Need (Quality_Manager.Production.Hex (Current, 16) and then Item.Source /= Current
-               and then Item.Original = Item.Latest and then Item.Resumptions = 0,
+               and then Previous.State = "AWAITING_ASSESSMENT" and then not Previous.Terminal
+               and then Cycle.State = "QUEUED" and then not Cycle.Terminal,
                "unresolved planning handoff");
+         Check_Resumptions (Previous.Generation);
          A.Verify_Exact (Folder & "/grant", Key ("pub"), Setting ("operator"), Job, Status);
          Check (Status);
          Verify_Request (N, Read (Folder & "/request.json"), Read (Folder & "/grant"),
@@ -2429,6 +2477,22 @@ procedure QM_Automatic_Assessment is
          raise Constraint_Error;
       exception
          when Program_Error => null;
+      end;
+      declare
+         function Decision (Code, Token, Lease : String) return D.Document is
+           (Parse ("{""schema_version"":1,""command"":""resources show"",""job"":""request"",""decided_at"":104,"
+                   & """decision"":""" & Code & """,""decision_fence"":" & Token & ",""reservation"":" & Lease & "}"));
+         Denied : constant D.Document := Decision ("STALE_EVIDENCE", "0", "null");
+      begin
+         Need (Refused (Denied, "request", 100, 105)
+               and then Refused (Decision ("RESOURCE_LIMIT", "0", "null"), "request", 100, 105)
+               and then not Refused (Denied, "other", 100, 105)
+               and then not Refused (Denied, "request", 100, 104)
+               and then not Refused (Denied, "request", 105, 110)
+               and then not Refused (Decision ("SUCCESS", "1", "{}"), "request", 100, 105)
+               and then not Refused (Decision ("NOT_READY", "0", "{}"), "request", 100, 105)
+               and then not Refused (Decision ("RESOURCE_LIMIT", "1", "null"), "request", 100, 105),
+               "unsafe planning refusal");
       end;
       Need (Fresh_For_Handoff (93, 100) and then not Fresh_For_Handoff (92, 100)
             and then not Fresh_For_Handoff (101, 100) and then not Fresh_For_Handoff (0, 1),
