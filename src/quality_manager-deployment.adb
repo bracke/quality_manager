@@ -77,7 +77,7 @@ package body Quality_Manager.Deployment is
    procedure Inspect
      (Settings : Quality_Manager.Config.Settings; Expected : Expectations;
       Value : out Observation; Result : out Operation_Result; Improve_Probe : Improve_Identity_Probe := null;
-      Wait_For_Quality : Boolean := True) is
+      Wait_For_Quality : Boolean := True; Status_Project : Natural := 0) is
       Seen : Paths.Set;
       Binding : Unbounded_String;
       Valid : Boolean := True;
@@ -279,14 +279,25 @@ package body Quality_Manager.Deployment is
          Bind (To_String (Response.Document));
          Args := [To_Unbounded_String ("--config"), Settings.Improve_Config, To_Unbounded_String ("--database"),
                   Settings.Quality_Database, To_Unbounded_String ("--state"), Settings.Improve_State,
-                  To_Unbounded_String ("--format"), To_Unbounded_String ("json"), To_Unbounded_String ("status"),
-                  To_Unbounded_String ("--all")];
+                  To_Unbounded_String ("--format"), To_Unbounded_String ("json"), To_Unbounded_String ("status")];
+         if Status_Project = 0 then
+            Args.Append (To_Unbounded_String ("--all"));
+         else
+            declare
+               Id : constant String := Status_Project'Image;
+            begin
+               Bind ("improve.status.project:" & Id (2 .. Id'Last));
+               Args.Append (To_Unbounded_String ("--project"));
+               Args.Append (To_Unbounded_String (Id (2 .. Id'Last)));
+            end;
+         end if;
          Environment.Append (To_Unbounded_String ("PATH=" & Ada.Environment_Variables.Value ("PATH", "/usr/bin:/bin")));
          J.Execute (To_String (Settings.Improve_Executable), Args, "", Environment, J.Improve_Contract,
                     2, Portfolio_Status_Seconds, 1_048_576, Response, "command", "status");
          if Diagnostic_Strings.To_String (Response.Status.Upstream_Code) = "qm.process.timeout" then
             Result := Make_Result (Temporarily_Unavailable,
-              "Improve status --all exceeded" & Portfolio_Status_Seconds'Image & " seconds", "qm.process.timeout");
+              "Improve status " & (if Status_Project = 0 then "--all" else "--project" & Status_Project'Image)
+              & " exceeded" & Portfolio_Status_Seconds'Image & " seconds", "qm.process.timeout");
             Valid := False;
             return;
          end if;
@@ -305,6 +316,20 @@ package body Quality_Manager.Deployment is
               or else Doc.Kind (Doc.Member (Data, "projects")) /= Jsonlib.Documents.Array_Value
             then
                Reject ("Improve status omits required project inventory", Incompatible_Contract); return;
+            end if;
+            if Status_Project /= 0 then
+               declare
+                  Projects : constant Jsonlib.Documents.Node := Doc.Member (Data, "projects");
+                  function Matches (Item : Jsonlib.Documents.Node) return Boolean is
+                    (Doc.Kind (Item) = Jsonlib.Documents.Object_Value and then Doc.Has_Member (Item, "project_id")
+                     and then Doc.Kind (Doc.Member (Item, "project_id")) = Jsonlib.Documents.Integer_Value
+                     and then Doc.As_Integer (Doc.Member (Item, "project_id")) = Long_Long_Integer (Status_Project));
+               begin
+                  if Doc.Length (Projects) /= 1 or else not Matches (Doc.Element (Projects, 1)) then
+                     Reject ("Improve status returned the wrong project", Incompatible_Contract);
+                     return;
+                  end if;
+               end;
             end if;
          end;
          Bind (To_String (Response.Document));

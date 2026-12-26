@@ -34,8 +34,10 @@ package Quality_Manager.Maintenance.Supervised is
       Collect : access procedure
         (Reading : out Health.Snapshot; Cost : out Storage.Capacity_Request;
          Status : out Results.Operation_Result) := null;
-      Prior_Source : access function (Root, Current : String) return String := null);
+      Prior_Source : access function (Root, Current : String) return String := null;
+      Project_Status : Boolean := False);
    --  Require independent operator trust, current onboarding, health and a capacity reservation.
+   --  Project_Status repeats the signed repair inspection for the request's own project only.
    --  The driver supplies authoritative observations separately from the grant. Never integrates changes.
    --  Collect optionally supplies signed observations after deployment inspection, before opening
    --  the coordinator store. A failed collection cannot fall back to earlier samples.

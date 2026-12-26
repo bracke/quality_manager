@@ -4,8 +4,9 @@ package Quality_Manager.Deployment.Evidence is
    procedure Inspect
      (Settings : Quality_Manager.Config.Settings; Path : String;
       Value : out Observation; Result : out Quality_Manager.Results.Operation_Result;
-      Wait_For_Quality : Boolean := True);
+      Wait_For_Quality : Boolean := True; Status_Project : Natural := 0);
    --  Load strict version-one evidence and inspect without creating or migrating state.
+   --  @param Status_Project Probe this project's Improve status for a repair, or zero for portfolio inspection.
    --  @param Wait_For_Quality Allow the quality identity probe to wait for a database writer.
    --  @param Settings Validated production configuration.
    --  @param Path Absolute bounded regular JSON file selected by the operator.

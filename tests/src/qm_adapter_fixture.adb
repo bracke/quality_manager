@@ -471,6 +471,10 @@ procedure QM_Adapter_Fixture is
                & """data"":{""totals"":{},""projects"":[],""common_violations"":[],""findings_by_indicator"":[],"
                & """regression_summary"":{},""activity"":{}}}");
             Done := True; return;
+         elsif Text in "status --project 3" | "status --project 4" then
+            Ada.Text_IO.Put
+              ("{""schema_version"":2,""command"":""status"",""data"":{""projects"":[{""project_id"":3}]}}");
+            Done := True; return;
          elsif Text = "status --all" then
             Ada.Text_IO.Put ("{""schema_version"":2,""command"":""status"",""data"":{""projects"":[]}}");
             Done := True; return;

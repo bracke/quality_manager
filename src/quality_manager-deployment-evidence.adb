@@ -72,7 +72,7 @@ package body Quality_Manager.Deployment.Evidence is
    procedure Inspect
      (Settings : Quality_Manager.Config.Settings; Path : String;
       Value : out Observation; Result : out Operation_Result;
-      Wait_For_Quality : Boolean := True) is
+      Wait_For_Quality : Boolean := True; Status_Project : Natural := 0) is
       Doc : D.Document;
       Expected : Expectations;
       Helper, Helper_Hash : Unbounded_String;
@@ -135,7 +135,7 @@ package body Quality_Manager.Deployment.Evidence is
          Expected.Executable_SHA256 (Role) := Hash (Doc, Digests, To_String (Names (Role)));
       end loop;
       Quality_Manager.Deployment.Inspect
-        (Settings, Expected, Value, Result, Probe'Unrestricted_Access, Wait_For_Quality);
+        (Settings, Expected, Value, Result, Probe'Unrestricted_Access, Wait_For_Quality, Status_Project);
       if Result.Kind = Success then
          Require (Digest (Path) = To_String (Input_Hash)
                   and then Digest (To_String (Helper)) = To_String (Helper_Hash));

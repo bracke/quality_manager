@@ -113,6 +113,13 @@ begin
            "complete supported isolated environment passes inspection: " & Quality_Manager.Results.Message (Result));
    Assert (Quality_Manager.Deployment.Fingerprint (Value)'Length = 64,
            "accepted environment has a strong source and evidence binding");
+   for Project in 3 .. 4 loop
+      Quality_Manager.Deployment.Inspect
+        (Settings, Expected, Value, Result, Simulated_Improve_Identity'Unrestricted_Access, Status_Project => Project);
+      Assert (Quality_Manager.Deployment.Accepted (Value) = (Project = 3)
+              and then (Result.Kind = Quality_Manager.Results.Success) = (Project = 3),
+              "repair probe requires the exact selected project");
+   end loop;
    Assert (State_SHA256 = To_String (Snapshot), "accepted inspection preserves every database byte");
    for Selected in Probe_Mode range Wrong_Identity .. Policy_Drift loop
       Mode := Selected;

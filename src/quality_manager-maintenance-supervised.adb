@@ -76,7 +76,8 @@ package body Quality_Manager.Maintenance.Supervised is
       Collect : access procedure
         (Reading : out Health.Snapshot; Cost : out Storage.Capacity_Request;
          Status : out Results.Operation_Result) := null;
-      Prior_Source : access function (Root, Current : String) return String := null) is
+      Prior_Source : access function (Root, Current : String) return String := null;
+      Project_Status : Boolean := False) is
       Bytes : constant String := Document (Value);
       Job : constant String := GNAT.SHA256.Digest (Bytes);
       Owner : constant String := GNAT.SHA256.Digest
@@ -181,7 +182,9 @@ package body Quality_Manager.Maintenance.Supervised is
             Result := Make_Result (Authorization_Required, "explicit supervised deployment required");
             return;
          end if;
-         Deployment.Evidence.Inspect (Settings, Evidence_Path, Observed, Result);
+         Deployment.Evidence.Inspect
+           (Settings, Evidence_Path, Observed, Result,
+            Status_Project => (if Project_Status then Value.Project.Quality_Project_Id else 0));
          if Result.Kind /= Success then return; end if;
          if not Deployment.Accepted (Observed) or else Deployment.Fingerprint (Observed) /= Value.Inspection
            or else GNAT.SHA256.Digest (Release_Policy.Read_Regular_File (Config_Path)) /= Value.Config_SHA256
