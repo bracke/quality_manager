@@ -29,8 +29,10 @@ package Quality_Manager.Integrations.Quality is
    procedure Resolve_Database_Identity
      (Item     : Adapter;
       Identity : out Ada.Strings.Unbounded.Unbounded_String;
-      Result   : out Quality_Manager.Results.Operation_Result);
+      Result   : out Quality_Manager.Results.Operation_Result;
+      Wait_For_Quality : Boolean := True);
    --  Perform Resolve Database Identity.
+   --  @param Wait_For_Quality Return temporary unavailability immediately on contention when False.
    --  @param Item Item.
    --  @param Identity Identity.
    --  @param Result Result.

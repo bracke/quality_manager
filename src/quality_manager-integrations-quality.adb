@@ -37,12 +37,14 @@ package body Quality_Manager.Integrations.Quality is
 
    procedure Invoke
      (Item : Adapter; Arguments : Processes.String_Vectors.Vector; Result : out JSON_CLI.Response;
-      Kind : String := ""; Schema_Version : Positive := 1);
+      Kind : String := ""; Schema_Version : Positive := 1;
+      Wait_For_Quality : Boolean := True);
 
    procedure Resolve_Database_Identity
      (Item     : Adapter;
       Identity : out Ada.Strings.Unbounded.Unbounded_String;
-      Result   : out Quality_Manager.Results.Operation_Result) is
+      Result   : out Quality_Manager.Results.Operation_Result;
+      Wait_For_Quality : Boolean := True) is
       use type Jsonlib.Documents.Value_Kind;
       use type Quality_Manager.Results.Result_Kind;
       Args     : Processes.String_Vectors.Vector;
@@ -53,7 +55,7 @@ package body Quality_Manager.Integrations.Quality is
       Args.Append (To_Unbounded_String ("stats"));
       Args.Append (To_Unbounded_String ("--format"));
       Args.Append (To_Unbounded_String ("json"));
-      Invoke (Item, Args, Response, "database-statistics", 2);
+      Invoke (Item, Args, Response, "database-statistics", 2, Wait_For_Quality);
       Result := Response.Status;
       if Result.Kind /= Quality_Manager.Results.Success then
          return;
@@ -117,7 +119,8 @@ package body Quality_Manager.Integrations.Quality is
 
    procedure Invoke
      (Item : Adapter; Arguments : Processes.String_Vectors.Vector; Result : out JSON_CLI.Response;
-      Kind : String := ""; Schema_Version : Positive := 1) is
+      Kind : String := ""; Schema_Version : Positive := 1;
+      Wait_For_Quality : Boolean := True) is
       Args : Processes.String_Vectors.Vector;
    begin
       Args.Append (To_Unbounded_String ("--database"));
@@ -150,6 +153,11 @@ package body Quality_Manager.Integrations.Quality is
             exit when Kind not in "database-statistics" | "project-list"
               or else Result.Status.Kind /= Results.Integrity_Error or else Result.Exit_Status /= 4
               or else Length (Result.Document) /= 0 or else Result.Diagnostics /= Busy;
+            if not Wait_For_Quality then
+               Result.Status := Results.Make_Result
+                 (Results.Temporarily_Unavailable, "Ada Quality database busy", "qm.quality.busy");
+               return;
+            end if;
             declare
                Wake : constant Time := Clock + Seconds (1);
             begin

@@ -76,7 +76,8 @@ package body Quality_Manager.Deployment is
 
    procedure Inspect
      (Settings : Quality_Manager.Config.Settings; Expected : Expectations;
-      Value : out Observation; Result : out Operation_Result; Improve_Probe : Improve_Identity_Probe := null) is
+      Value : out Observation; Result : out Operation_Result; Improve_Probe : Improve_Identity_Probe := null;
+      Wait_For_Quality : Boolean := True) is
       Seen : Paths.Set;
       Binding : Unbounded_String;
       Valid : Boolean := True;
@@ -182,7 +183,8 @@ package body Quality_Manager.Deployment is
          Bind (To_String (Identity));
          Quality_Manager.Integrations.Quality.Initialize
            (Quality_Adapter, To_String (Settings.Ada_Quality_Executable), To_String (Settings.Quality_Database));
-         Quality_Manager.Integrations.Quality.Resolve_Database_Identity (Quality_Adapter, Identity, Result);
+         Quality_Manager.Integrations.Quality.Resolve_Database_Identity
+           (Quality_Adapter, Identity, Result, Wait_For_Quality);
          if Result.Kind /= Success then Valid := False; return; end if;
          if Identity /= Expected.Quality_Identity then
             Reject ("Ada Quality database identity mismatch", Stale_Evidence);

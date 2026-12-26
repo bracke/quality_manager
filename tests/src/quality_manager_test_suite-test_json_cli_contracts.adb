@@ -85,6 +85,15 @@ Assert (Identity_Result.Kind = Quality_Manager.Results.Success,
       Quality_Manager.Integrations.Quality.Initialize
         (Quality_Adapter, "./bin/qm_adapter_fixture", "busy-quality.db");
       Quality_Manager.Integrations.Quality.Resolve_Database_Identity
+        (Quality_Adapter, Database_Identity, Identity_Result, Wait_For_Quality => False);
+      Assert (Identity_Result.Kind = Quality_Manager.Results.Temporarily_Unavailable
+              and then Length (Database_Identity) = 0, "scheduled identity check must yield to the writer");
+      Quality_Manager.Integrations.Quality.Resolve_Database_Identity
+        (Quality_Adapter, Database_Identity, Identity_Result, Wait_For_Quality => False);
+      Assert (Identity_Result.Kind = Quality_Manager.Results.Success
+              and then Length (Database_Identity) > 0, "fresh pass after the writer exits");
+      Ada.Directories.Delete_Directory ("busy-quality.db.marker");
+      Quality_Manager.Integrations.Quality.Resolve_Database_Identity
         (Quality_Adapter, Database_Identity, Identity_Result);
       Ada.Directories.Delete_Directory ("busy-quality.db.marker");
       Assert (Identity_Result.Kind = Quality_Manager.Results.Success

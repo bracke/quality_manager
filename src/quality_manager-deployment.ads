@@ -45,8 +45,10 @@ package Quality_Manager.Deployment is
    procedure Inspect
      (Settings : Quality_Manager.Config.Settings; Expected : Expectations;
       Value : out Observation; Result : out Quality_Manager.Results.Operation_Result;
-      Improve_Probe : Improve_Identity_Probe := null);
+      Improve_Probe : Improve_Identity_Probe := null;
+      Wait_For_Quality : Boolean := True);
    --  Inspect paths, permissions, executable identities and supported owner contracts without mutation.
+   --  @param Wait_For_Quality Allow the quality identity probe to wait for a database writer.
    --  @param Settings Complete B01 production settings.
    --  @param Expected Independently selected deployment, database and executable identities.
    --  @param Value Complete accepted observation, or an empty observation on refusal.
