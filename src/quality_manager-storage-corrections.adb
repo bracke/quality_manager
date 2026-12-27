@@ -21,9 +21,20 @@ package body Quality_Manager.Storage.Corrections is
      (Ada.Strings.Fixed.Index (T (Fence.Cause), Prefix) = 1);
 
    Exhausted : constant String := "repair-exhausted:";
+   function Compilation_Detail (Fence : Candidate_Fence; Value : C.Evidence) return String is
+      Start : constant String := (if Pending (Fence) then Prefix else Exhausted) & Compilation'Image & ":";
+      Cause : constant String := T (Fence.Cause);
+   begin
+      if Ada.Strings.Fixed.Index (Cause, Start) /= 1 then return ""; end if;
+      return Compiler_Diagnostics.Read (Cause (Start'Length + 1 .. Cause'Last), Value);
+   end Compilation_Detail;
+
    function Renewable (Fence : Candidate_Fence) return Boolean is
       Cause : constant String := T (Fence.Cause);
    begin
+      if Ada.Strings.Fixed.Index (Cause, Exhausted & Compilation'Image & ":") = 1 then
+         return Cause'Length in Exhausted'Length + Compilation'Image'Length + 67 .. 1_024;
+      end if;
       for Why in Missed_Target .. Introduced_Regression loop
          declare
             Start : constant String := Exhausted & Why'Image & ":";
@@ -99,7 +110,9 @@ package body Quality_Manager.Storage.Corrections is
       Load (Item, Work_Id, Work, Row, Value, Fence, Attempts, Result, Expired'Access);
       if Result.Kind /= Success then return; end if;
       if Work.State /= M.Needs_Intervention or else Attempts /= Completed or else not Renewable (Fence)
-        or else Value.Assessment_Run = 0 or else Length (Value.Preliminary_Report) = 0
+        or else (if Ada.Strings.Fixed.Index (T (Fence.Cause), Exhausted & Compilation'Image & ":") = 1
+                 then Value.Assessment_Run /= 0 or else Compilation_Detail (Fence, Value) = ""
+                 else Value.Assessment_Run = 0 or else Length (Value.Preliminary_Report) = 0)
       then
          Result := Make_Result (Not_Ready, "no matching exhausted correction");
          return;
@@ -113,7 +126,7 @@ package body Quality_Manager.Storage.Corrections is
 
    procedure Schedule
      (Item : in out Store; Value : C.Evidence; Gates : Q.Witness_Set; Output : Boolean;
-      Maximum_Attempts : Positive; Result : out Operation_Result) is
+      Maximum_Attempts : Positive; Result : out Operation_Result; Diagnostic : String := "") is
       Row : Stored_Entity;
       Work : Schema.Work_Item;
       Current : C.Evidence;
@@ -130,7 +143,14 @@ package body Quality_Manager.Storage.Corrections is
         or else Length (Value.Integration_Operation) /= 0 or else Length (Value.Integrated_Native_Source) /= 0
         or else Length (Value.Final_Verification) /= 0
       then Result := Make_Result (Stale_Evidence, "correction evidence differs"); return; end if;
-      if Output then
+      if Diagnostic /= "" then
+         if Work.State /= M.Candidate_Assessing or else Value.Assessment_Run /= 0
+           or else C.Encode (Value) /= C.Encode (Current) or else Length (Value.Preliminary_Report) /= 0
+           or else Compiler_Diagnostics.Read (Diagnostic, Current) = ""
+         then Result := Make_Result (Invalid_Request, "wrong compiler subject"); return; end if;
+         Why := Compilation;
+         Receipt := To_Unbounded_String (Diagnostic);
+      elsif Output then
          if Work.State /= M.Candidate_Assessing or else Value.Assessment_Run /= 0
            or else C.Encode (Value) /= C.Encode (Current)
            or else Work.Finding_Identities /= "programme-audit-v1:TASK-12E-07:"
@@ -184,6 +204,18 @@ package body Quality_Manager.Storage.Corrections is
       Schedule (Item, Value, Gates, False, Maximum_Attempts, Result);
    end Reject;
 
+   procedure Reject_Compilation
+     (Item : in out Store; Value : C.Evidence; Report : Compiler_Diagnostics.Report;
+      Maximum_Attempts : Positive; Result : out Operation_Result) is
+      Data : constant String := Compiler_Diagnostics.Receipt (Report, Value);
+   begin
+      if Data = "" then
+         Result := Make_Result (Invalid_Request, "no matching compiler rejection");
+         return;
+      end if;
+      Schedule (Item, Value, [others => <>], False, Maximum_Attempts, Result, Data);
+   end Reject_Compilation;
+
    procedure Reject_Output
      (Item : in out Store; Value : C.Evidence;
       Maximum_Attempts : Positive; Result : out Operation_Result) is
@@ -212,7 +244,10 @@ package body Quality_Manager.Storage.Corrections is
             Start : constant String := Prefix & Why'Image & ":";
             Cause : constant String := T (Fence.Cause);
          begin
-            if Cause'Length = Start'Length + 64 and then Ada.Strings.Fixed.Index (Cause, Start) = 1 then
+            if Ada.Strings.Fixed.Index (Cause, Start) = 1 and then
+              (if Why = Compilation then Compilation_Detail (Fence, Value) /= ""
+               else Cause'Length = Start'Length + 64)
+            then
                declare
                   Id : constant String := Identity (Value, Why, Cause (Start'Length + 1 .. Cause'Last));
                begin

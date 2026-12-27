@@ -1,14 +1,15 @@
 with Quality_Manager.Storage.Schema;
+with Quality_Manager.Compiler_Diagnostics;
 
 package Quality_Manager.Storage.Corrections is
-   type Reason is (Missed_Target, Introduced_Regression, Audit_Output);
+   type Reason is (Missed_Target, Introduced_Regression, Compilation, Audit_Output);
    --  Closed feedback vocabulary. No candidate text becomes instructions.
 
    function Pending (Fence : Candidate_Fence) return Boolean;
    --  True only for a durable correction intent. Resume checks the subject and live lease again.
 
    function Renewable (Fence : Candidate_Fence) return Boolean;
-   --  Only exhausted owner target and regression receipts may enter a new batch.
+   --  Only exhausted target, regression and compiler receipts may enter a new batch.
 
    procedure Renew
      (Item : in out Store; Work_Id : String; Completed : Positive;
@@ -21,6 +22,14 @@ package Quality_Manager.Storage.Corrections is
       Maximum_Attempts : Positive; Result : out Quality_Manager.Results.Operation_Result);
    --  Validate owner witnesses and retain the rejection before any external action.
    --  Inconclusive, stale and out-of-scope work cannot request another execution.
+
+   procedure Reject_Compilation
+     (Item : in out Store; Value : Quality_Manager.Candidates.Evidence;
+      Report : Compiler_Diagnostics.Report; Maximum_Attempts : Positive;
+      Result : out Quality_Manager.Results.Operation_Result);
+   --  Retain independent compiler evidence before retiring an uncompilable export.
+   function Compilation_Detail (Fence : Candidate_Fence; Value : Quality_Manager.Candidates.Evidence) return String;
+   --  Read the exact compiler receipt after a restart or signed renewal.
 
    procedure Reject_Output
      (Item : in out Store; Value : Quality_Manager.Candidates.Evidence;
