@@ -40,16 +40,23 @@ package body Quality_Manager.Compiler_Diagnostics is
       Result : Report;
       First : Positive := Output'First;
       procedure Parse (Line : String) is
-         Match : RX.Match_Array (0 .. 2);
+         Match : RX.Match_Array (0 .. 3);
       begin
          if Line'Length <= Unit_Name'Length or else Line'Length > 768
            or else Line (Line'First .. Line'First + Unit_Name'Length - 1) /= Unit_Name
          then return; end if;
-         RX.Match ("^:([0-9]+):([0-9]+): error: ",
+         RX.Match ("^:([0-9]+):([0-9]+): (error|warning): ",
                    Line (Line'First + Unit_Name'Length .. Line'Last), Match);
          if Match (0).First = 0 then return; end if;
          declare
-            Why : constant String := Explain (Line (Match (0).Last + 1 .. Line'Last));
+            Message : constant String := Line (Match (0).Last + 1 .. Line'Last);
+            Why : constant String :=
+              (if Line (Match (3).First .. Match (3).Last) = "error" then Explain (Message)
+               elsif Message in "Constraint_Error will be raised at run time [enabled by default]"
+                 | "Constraint_Error will be raised at run time" then "Constraint_Error will be raised at run time"
+               elsif Ada.Strings.Fixed.Index (Message, "wrong length for array of type ") = Message'First then
+                 "wrong array length. Check fixed string widths"
+               else "");
             Part : constant String := Line (Line'First .. Match (2).Last) & " " & Why & ". ";
          begin
             if Why /= "" and then Length (Result.Text) + Part'Length <= Max_Size
