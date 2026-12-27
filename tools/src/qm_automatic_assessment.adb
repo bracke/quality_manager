@@ -728,23 +728,56 @@ procedure QM_Automatic_Assessment is
    function Work_Id (Job : String) return String is
      (I.Canonical_Digest ([I.Text_Value ("maintenance-assessment"), I.Text_Value (Job)]));
    procedure Clean (Folder : String) is
-      procedure Remove (Name, Target : String) is
+      procedure Remove (Name, Target : String; Validate_Only : Boolean) is
       begin
          if F.Exists (Queue & Name) then
-            Need (not Hostkit.FS.Is_Link (Queue & Name)
+            Need (not Hostkit.FS.Is_Link (Queue & Name) and then not Hostkit.FS.Is_Link (Folder & "/" & Target)
                   and then Run ("/usr/bin/test", [B (Queue & Name), B ("-ef"), B (Folder & "/" & Target)]) = "",
                   "foreign queue entry");
-            F.Delete_File (Queue & Name);
+            if not Validate_Only then F.Delete_File (Queue & Name); end if;
          end if;
       end Remove;
    begin
-      Remove ("request.json", "request.json");
-      Remove ("intent.json", "request.json");
-      Remove ("observations.json.sig", "observations.json.sig");
-      Remove ("observations.json", "observations.json");
-      Remove ("grant.sig", "grant.sig");
-      Remove ("grant", "grant");
+      --  Verify the entire set before removing any link. Recheck each inode
+      --  at removal and leave the grant in place until the other links are gone.
+      for Validate_Only in reverse Boolean loop
+         Remove ("request.json", "request.json", Validate_Only);
+         Remove ("intent.json", "request.json", Validate_Only);
+         Remove ("observations.json.sig", "observations.json.sig", Validate_Only);
+         Remove ("observations.json", "observations.json", Validate_Only);
+         Remove ("grant.sig", "grant.sig", Validate_Only);
+         Remove ("grant", "grant", Validate_Only);
+      end loop;
    end Clean;
+
+   function Unsubmitted (Latest, Owner : String; Final_Present : Boolean) return Boolean is
+     (not Final_Present and then Hex (Latest) and then Latest = Owner);
+
+   --  The coordinator lock excludes another publisher. An intent alone
+   --  permits inspection only. Never withdraw a submitted request here.
+   procedure Withdraw (N : Positive; Job : String) is
+      Folder : constant String := Spool & Job;
+      Status : R.Operation_Result;
+      procedure Check_Owner is
+         Current : constant Progress := Decode (Read (Spool & "state-" & Trim (N'Image)));
+      begin
+         Need (Unsubmitted (T (Current.Latest), Job,
+                            F.Exists (Queue & "request.json") or else Hostkit.FS.Is_Link (Queue & "request.json"))
+               and then Hash (Read (Queue & "grant")) = Job, "assessment publication changed");
+         A.Verify_Exact (Folder & "/grant", Key ("pub"), Setting ("operator"), Job, Status);
+         Check (Status);
+      end Check_Owner;
+   begin
+      Check_Owner;
+      Log ("waiting for worker exit before withdrawing unsubmitted project" & N'Image & " job=" & Job);
+      Await_Quiet_Worker;
+      Check_Owner;
+      Need (Idle, "assessment worker restarted");
+      Clean (Folder);
+      Log ("withdrew unsubmitted project" & N'Image & " job=" & Job);
+      --  Removing the intent may wake the path unit for a final empty check.
+      Await_Quiet_Worker;
+   end Withdraw;
    function Grant_Line (Data : String) return String is
       --  Text_IO.Put of an LF-terminated document can append a final empty line.
       --  Retain exactly one LF. Verify_Request compares the entire canonical grant.
@@ -874,6 +907,7 @@ procedure QM_Automatic_Assessment is
       Job : constant String := Hash (Grant);
       Folder : constant String := Spool & Job;
       Before, PID, Invocation : U;
+      Published_Grant : Boolean := False;
       Expires : constant Seconds := Num (Parse (Data), "expires");
       function Same_Worker return Boolean is
         (Clock < Expires and then Show ("MainPID") = T (PID)
@@ -917,6 +951,7 @@ procedure QM_Automatic_Assessment is
       Before := B (Read (State & "/coordinator.pulse"));
       Publish ("grant.sig");
       Publish ("grant");
+      Published_Grant := True;
       Started := Clock;
       Publish ("request.json", "intent.json");
       for J in 1 .. 480 loop
@@ -1038,6 +1073,12 @@ procedure QM_Automatic_Assessment is
       end loop;
       Clean (Folder);
       Await_Quiet_Worker;
+   exception
+      when others =>
+         if Published_Grant and then F.Exists (Queue & "grant") and then not F.Exists (Queue & "request.json") then
+            Withdraw (N, Job);
+         end if;
+         raise;
    end Submit;
 
    function Same_Reservation (Project : S.Stored_Entity; Holder, Deadline : String) return Boolean is
@@ -2251,7 +2292,10 @@ procedure QM_Automatic_Assessment is
       Found_Grant : constant Boolean := F.Exists (Queue & "grant");
    begin
       Need (First <= 5, "invalid cursor");
-      if not Idle then Log ("worker busy"); return; end if;
+      if not Idle and then (not Found_Grant or else F.Exists (Queue & "request.json")) then
+         Log ("worker busy");
+         return;
+      end if;
       --  Check again under flock. A planner may have signed while this tick
       --  waited for the coordinator. Its remaining stages need the same lock.
       if not Found_Grant and then C.Argument (1) /= "--parallel" and then Signed_Repair_Pending then
@@ -2278,6 +2322,9 @@ procedure QM_Automatic_Assessment is
                end;
             end loop;
             Need (Found, "foreign queue grant");
+            if not F.Exists (Queue & "request.json") then
+               Withdraw (First, Owner);
+            end if;
          end;
       end if;
       for J in 0 .. 4 loop
@@ -2392,6 +2439,10 @@ procedure QM_Automatic_Assessment is
         (Started => True, Exit_Status => 1,
          Error_Output => B ("Another Phase 12 run is active" & ASCII.LF), others => <>);
    begin
+      Need (Unsubmitted (Hash (Grant), Hash (Grant), False)
+            and then not Unsubmitted (Hash (Grant), Hash (Grant), True)
+            and then not Unsubmitted (Hash (Grant), Hash ("foreign"), False)
+            and then not Unsubmitted ("", "", False), "unsubmitted assessment ownership");
       Need (Collector_Detail ("noise" & ASCII.LF & "coverage test failed: ./bin/tests test FAIL parser"
                               & ASCII.LF & "other") = "coverage test failed: ./bin/tests test FAIL parser",
             "collector test context");
