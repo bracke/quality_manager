@@ -109,6 +109,11 @@ procedure QM_Automatic_Assessment is
    function Manager return String is (Setting ("release") & "/bin/quality-manager");
    function Tool (Name : String) return String is (Setting ("tools") & "/" & Name);
    function Root (N : Positive) return String is (Setting ("root" & Trim (N'Image)));
+   --  Versioned deployments use the same protected runner for the
+   --  capacity probe as for the supervised worker, even during local builds.
+   function Runner return String is
+     (if Profile.Has_Member (Profile.Root, "runner") then Setting ("runner")
+      else Root (4) & "/bin/model_runner");
    function Key (Suffix : String) return String is (Home & "/.config/quality-manager/install-operator." & Suffix);
    Unit : constant String := "quality-manager-assessment.service";
    --  Admit one serial assessment under the configured CPU ceiling.
@@ -457,7 +462,13 @@ procedure QM_Automatic_Assessment is
       Pin (Tool ("capacity"), Setting ("capacity_sha"));
       Pin (Tool ("monitor"), Setting ("monitor_sha"));
       Pin (Setting ("quality"), Setting ("quality_sha"));
-      Pin (Root (4) & "/bin/model_runner", Setting ("runner_sha"));
+      declare
+         Doc : constant D.Document := Parse (Read (Config));
+      begin
+         Need (Runner = Doc.As_String (Doc.Member (Doc.Member (Doc.Root, "runtime"), "model_runner")),
+               "runner differs from deployment");
+      end;
+      Pin (Runner, Setting ("runner_sha"));
       Pin (Root (4) & "/tools/phase12-run", Setting ("launcher_sha"));
       if Managed (3) then Check_Collector; end if;
       Pin (Key ("pub"), Setting ("operator"));
@@ -578,7 +589,7 @@ procedure QM_Automatic_Assessment is
          --  capacity sampling so it stays fresh until the sample is available.
          delay Offset;
          Model := B (Run (Root (4) & "/tools/phase12-run",
-                         [B (Root (4) & "/bin/model_runner"), B ("run"), B (Setting ("model")),
+                         [B (Runner), B ("run"), B (Setting ("model")),
                           B ("--backend"), B ("cpu"), B ("--threads"), B ("6"), B ("--raw"),
                           B ("--prompt"), B ("1 + 1 ="), B ("--temperature"), B ("0"),
                           B ("--max-tokens"), B ("2")], 45));
