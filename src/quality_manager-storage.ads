@@ -234,7 +234,7 @@ package Quality_Manager.Storage is
    --  Atomically fence, validate and retain candidate progress, work state and immutable history.
    --  Blocked -> Queued preserves the original evidence and attempt journal.
    --  @param New_Measurement Append a later completed measurement for the identical unqualified subject.
-   --  @param Restart_Verification Record a new ownership epoch after expiry for identical measured evidence.
+   --  @param Restart_Verification Reclaim identical pending assessment or verification evidence after expiry.
    --  @param Permit Required for a rejected export after native reset. Ordinary callers leave this absent.
    --  @param Item Writable store.
    --  @param Value Exact monotonically extended evidence.

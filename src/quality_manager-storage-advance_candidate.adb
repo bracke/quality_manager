@@ -307,7 +307,8 @@ procedure Advance_Candidate
             begin
                Expected.Assessment_Run := Value.Assessment_Run;
                Expected.Request_Digest := Value.Request_Digest;
-               if Previous.Assessment_Run = 0 or else Value.Assessment_Run <= Previous.Assessment_Run
+               if (Previous.Assessment_Run = 0) /= (Expected_State = Candidate_Assessing)
+                 or else Value.Assessment_Run <= Previous.Assessment_Run
                  or else Previous.Request_Digest = Value.Request_Digest
                  or else Length (Previous.Preliminary_Report) > 0 or else Length (Previous.Qualification_Digest) > 0
                  or else Quality_Manager.Candidates.Encode (Expected) /= Payload
@@ -425,10 +426,16 @@ begin
       Result := Quality_Manager.Transitions.Validate (Expected_State, New_State);
       if Result.Kind /= Success then return; end if;
    elsif Restart_Verification or else New_Measurement then
-      if Expected_State /= Candidate_Verifying or else New_State /= Expected_State or else Permit /= null
-        or else (Restart_Verification and then New_Measurement)
+      --  An expired assessment can reclaim only the identical pending evidence.
+      --  A replacement request may be recorded only with its completed run.
+      if Permit /= null or else (Restart_Verification and then New_Measurement)
+        or else not
+          ((Expected_State = Candidate_Verifying and then New_State = Candidate_Verifying)
+           or else (Expected_State = Candidate_Assessing and then
+             ((Restart_Verification and then New_State = Candidate_Assessing)
+              or else (New_Measurement and then New_State = Candidate_Verifying))))
       then
-         Result := Make_Result (Invalid_Request, "only pending verification may restart", "qm.candidate.phase");
+         Result := Make_Result (Invalid_Request, "only pending candidate checks may restart", "qm.candidate.phase");
          return;
       end if;
    else

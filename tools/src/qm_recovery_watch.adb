@@ -23,7 +23,7 @@ procedure QM_Recovery_Watch is
    package J renames I.Journal;
    package P renames Quality_Manager.Integrations.Processes;
    package O renames Quality_Manager.Integrations.Observations;
-   use type O.Outcome, I.Cause, I.Seconds;
+   use type O.Outcome, I.Cause, I.Seconds, I.Routing;
    function B (S : String) return Unbounded_String renames To_Unbounded_String;
    function T (S : Unbounded_String) return String renames To_String;
    function Hash (S : String) return String renames I.Identity;
@@ -55,6 +55,10 @@ procedure QM_Recovery_Watch is
       return "";
    end Subject;
 
+   function Measurement_Error (Msg : String) return Boolean is
+     (Starts (Msg, "measurement incomplete") or else Starts (Msg, "candidate request changed on replay")
+      or else Starts (Msg, "Candidate measurement failed "));
+
    function Classify (Msg : String) return I.Cause is
       function Has (Part : String) return Boolean is (Ada.Strings.Fixed.Index (Msg, Part) > 0);
    begin
@@ -63,7 +67,8 @@ procedure QM_Recovery_Watch is
             if Has (" " & Kind'Image & " occurrences ") then return Kind; end if;
          end loop;
       end if;
-      if Has ("entity key already has different content") or else Has ("scope-drift") then return I.Storage_Conflict;
+      if Measurement_Error (Msg) then return I.Measurement_Failure;
+      elsif Has ("entity key already has different content") or else Has ("scope-drift") then return I.Storage_Conflict;
       elsif Msg in "Blocked: health evidence too old" | "Blocked: supervision expired before dispatch"
         | "Blocked: grant expired during supervised observation" then return I.Measurement_Failure;
       elsif Msg = "Blocked: health refused dispatch" then return I.Health_Refusal;
@@ -115,10 +120,12 @@ procedure QM_Recovery_Watch is
       Add ("--user-unit=quality-manager-prepare.service");
       Add ("--user-unit=quality-manager-low-risk-*.service");
       Add ("--user-unit=quality-manager-audit-*.service");
+      Add ("--user-unit=quality-manager-audit-measure.service");
       Add ("--user-unit=quality-manager-integration.service");
       Add ("--user-unit=quality-manager-monitor.service");
       Add ("--user-unit=improve-coverage-*.service");
       Add ("--grep=^(incident [0-9a-f]{64} project |"
+           & "measurement incomplete|candidate request changed on replay|Candidate measurement failed |"
            & "Blocked:|FAIL |raised |waiting for |Waiting for |workspace busy|deferring assessment"
            & "|project [0-9]+ waiting for|verified |refreshed coverage for project |Independent qualification retained"
            & "|coverage deferred for pending assessment|Integrated |coordinator health unverified)");
@@ -156,6 +163,7 @@ procedure QM_Recovery_Watch is
          Step : constant I.Stage :=
            (if Unit = "quality-manager-prepare.service" then I.Preparation
             elsif Unit = "quality-manager-automatic.service" then I.Assessment
+            elsif Measurement_Error (Message) then I.Assessment
             elsif Reason = I.Storage_Conflict then I.Publication
             elsif Unit = "quality-manager-monitor.service" then I.Verification
             else I.Execution);
@@ -229,6 +237,10 @@ begin
         or else Verified ("verified preparation successor FALSE") or else not Verified ("verified " & Hash ("job"))
         or else Classify ("incident " & String'(1 .. 64 => 'a') & " project 1 source 72b6616b61816c29"
                    & " PREREQUISITE_TEST occurrences 2") /= I.Prerequisite_Test
+        or else Classify ("measurement incomplete") /= I.Measurement_Failure
+        or else Classify ("candidate request changed on replay") /= I.Measurement_Failure
+        or else I.Next_Action ((Reason => Classify ("Candidate measurement failed run=100"), others => <>))
+          /= I.Remeasure
         or else Classify ("Blocked: health evidence too old") /= I.Measurement_Failure
         or else Classify ("Blocked: pending notifications") /= I.Pending_Notifications
         or else Classify ("Blocked: health refused dispatch") /= I.Health_Refusal

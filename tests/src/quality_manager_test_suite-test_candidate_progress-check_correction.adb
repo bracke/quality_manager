@@ -72,7 +72,28 @@ begin
    Subject.Candidate_Source := Digest ("source");
    Move_Correction (Awaiting_Candidate, Candidate_Assessing);
    Subject.Assessment_Run := 123;
-   Move_Correction (Candidate_Assessing, Candidate_Verifying);
+   if Regression then
+      Move_Correction (Candidate_Assessing, Candidate_Verifying);
+   else
+      Subject.Request_Digest := Digest ("successor after input drift");
+      Subject.Candidate_Source := Digest ("substitution");
+      S.Advance_Candidate
+        (Local, Subject, Candidate_Assessing, Candidate_Verifying, Revision, "repair-owner", Epoch,
+         Now, "remeasure", Result, New_Measurement => True);
+      Assert (Result.Kind /= Success, "replacement cannot change candidate source");
+      Subject.Candidate_Source := Digest ("source");
+      Subject.Assessment_Run := 0;
+      S.Advance_Candidate
+        (Local, Subject, Candidate_Assessing, Candidate_Verifying, Revision, "repair-owner", Epoch,
+         Now, "remeasure", Result, New_Measurement => True);
+      Assert (Result.Kind /= Success, "replacement requires completed measurement");
+      Subject.Assessment_Run := 123;
+      S.Advance_Candidate
+        (Local, Subject, Candidate_Assessing, Candidate_Verifying, Revision, "repair-owner", Epoch,
+         Now, "remeasure", Result, New_Measurement => True);
+      Assert (Result.Kind = Success, "recovered pending measurement " & Message (Result));
+      Revision := Revision + 1;
+   end if;
    if Regression then
       declare
          Saved : aliased S.Candidate_Fence;
