@@ -111,6 +111,8 @@ procedure QM_Automatic_Assessment is
    function Root (N : Positive) return String is (Setting ("root" & Trim (N'Image)));
    function Key (Suffix : String) return String is (Home & "/.config/quality-manager/install-operator." & Suffix);
    Unit : constant String := "quality-manager-assessment.service";
+   --  Admit one serial assessment under the configured CPU ceiling.
+   Assessment_CPU_Slots : constant := 1;
    package Inc renames Quality_Manager.Incidents;
    package Obs renames Quality_Manager.Integrations.Observations;
    package Events renames Quality_Manager.Incidents.Journal;
@@ -614,6 +616,7 @@ procedure QM_Automatic_Assessment is
          Need (Monitor (1 .. 11) = "RESPONSIVE " and then Hex (Identity) and then Stamp <= Clock,
                "heartbeat unverified");
          Need (Get (Capacity, "result") = "SUCCESS" and then Get (Capacity, "config_sha256") = Hash (Read (Config))
+               and then Num (Capacity, "workers") = Assessment_CPU_Slots
                and then Num (Capacity, "observed") <= Clock, "invalid capacity measurement");
          Oldest := Seconds'Min (Oldest, Seconds'Min (Stamp, Num (Capacity, "observed")));
          Copy ("workers"); Copy ("scratch"); Copy ("memory"); Copy ("disk"); Copy ("processors"); Copy ("cpu");
@@ -973,7 +976,8 @@ procedure QM_Automatic_Assessment is
             while not Samples.Done loop
                declare
                   Data : constant U := B (Run (Tool ("capacity"),
-                    [B (Config), B ("local-observe"), B (Root (N)), B ("6442450944"), B ("2")]));
+                    [B (Config), B ("local-observe"), B (Root (N)), B ("6442450944"),
+                     B (Image (Assessment_CPU_Slots))]));
                begin
                   Samples.Put (Data);
                end;
