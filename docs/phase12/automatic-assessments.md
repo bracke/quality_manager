@@ -89,6 +89,23 @@ the service drop-in directory and reload systemd. The path watcher and
 timer remain enabled. An intent or a final request can start the worker.
 Empty timer and cleanup wakeups skip the coordinator database entirely.
 The user driver holds the shared planner lock through signed dispatch.
+
+Install the serial schedule guards together with the assessment driver.
+Every stage except automatic assessment must skip a queue containing
+`grant`, `intent.json` or `request.json`. A capacity deferral before final
+publication can leave the worker inspecting an intent. Under the coordinator
+lock the driver checks the persisted job, signature and queue hard links,
+then unlinks only that intent. This prevents timer reactivation. A worker
+already waiting for a final request may still report a failed inspection.
+
+While the worker exits, the grant remains in place and the next cycle
+resumes withdrawal. After two idle observations the driver rechecks ownership
+and worker state before removing the remaining links. The normal ledger
+reconciliation determines whether admission occurred and schedules retries.
+A final request, a different owner or a mismatched link prevents withdrawal.
+Run the driver self-test and the Model Runner serial schedule tests before
+upgrading. Keep the system worker's queued-work conditions in place.
+
 Run the independent coordinator monitor with the trailing `--assessment`
 argument for the system worker. A recent skipped check only counts as idle
 with an empty queue, enabled deployment, waiting timer and watcher, and

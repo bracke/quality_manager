@@ -622,6 +622,7 @@ procedure QM_Automatic_Assessment is
          Oldest := Clock;
          Need (Trim (Line (T (Model))) = "2", "model probe failed");
          Sample := Capacity_Sample.all;
+         Need (Length (Sample) > 0, "capacity probe deferred, no sample available");
          Cap := B (Run (Setting ("quality"), [B ("assessment-operation"), B ("capabilities")]));
          declare
             Reply : constant D.Document := Parse (T (Cap));
@@ -636,7 +637,6 @@ procedure QM_Automatic_Assessment is
          Need (Get (Parse (T (Report)), "database_identity") = Setting ("coordinator"), "wrong coordinator");
          Inboxes := B (Inbox ("coordinator") & " " & Inbox ("supervisor"));
       end;
-      Need (Length (Sample) > 0, "capacity probe deferred, no sample available");
       declare
          Capacity : constant D.Document := Parse (T (Sample));
          Monitor : constant String := Line (Run (Tool ("monitor"),
@@ -764,21 +764,33 @@ procedure QM_Automatic_Assessment is
 
    function Work_Id (Job : String) return String is
      (I.Canonical_Digest ([I.Text_Value ("maintenance-assessment"), I.Text_Value (Job)]));
-   procedure Clean (Folder : String) is
+   type Cleanup_Mode is (Completed, Detach_Intent, Finish_Withdrawal);
+   procedure Clean (Folder : String; Mode : Cleanup_Mode := Completed) is
       procedure Remove (Name, Target : String; Validate_Only : Boolean) is
       begin
+         Need (not Hostkit.FS.Is_Link (Queue & Name), "linked queue entry");
          if F.Exists (Queue & Name) then
             Need (not Hostkit.FS.Is_Link (Queue & Name) and then not Hostkit.FS.Is_Link (Folder & "/" & Target)
                   and then Run ("/usr/bin/test", [B (Queue & Name), B ("-ef"), B (Folder & "/" & Target)]) = "",
                   "foreign queue entry");
-            if not Validate_Only then F.Delete_File (Queue & Name); end if;
+            if not Validate_Only and then (Mode /= Detach_Intent or else Name = "intent.json") then
+               F.Delete_File (Queue & Name);
+            end if;
          end if;
       end Remove;
    begin
       --  Verify the entire set before removing any link. Recheck each inode
       --  at removal and leave the grant in place until the other links are gone.
       for Validate_Only in reverse Boolean loop
-         Remove ("request.json", "request.json", Validate_Only);
+         if Mode = Completed then
+            Remove ("request.json", "request.json", Validate_Only);
+         else
+            Need (not F.Exists (Queue & "request.json") and then not Hostkit.FS.Is_Link (Queue & "request.json"),
+                  "final request during withdrawal");
+            if Mode = Finish_Withdrawal then
+               Need (not F.Exists (Queue & "intent.json"), "intent republished during withdrawal");
+            end if;
+         end if;
          Remove ("intent.json", "request.json", Validate_Only);
          Remove ("observations.json.sig", "observations.json.sig", Validate_Only);
          Remove ("observations.json", "observations.json", Validate_Only);
@@ -789,6 +801,21 @@ procedure QM_Automatic_Assessment is
 
    function Unsubmitted (Latest, Owner : String; Final_Present : Boolean) return Boolean is
      (not Final_Present and then Hex (Latest) and then Latest = Owner);
+
+   Worker_Draining : exception;
+
+   --  A live intent keeps the worker eligible for timer activation. Detach
+   --  it under the publisher lock before testing for a quiet interval.
+   --  The grant fences subsequent stages across restarts until both checks pass.
+   procedure Drain_Intent
+     (Detach : not null access procedure;
+      Quiet : not null access function return Boolean;
+      Finish : not null access procedure) is
+   begin
+      Detach.all;
+      if not Quiet.all then raise Worker_Draining; end if;
+      Finish.all;
+   end Drain_Intent;
 
    --  The coordinator lock excludes another publisher. An intent alone
    --  permits inspection only. Never withdraw a submitted request here.
@@ -804,16 +831,27 @@ procedure QM_Automatic_Assessment is
          A.Verify_Exact (Folder & "/grant", Key ("pub"), Setting ("operator"), Job, Status);
          Check (Status);
       end Check_Owner;
+      procedure Detach is
+      begin
+         Check_Owner;
+         Clean (Folder, Detach_Intent);
+         Log ("unsubmitted intent detached for project" & N'Image & " job=" & Job);
+      end Detach;
+      function Quiet return Boolean is
+      begin
+         if not Idle then return False; end if;
+         delay 2.0;
+         return Idle;
+      end Quiet;
+      procedure Finish is
+      begin
+         Check_Owner;
+         if not Idle then raise Worker_Draining; end if;
+         Clean (Folder, Finish_Withdrawal);
+         Log ("withdrew unsubmitted project" & N'Image & " job=" & Job);
+      end Finish;
    begin
-      Check_Owner;
-      Log ("waiting for worker exit before withdrawing unsubmitted project" & N'Image & " job=" & Job);
-      Await_Quiet_Worker;
-      Check_Owner;
-      Need (Idle, "assessment worker restarted");
-      Clean (Folder);
-      Log ("withdrew unsubmitted project" & N'Image & " job=" & Job);
-      --  Removing the intent may wake the path unit for a final empty check.
-      Await_Quiet_Worker;
+      Drain_Intent (Detach'Access, Quiet'Access, Finish'Access);
    end Withdraw;
    function Grant_Line (Data : String) return String is
       --  Text_IO.Put of an LF-terminated document can append a final empty line.
@@ -2493,6 +2531,7 @@ procedure QM_Automatic_Assessment is
                end if;
             end;
          exception
+            when Worker_Draining => raise;
             when E : others =>
                Log ("project " & Id & " deferred: " & Ada.Exceptions.Exception_Message (E));
                Had_Error := True;
@@ -2503,6 +2542,9 @@ procedure QM_Automatic_Assessment is
       end loop;
       Need (not Had_Error, "one or more projects deferred");
       if not Waiting then Log ("five projects current"); end if;
+   exception
+      when Worker_Draining =>
+         Log ("assessment worker draining, retaining grant for automatic reconciliation next cycle");
    end Tick;
 
    procedure Self_Test is
@@ -2517,6 +2559,84 @@ procedure QM_Automatic_Assessment is
             and then not Unsubmitted (Hash (Grant), Hash (Grant), True)
             and then not Unsubmitted (Hash (Grant), Hash ("foreign"), False)
             and then not Unsubmitted ("", "", False), "unsubmitted assessment ownership");
+      declare
+         Base : constant String := Hostkit.FS.Create_Temporary_Directory ("qm-withdraw");
+         Folder : constant String := Base & "/signed";
+         Active : Boolean := True;
+         procedure Set (Name, Value : String) is
+         begin
+            Profile.Set_Member (Profile.Root, Name, Profile.New_String (Value));
+         end Set;
+         procedure Detach is
+         begin
+            Need (F.Exists (Queue & "grant"), "grant lost before withdrawal");
+            Clean (Folder, Detach_Intent);
+         end Detach;
+         function Quiet return Boolean is
+         begin
+            Need (not F.Exists (Queue & "intent.json"), "timer can reactivate assessment");
+            return not Active;
+         end Quiet;
+         procedure Finish is
+         begin
+            Need (not Active, "premature grant cleanup");
+            Clean (Folder, Finish_Withdrawal);
+         end Finish;
+         procedure Refuse is
+         begin
+            begin
+               Detach;
+            exception
+               when Program_Error =>
+                  Need (F.Exists (Queue & "intent.json") and then F.Exists (Queue & "grant"),
+                        "partial withdrawal of foreign or submitted job");
+                  return;
+            end;
+            raise Program_Error with "unsafe withdrawal accepted";
+         end Refuse;
+      begin
+         Need (Base /= "", "no private withdrawal fixture");
+         begin
+            Profile.Set_Root (Profile.New_Object);
+            Set ("home", Base);
+            Set ("root4", Base);
+            Set ("tools", Base);
+            Set ("path", "/usr/bin");
+            F.Create_Path (Queue);
+            F.Create_Directory (Folder);
+            Save (Folder & "/request.json", "request");
+            Save (Folder & "/grant", Grant);
+            Need (Hostkit.FS.Create_Hard_Link (Folder & "/request.json", Queue & "intent.json")
+                  and then Hostkit.FS.Create_Hard_Link (Folder & "/grant", Queue & "grant")
+                  and then Hostkit.FS.Create_Hard_Link (Folder & "/request.json", Queue & "request.json"),
+                  "cannot stage signed queue fixture");
+            Refuse;
+            F.Delete_File (Queue & "request.json");
+            Need (Hostkit.FS.Create_Link (Base & "/missing", Queue & "request.json"), "cannot stage link");
+            Refuse;
+            Need (Hostkit.FS.Delete_Link (Queue & "request.json"), "cannot remove test link");
+            Save (Folder & "/grant.sig", "signature");
+            Save (Queue & "grant.sig", "signature");
+            Refuse;
+            F.Delete_File (Queue & "grant.sig");
+            Need (Hostkit.FS.Create_Hard_Link (Folder & "/grant.sig", Queue & "grant.sig"), "cannot link signature");
+            begin
+               Drain_Intent (Detach'Access, Quiet'Access, Finish'Access);
+               Need (False, "active worker was ignored");
+            exception
+               when Worker_Draining =>
+                  Need (F.Exists (Queue & "grant") and then F.Exists (Queue & "grant.sig")
+                        and then not F.Exists (Queue & "intent.json"), "missing recovery fence");
+            end;
+            Active := False;
+            Drain_Intent (Detach'Access, Quiet'Access, Finish'Access);
+            Need (not F.Exists (Queue & "grant") and then not F.Exists (Queue & "grant.sig")
+                  and then Read (Folder & "/grant") = Grant, "withdrawal did not resume");
+         exception
+            when others => F.Delete_Tree (Base); raise;
+         end;
+         F.Delete_Tree (Base);
+      end;
       Need (Collector_Detail ("noise" & ASCII.LF & "coverage test failed: ./bin/tests test FAIL parser"
                               & ASCII.LF & "other") = "coverage test failed: ./bin/tests test FAIL parser",
             "collector test context");
