@@ -910,7 +910,12 @@ procedure QM_Automatic_Assessment is
       end if;
    end Wait_For_Workspace;
 
-   procedure Submit (N : Positive; Path : String; Item : in out Progress; Generation : Seconds; Failed : Natural) is
+   package Queue_Policy renames Quality_Manager.Backlog;
+   use type Queue_Policy.Evidence_Need;
+
+   procedure Submit
+     (N : Positive; Path : String; Item : in out Progress; Generation : Seconds; Failed : Natural;
+      Source_Only : Boolean := False) is
       Work : constant String := (if Generation = 0 then "" else Work_Id (T (Item.Original)));
       Reply : constant String := Export (N, Work, Generation, Failed);
       Split : constant Natural := Ada.Strings.Fixed.Index (Reply, "" & ASCII.LF);
@@ -945,9 +950,11 @@ procedure QM_Automatic_Assessment is
                Source : constant String := T (Item.Source);
             begin
                Need (Ada_Quality.Checks.Source_Fingerprint (Root (N)) = Source
-                     and then not Needs_Refresh (N, Report, Source)
+                     and then (Source_Only or else not Needs_Refresh (N, Report, Source))
                      and then Report_Hash (Report) = Item.Coverage, "assessment inputs changed during export");
-               Events.Follow (Incident_Dir, Parent_Key (N), Input_Key (N, Source), T (Item.Coverage), Job);
+               if not Source_Only then
+                  Events.Follow (Incident_Dir, Parent_Key (N), Input_Key (N, Source), T (Item.Coverage), Job);
+               end if;
             end;
          end if;
          Item.Original := B (Job);
@@ -2102,6 +2109,8 @@ procedure QM_Automatic_Assessment is
          begin
             if not Quality_Manager.Backlog.May_Inspect (Backlog, N) then
                Log ("Coverage discovery paused for project" & N'Image & " while earlier issues remain");
+            elsif Backlog.Required (N) /= Queue_Policy.Full then
+               Log ("Coverage deferred project" & N'Image & " evidence=" & Backlog.Required (N)'Image);
             elsif Managed (N) and then Preparing_Allowed (N) then
                declare
                   Source : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
@@ -2393,7 +2402,20 @@ procedure QM_Automatic_Assessment is
                Enrollment : U;
             begin
                Need (Quality_Manager.Production.Hex (Source, 16), "missing source");
-               if Generation = 0 and then Managed (N) and then Needs_Refresh (N, Report, Source) then
+               if Generation = 0 and then Item.Original = "" and then Item.Attempts = 0
+                 and then Backlog.Required (N) /= Queue_Policy.Hold
+               then
+                  Enrollment := Enrollment_Event (N, Source);
+               end if;
+               if Generation = 0 and then Backlog.Required (N) /= Queue_Policy.Full then
+                  if not Queue_Policy.Needs_Assessment (Backlog, N, Source)
+                    and then (Enrollment = "" or else Item.Refresh_Event = Enrollment)
+                  then
+                     Log ("No registered refresh needed project " & Id & " evidence=" & Backlog.Required (N)'Image);
+                     goto Next_Project;
+                  end if;
+                  Log ("Repair assessment due project " & Id & " without collecting coverage");
+               elsif Generation = 0 and then Managed (N) and then Needs_Refresh (N, Report, Source) then
                   if C.Argument (1) in "--dispatch" | "--parallel" then
                      Waiting := True;
                      Log ("project " & Id & " waiting for independent coverage preparation");
@@ -2405,15 +2427,14 @@ procedure QM_Automatic_Assessment is
                   Refresh (N, Source, Report, Coverage);
                   Coverage := Report_Hash (Report);
                end if;
-               if Generation = 0 and then Item.Original = "" and then Item.Attempts = 0 then
-                  Enrollment := Enrollment_Event (N, Source);
-               end if;
                if Generation = 0 and then Item.Attempts > 0 and then F.Exists (Blocked)
                  and then Still_Blocked (N, Read (Blocked), Source, Coverage)
                then
                   Waiting := True;
                   Log ("project " & Id & " incomplete, waiting for changed source, coverage or dependency evidence");
                elsif Due (Item, Source, Coverage)
+                 or else (Generation = 0 and then Backlog.Required (N) = Queue_Policy.Source_Only
+                          and then Item.Backoff = 0)
                  or else (Enrollment /= "" and then Item.Refresh_Event /= Enrollment)
                then
                   if Workspace_Busy then Wait_For_Workspace; return; end if;
@@ -2428,7 +2449,8 @@ procedure QM_Automatic_Assessment is
                      if F.Exists (Turn_Path) then F.Delete_File (Turn_Path); end if;
                   end if;
                   begin
-                     Submit (N, Progress_Path, Item, Generation, Failed);
+                     Submit (N, Progress_Path, Item, Generation, Failed,
+                             Source_Only => Backlog.Required (N) = Queue_Policy.Source_Only);
                      if C.Argument (1) = "--dispatch" and then Item.Original /= "" then
                         Settle (N, Progress_Path, Item, Allow_Close => Failed = 0);
                      end if;
@@ -2816,6 +2838,14 @@ begin
                Source : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
             begin
                Log ("project" & N'Image & " " & Source);
+               if Queue_Policy.Enabled then
+                  declare
+                     Snapshot : constant Queue_Policy.Snapshot := Current_Backlog;
+                  begin
+                     Log ("evidence=" & Snapshot.Required (N)'Image & " assessment permitted="
+                          & Queue_Policy.Needs_Assessment (Snapshot, N, Source)'Image);
+                  end;
+               end if;
                if Managed (N) then
                   declare
                      Prior : constant Inc.Incident := Events.Load (Incident_Dir, Parent_Key (N));
@@ -2832,7 +2862,8 @@ begin
                      end if;
                   end;
                   Log ("coverage refresh due "
-                       & Needs_Refresh (N, Root (N) & "/coverage/gcov-summary.txt", Source)'Image);
+                       & Boolean'Image (Current_Backlog.Required (N) = Queue_Policy.Full and then
+                          Needs_Refresh (N, Root (N) & "/coverage/gcov-summary.txt", Source)));
                end if;
                if F.Exists (Path) then
                   declare

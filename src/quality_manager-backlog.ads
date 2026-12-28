@@ -7,12 +7,19 @@ package Quality_Manager.Backlog is
    type Flags is array (Project) of Boolean;
    type Runs is array (Project) of Natural;
    package Keys is new Ada.Containers.Indefinite_Ordered_Sets (String);
+   type Evidence_Need is (Full, Source_Only, Hold);
+   type Requirements is array (Project) of Evidence_Need;
+   subtype Fingerprint is String (1 .. 16);
+   type Sources is array (Project) of Fingerprint;
    type Snapshot is record
+      Required : Requirements := [others => Full];
+      Assessed : Sources := [others => [others => ' ']];
       Active, Pending : Flags := [others => False];
       Latest : Runs := [others => 0];
       Findings : Keys.Set;
       Coverage, Audit : Boolean := False;
    end record;
+   function Needs_Assessment (Item : Snapshot; Id : Project; Source : String) return Boolean;
    function Pending_Work (Item : Snapshot) return Boolean;
    function May_Inspect (Item : Snapshot; Id : Project) return Boolean;
    function May_Repair (Item : Snapshot; Id : Project; Key : String) return Boolean;

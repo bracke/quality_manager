@@ -12,6 +12,12 @@ package body Quality_Manager.Backlog is
    function May_Inspect (Item : Snapshot; Id : Project) return Boolean is
      (if Pending_Work (Item) then Item.Active (Id)
       else Item.Pending (Id) or else Item.Findings.Is_Empty);
+   function Needs_Assessment (Item : Snapshot; Id : Project; Source : String) return Boolean is
+     (May_Inspect (Item, Id) and then
+        (case Item.Required (Id) is
+            when Full => True,
+            when Source_Only => Item.Assessed (Id) /= Source,
+            when Hold => False));
    function May_Repair (Item : Snapshot; Id : Project; Key : String) return Boolean is
      (May_Inspect (Item, Id) and then Item.Findings.Contains (Key));
    function Key_Of (Id : Project; Indicator : String; Identity : String) return String is
@@ -38,11 +44,13 @@ package body Quality_Manager.Backlog is
          Frames.Put (Data, Value);
       end Put;
    begin
-      Put ("phase12-backlog-v1");
+      Put ("phase12-backlog-v2");
       for Id in Project loop
          Put (Item.Active (Id)'Image);
          Put (Item.Pending (Id)'Image);
          Put (Item.Latest (Id)'Image);
+         Put (Item.Required (Id)'Image);
+         Put (Item.Assessed (Id));
       end loop;
       Put (Item.Coverage'Image);
       Put (Item.Audit'Image);
@@ -54,14 +62,26 @@ package body Quality_Manager.Backlog is
       Cursor : Positive := Data'First + 64;
       function Take return String is (Frames.Take (Data, Cursor));
       Item : Snapshot;
+      Legacy : Boolean;
    begin
       if Data'Length < 65 or else Data (Data'First .. Cursor - 1) /= GNAT.SHA256.Digest (Data (Cursor .. Data'Last))
-        or else Take /= "phase12-backlog-v1"
       then raise Constraint_Error with "invalid backlog snapshot"; end if;
+      declare
+         Version : constant String := Take;
+      begin
+         Legacy := Version = "phase12-backlog-v1";
+         if not Legacy and then Version /= "phase12-backlog-v2" then
+            raise Constraint_Error with "unknown backlog snapshot";
+         end if;
+      end;
       for Id in Project loop
          Item.Active (Id) := Boolean'Value (Take);
          Item.Pending (Id) := Boolean'Value (Take);
          Item.Latest (Id) := Positive'Value (Take);
+         if not Legacy then
+            Item.Required (Id) := Evidence_Need'Value (Take);
+            Item.Assessed (Id) := Take;
+         end if;
       end loop;
       Item.Coverage := Boolean'Value (Take);
       Item.Audit := Boolean'Value (Take);
