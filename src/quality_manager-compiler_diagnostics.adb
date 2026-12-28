@@ -52,6 +52,8 @@ package body Quality_Manager.Compiler_Diagnostics is
             Message : constant String := Line (Match (0).Last + 1 .. Line'Last);
             Why : constant String :=
               (if Line (Match (3).First .. Match (3).Last) = "error" then Explain (Message)
+               elsif Message = "array aggregate using () is an obsolescent syntax, use [] instead [-gnatwj]" then
+                 "use [] for array aggregates"
                elsif Message in "Constraint_Error will be raised at run time [enabled by default]"
                  | "Constraint_Error will be raised at run time" then "Constraint_Error will be raised at run time"
                elsif Ada.Strings.Fixed.Index (Message, "wrong length for array of type ") = Message'First then
