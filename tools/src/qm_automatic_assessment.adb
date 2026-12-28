@@ -859,9 +859,11 @@ procedure QM_Automatic_Assessment is
      (if Data'Length >= 2 and then Data (Data'Last - 1 .. Data'Last) = ASCII.LF & ASCII.LF
       then Data (Data'First .. Data'Last - 1) else Data);
 
-   --  The worker inspects the same deployment twice. Use the first pass to
-   --  estimate when to start listening for a fresh heartbeat on the second.
-   --  The actual handoff is synchronized with progress, never just a timer.
+   function Can_Await_Start (Started, Now, Expires : Seconds) return Boolean is
+     (Now >= Started and then Now < Expires and then Expires - Now > 30);
+
+   --  The first inspection estimates when to expect the second pulse.
+   --  Observe from the first pulse onward, even if inspection speeds up.
    function Sample_Delay (Started, Pulse, Expires : Seconds) return Seconds is
    begin
       if Pulse < Started or else Pulse >= Expires or else Expires - Pulse <= 30 then return 0; end if;
@@ -1036,25 +1038,42 @@ procedure QM_Automatic_Assessment is
       Published_Grant := True;
       Started := Clock;
       Publish ("request.json", "intent.json");
-      for J in 1 .. 480 loop
-         exit when Clock + 30 >= Expires or else Read (State & "/coordinator.pulse") /= T (Before);
-         delay 0.5;
-      end loop;
+      declare
+         Next_Report : Seconds := Started + 60;
+         Pulse : U;
+      begin
+         loop
+            Need (Can_Await_Start (Started, Clock, Expires), "first heartbeat missed grant observation window");
+            Pulse := B (Read (State & "/coordinator.pulse"));
+            exit when Pulse /= Before;
+            if Clock >= Next_Report then
+               Log ("waiting for assessment heartbeat project" & N'Image & " elapsed_s=" & Image (Clock - Started)
+                    & " grant_expires=" & Image (Expires));
+               Next_Report := Clock + 60;
+            end if;
+            delay 0.5;
+         end loop;
+         Before := Pulse;
+      end;
       PID := B (Show ("MainPID"));
       Invocation := B (Show ("InvocationID"));
-      Need (PID /= "0" and then Length (Invocation) = 32
-            and then Read (State & "/coordinator.pulse") /= T (Before), "worker did not start");
+      Need (PID /= "0" and then Length (Invocation) = 32, "worker exited after first heartbeat");
       declare
-         Wait : constant Seconds := Sample_Delay (Started, Clock, Expires);
+         Estimate : constant Seconds := Sample_Delay (Started, Clock, Expires);
+         Next_Check : Seconds := Clock + 5;
       begin
-         Need (Wait > 0, "insufficient time for fresh observations");
-         delay Duration (Wait);
+         Need (Estimate > 0, "insufficient time for fresh observations");
+         Log ("assessment first heartbeat project" & N'Image & " elapsed_s=" & Image (Clock - Started)
+              & " estimated_next_s=" & Image (Estimate));
+         while Read (State & "/coordinator.pulse") = T (Before) loop
+            Need (Clock + 12 < Expires, "second heartbeat missed grant observation window");
+            if Clock >= Next_Check then
+               Need (Same_Worker, "worker stopped before fresh observations");
+               Next_Check := Clock + 5;
+            end if;
+            delay 0.5;
+         end loop;
       end;
-      Before := B (Read (State & "/coordinator.pulse"));
-      while Read (State & "/coordinator.pulse") = T (Before) loop
-         Need (Clock + 12 < Expires and then Same_Worker, "worker stopped before fresh observations");
-         delay 0.5;
-      end loop;
       Need (Same_Worker, "worker changed before observation");
       Log ("collecting fresh observations for " & Job);
       declare
@@ -1156,8 +1175,9 @@ procedure QM_Automatic_Assessment is
       Clean (Folder);
       Await_Quiet_Worker;
    exception
-      when others =>
+      when E : others =>
          if Published_Grant and then F.Exists (Queue & "grant") and then not F.Exists (Queue & "request.json") then
+            Log ("assessment deferred project" & N'Image & " reason=" & Ada.Exceptions.Exception_Message (E));
             Withdraw (N, Job);
          end if;
          raise;
@@ -2906,6 +2926,9 @@ procedure QM_Automatic_Assessment is
       Need (Fresh_For_Handoff (93, 100) and then not Fresh_For_Handoff (92, 100)
             and then not Fresh_For_Handoff (101, 100) and then not Fresh_For_Handoff (0, 1),
             "expired or future observation accepted");
+      Need (Can_Await_Start (100, 341, 700) and then Can_Await_Start (100, 669, 700)
+            and then not Can_Await_Start (100, 670, 700) and then not Can_Await_Start (100, 701, 700)
+            and then not Can_Await_Start (100, 99, 700), "assessment heartbeat deadline");
       Need (Sample_Delay (100, 110, 400) = 10 and then Sample_Delay (100, 192, 400) = 92
             and then Sample_Delay (100, 236, 400) = 134
             and then Sample_Delay (100, 300, 400) = 70 and then Sample_Delay (100, 370, 400) = 0
