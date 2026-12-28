@@ -862,13 +862,16 @@ procedure QM_Automatic_Assessment is
    function Can_Await_Start (Started, Now, Expires : Seconds) return Boolean is
      (Now >= Started and then Now < Expires and then Expires - Now > 30);
 
-   --  The first inspection estimates when to expect the second pulse.
-   --  Observe from the first pulse onward, even if inspection speeds up.
+   --  Progress callbacks also publish during inspection. These pulses
+   --  demonstrate liveness but cannot establish readiness for observations.
    function Sample_Delay (Started, Pulse, Expires : Seconds) return Seconds is
    begin
       if Pulse < Started or else Pulse >= Expires or else Expires - Pulse <= 30 then return 0; end if;
       return Seconds'Min (Seconds'Max (10, Pulse - Started), Expires - Pulse - 30);
    end Sample_Delay;
+
+   function Inspection_Wait (Now, Listen_At : Seconds) return Seconds is
+     (if Now >= Listen_At then 0 else Seconds'Min (5, Listen_At - Now));
 
    function Handoff return String is
      (Ada.Environment_Variables.Value ("XDG_RUNTIME_DIR") & "/quality-manager-handoff/");
@@ -1053,18 +1056,30 @@ procedure QM_Automatic_Assessment is
             end if;
             delay 0.5;
          end loop;
-         Before := Pulse;
       end;
       PID := B (Show ("MainPID"));
       Invocation := B (Show ("InvocationID"));
       Need (PID /= "0" and then Length (Invocation) = 32, "worker exited after first heartbeat");
       declare
          Estimate : constant Seconds := Sample_Delay (Started, Clock, Expires);
-         Next_Check : Seconds := Clock + 5;
+         Listen_At : constant Seconds := Clock + Estimate;
+         Next_Check : Seconds := Listen_At + 5;
       begin
          Need (Estimate > 0, "insufficient time for fresh observations");
          Log ("assessment first heartbeat project" & N'Image & " elapsed_s=" & Image (Clock - Started)
-              & " estimated_next_s=" & Image (Estimate));
+              & " listen_after_s=" & Image (Estimate));
+         --  Discard intermediate progress. Take a new baseline only after
+         --  the estimated second inspection and demand a subsequent pulse.
+         loop
+            declare
+               Remaining : constant Seconds := Inspection_Wait (Clock, Listen_At);
+            begin
+               exit when Remaining = 0;
+               Need (Same_Worker, "worker stopped during second inspection");
+               delay Duration (Remaining);
+            end;
+         end loop;
+         Before := B (Read (State & "/coordinator.pulse"));
          while Read (State & "/coordinator.pulse") = T (Before) loop
             Need (Clock + 12 < Expires, "second heartbeat missed grant observation window");
             if Clock >= Next_Check then
@@ -2926,6 +2941,15 @@ procedure QM_Automatic_Assessment is
       Need (Fresh_For_Handoff (93, 100) and then not Fresh_For_Handoff (92, 100)
             and then not Fresh_For_Handoff (101, 100) and then not Fresh_For_Handoff (0, 1),
             "expired or future observation accepted");
+      --  A progress pulse four seconds after a 227-second inspection
+      --  must not cause premature collection of a ten-second sample.
+      declare
+         Listen_At : constant Seconds := 327 + Sample_Delay (100, 327, 700);
+      begin
+         Need (Listen_At = 554 and then Inspection_Wait (331, Listen_At) = 5
+               and then Inspection_Wait (553, Listen_At) = 1 and then Inspection_Wait (554, Listen_At) = 0
+               and then Inspection_Wait (555, Listen_At) = 0, "early inspection pulse");
+      end;
       Need (Can_Await_Start (100, 341, 700) and then Can_Await_Start (100, 669, 700)
             and then not Can_Await_Start (100, 670, 700) and then not Can_Await_Start (100, 701, 700)
             and then not Can_Await_Start (100, 99, 700), "assessment heartbeat deadline");
