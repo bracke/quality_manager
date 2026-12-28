@@ -181,7 +181,8 @@ procedure QM_Coordinator_Monitor is
 begin
    C.Set_Exit_Status (C.Failure);
    if Repair then
-      Require (Repair_Unit in "quality-manager-repair-execute" | "quality-manager-low-risk-ada_quality"
+      Require (Repair_Unit in "quality-manager-repair-execute" | "quality-manager-audit-execute"
+               | "quality-manager-low-risk-ada_quality"
                | "quality-manager-low-risk-ada_quality_summary" | "quality-manager-low-risk-improve"
                | "quality-manager-low-risk-model_runner" | "quality-manager-low-risk-quality_manager");
    elsif C.Argument_Count /= 5 and then not Assessment then
