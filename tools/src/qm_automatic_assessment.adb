@@ -2372,7 +2372,7 @@ procedure QM_Automatic_Assessment is
    end Settle_Pending;
 
    procedure Tick is
-      Backlog : constant Quality_Manager.Backlog.Snapshot := Current_Backlog;
+      Backlog : Quality_Manager.Backlog.Snapshot;
       Waiting : Boolean := False;
       Generation : Seconds;
       Failed : Natural;
@@ -2384,6 +2384,9 @@ procedure QM_Automatic_Assessment is
    begin
       Need (First <= 5, "invalid cursor");
       if not Idle and then (not Found_Grant or else F.Exists (Queue & "request.json")) then
+         --  A successful dispatch starts post-dispatch database capture.
+         --  Leave that to the next timer pass while the worker is active.
+         if C.Argument (1) = "--dispatch" then raise Worker_Draining; end if;
          Log ("worker busy");
          return;
       end if;
@@ -2417,6 +2420,8 @@ procedure QM_Automatic_Assessment is
                Withdraw (First, Owner);
             end if;
          end;
+      else
+         Backlog := Current_Backlog;
       end if;
       for J in 0 .. 4 loop
          declare
@@ -2440,6 +2445,11 @@ procedure QM_Automatic_Assessment is
                Item.Source := B (Setting ("baseline" & Id));
                Item.Coverage := B (Setting ("coverage" & Id));
             end if;
+            if Found_Grant then
+               --  Recovery precedes admission. The volatile backlog may be
+               --  absent after reboot because preparation defers to the grant.
+               Need (J = 0 and then Item.Original /= "", "missing assessment recovery state");
+            end if;
             --  Never strand a signed handoff or a retry already in flight.
             if Item.Original = "" and then Item.Attempts = 0 and then (not Found_Grant or else J > 0)
               and then not Quality_Manager.Backlog.May_Inspect (Backlog, N)
@@ -2456,6 +2466,10 @@ procedure QM_Automatic_Assessment is
                if J = 0 and then Found_Grant then Recover_Reservations; end if;
                Resolve (N, Item, Generation, Failed);
                Save (Progress_Path, Encode (Item));
+               if Found_Grant then
+                  Log ("assessment reconciled, refresh backlog before new dispatch");
+                  return;
+               end if;
             end if;
             declare
                Source : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
@@ -2535,16 +2549,13 @@ procedure QM_Automatic_Assessment is
             when E : others =>
                Log ("project " & Id & " deferred: " & Ada.Exceptions.Exception_Message (E));
                Had_Error := True;
-               exit when not Idle or else F.Exists (Queue & "grant");
+               exit when Found_Grant or else not Idle or else F.Exists (Queue & "grant");
          end;
          <<Next_Project>>
          null;
       end loop;
       Need (not Had_Error, "one or more projects deferred");
       if not Waiting then Log ("five projects current"); end if;
-   exception
-      when Worker_Draining =>
-         Log ("assessment worker draining, retaining grant for automatic reconciliation next cycle");
    end Tick;
 
    procedure Self_Test is
@@ -3042,6 +3053,9 @@ begin
    end if;
    C.Set_Exit_Status (C.Success);
 exception
+   when Worker_Draining =>
+      --  Keep failure status so systemd skips ExecStartPost database capture.
+      Log ("assessment worker draining, deferring capture and reconciliation to the next cycle");
    when E : others =>
       Ada.Text_IO.Put_Line (Ada.Text_IO.Standard_Error, Ada.Exceptions.Exception_Information (E));
 end QM_Automatic_Assessment;
