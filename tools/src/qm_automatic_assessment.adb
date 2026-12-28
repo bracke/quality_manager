@@ -18,6 +18,7 @@ with Jsonlib.Documents;
 with Jsonlib.Errors;
 with Jsonlib.Parsers;
 with Jsonlib.Serializers;
+with Quality_Manager.Backlog;
 with Quality_Manager.Config;
 with Quality_Manager.Frames;
 with Quality_Manager.Identities;
@@ -2066,7 +2067,11 @@ procedure QM_Automatic_Assessment is
 
    --  Independent of the coordinator databases. Only publish a still-current
    --  coverage summary. The coordinator always reads it back under its lock.
+   function Current_Backlog return Quality_Manager.Backlog.Snapshot is
+     (if Quality_Manager.Backlog.Enabled then Quality_Manager.Backlog.Load else (others => <>));
+
    procedure Prepare is
+      Backlog : constant Quality_Manager.Backlog.Snapshot := Current_Backlog;
       Cursor : constant String := Spool & "coverage-cursor";
       Rounds : constant String := Spool & "coverage-served";
       Served : Served_Set := [others => '0'];
@@ -2095,7 +2100,9 @@ procedure QM_Automatic_Assessment is
             N : constant Positive := (First + J - 1) mod 5 + 1;
             Path : constant String := Root (N) & "/coverage/gcov-summary.txt";
          begin
-            if Managed (N) and then Preparing_Allowed (N) then
+            if not Quality_Manager.Backlog.May_Inspect (Backlog, N) then
+               Log ("Coverage discovery paused for project" & N'Image & " while earlier issues remain");
+            elsif Managed (N) and then Preparing_Allowed (N) then
                declare
                   Source : constant String := Ada_Quality.Checks.Source_Fingerprint (Root (N));
                begin
@@ -2293,6 +2300,7 @@ procedure QM_Automatic_Assessment is
    end Settle_Pending;
 
    procedure Tick is
+      Backlog : constant Quality_Manager.Backlog.Snapshot := Current_Backlog;
       Waiting : Boolean := False;
       Generation : Seconds;
       Failed : Natural;
@@ -2359,6 +2367,14 @@ procedure QM_Automatic_Assessment is
             else
                Item.Source := B (Setting ("baseline" & Id));
                Item.Coverage := B (Setting ("coverage" & Id));
+            end if;
+            --  Never strand a signed handoff or a retry already in flight.
+            if Item.Original = "" and then Item.Attempts = 0 and then (not Found_Grant or else J > 0)
+              and then not Quality_Manager.Backlog.May_Inspect (Backlog, N)
+            then
+               Log ("Assessment discovery paused for project " & Id & " while earlier issues remain");
+               Waiting := True;
+               goto Next_Project;
             end if;
             Generation := 0;
             Failed := 0;
