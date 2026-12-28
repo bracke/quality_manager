@@ -409,6 +409,35 @@ procedure QM_Automatic_Assessment is
       Tools : constant String := Root (4) & "/tools/";
       Enabled : constant String := Spool & "coverage-enabled";
       Stability : constant String := Dir & "/gcov-stability.txt";
+      Inherited : Boolean := False;
+      function Collect return String is
+      begin
+         if Quality_Manager.Backlog.Enabled and then F.Exists (Path)
+           and then (N /= 1 or else Report_Hash (Stability) = Prior)
+         then
+            declare
+               Proof : constant Quality_Manager.Backlog.Coverage_Proof :=
+                 Quality_Manager.Backlog.Load.Documentation (N);
+               Data : constant String := Read (Path);
+               Derived : constant String := Quality_Manager.Backlog.Carry_Forward (Proof, Source, Data);
+            begin
+               if Derived'Length in 1 .. 262_144 and then Proof.Report = Prior
+                 and then Current_Report (Data, Proof.Baseline, Setting ("toolchain"))
+                 and then Ada.Strings.Fixed.Index (Data, ASCII.LF & "file_") > 0
+               then
+                  Inherited := True;
+                  Log ("Reusing measured coverage for documentation project " & Id & " from " & Proof.Baseline);
+                  return Derived;
+               end if;
+            end;
+         end if;
+         Check_Collector;
+         Log ("refreshing coverage for project " & Id & " " & Source);
+         return Run
+           (Tools & "phase12-run", [B ("/bin/bash"), B (Tools & "phase12-coverage-refresh"),
+            B (Id), B (Source), B (Setting ("toolchain")), B (Setting ("quality"))], (if N = 4 then 7_200 else 3_600),
+            Preparation => (if C.Argument (1) = "--prepare" then N else 0), Source => Source);
+      end Collect;
       function Safe return Boolean is
         (F.Exists (Enabled) and then not Hostkit.FS.Is_Link (Enabled)
          and then not Hostkit.FS.Is_Link (Dir) and then not Hostkit.FS.Is_Link (Path)
@@ -418,14 +447,9 @@ procedure QM_Automatic_Assessment is
    begin
       Need (Safe and then (if C.Argument (1) = "--prepare" then Preparing_Allowed (N) else Idle),
             "coverage disabled, unsafe destination or assessment busy");
-      Check_Collector;
-      Log ("refreshing coverage for project " & Id & " " & Source);
       declare
          Previous : constant String := (if N = 1 then Report_Hash (Stability) else "");
-         Report : constant String := Run
-           (Tools & "phase12-run", [B ("/bin/bash"), B (Tools & "phase12-coverage-refresh"),
-            B (Id), B (Source), B (Setting ("toolchain")), B (Setting ("quality"))], (if N = 4 then 7_200 else 3_600),
-            Preparation => (if C.Argument (1) = "--prepare" then N else 0), Source => Source);
+         Report : constant String := Collect;
       begin
          Need (Report'Length in 1 .. 262_144 and then Current_Report (Report, Source, Setting ("toolchain"))
                and then Ada.Strings.Fixed.Index (Report, ASCII.LF & "file_") > 0, "invalid coverage result");
@@ -442,15 +466,16 @@ procedure QM_Automatic_Assessment is
          if not F.Exists (Dir) then F.Create_Directory (Dir); end if;
          --  Publish the summary last. An interruption between the two
          --  renames is detected by Needs_Refresh on the next timer tick.
-         if C.Argument (1) = "--prepare" then
+         if not Inherited and then C.Argument (1) = "--prepare" then
             Events.Stage_Report (Incident_Dir, Parent_Key (N), Input_Key (N, Source), Hash (Report));
          end if;
          if N = 1 then Save (Stability, Report); end if;
          Save (Path, Report);
-         if C.Argument (1) = "--prepare" then
+         if not Inherited and then C.Argument (1) = "--prepare" then
             Events.Record_Report (Incident_Dir, Parent_Key (N), Input_Key (N, Source), Hash (Report));
          end if;
-         Log ("refreshed coverage for project " & Id & " " & Hash (Report));
+         Log ((if Inherited then "carried forward" else "refreshed") & " coverage for project " & Id
+              & " " & Hash (Report));
       end;
    end Refresh;
 
