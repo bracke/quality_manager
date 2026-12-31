@@ -414,7 +414,6 @@ procedure Test_Durable_Assessments (Item : in out Fixture) is
       Remove ("qm_forbid_binding.fixture");
       declare
          package S renames Quality_Manager.Storage;
-         use type Interfaces.Unsigned_64;
          Id : constant String := "work:supervised";
          Start : constant Interfaces.Unsigned_64 := Interfaces.Unsigned_64
            (Ada.Calendar.Conversions.To_Unix_Time_64 (Ada.Calendar.Clock));
@@ -436,7 +435,8 @@ procedure Test_Durable_Assessments (Item : in out Fixture) is
          Quality_Manager.Verification.Establish_Assessment (Store, Quality, Request, Evidence, Result, Lease'Access);
          Assert (Result.Kind = Quality_Manager.Results.Success and then Lease.Generation > 1
                  and then Evidence.Assessment_Id = 2,
-                 "reserved assessment must adopt its receipt with a new fence " & Quality_Manager.Results.Message (Result));
+                 "reserved assessment must adopt its receipt with a new fence "
+                 & Quality_Manager.Results.Message (Result));
          S.Release_Lease (Store, "active-coordinator", "supervised", Lease.Generation, Result);
          Assert (Result.Kind = Quality_Manager.Results.Success, "release supervised lease");
       end;

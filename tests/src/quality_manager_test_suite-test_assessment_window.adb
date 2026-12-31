@@ -7,7 +7,6 @@ procedure Test_Assessment_Window (Item : in out Fixture) is
    package S renames Quality_Manager.Storage;
    package Id renames Quality_Manager.Identities;
    use Quality_Manager.Results;
-   use type Interfaces.Unsigned_64;
    Path : constant String := "/tmp/qm-assessment-window.database";
    Project : constant Id.Project_Key := (To_Unbounded_String ("store"), 3, To_Unbounded_String ("/project"));
    Work : constant String := "work:window";
