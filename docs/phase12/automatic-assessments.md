@@ -8,7 +8,9 @@ the last verified one, initially taken from the reviewed baseline. The
 driver refreshes missing, incomplete or stale coverage across all five projects
 before submission when the profile pins coverage_refresh_sha,
 coverage_project_sha and coverage_report_sha. The coverage-enabled switch
-must be present. The collector builds and tests in phase12-run, checks the
+must be present. The driver invokes Model Runner's compiled Ada launcher
+`tools/phase12/bin/phase12_run` with `tools/phase12/bin/coverage_refresh`
+as its command. The collector builds and tests in isolation, checks the
 production inventory and uses each producer's exit status.
 The driver checks source, toolchain and the previous report before atomic
 publication. A failed refresh defers submission without spending an attempt.
@@ -44,6 +46,20 @@ assessment. Missing or inconsistent lock evidence blocks retry. Existing
 source or coverage. Verified assessments retain their normal trigger rules.
 
 ## Build and installation
+
+Build the Model Runner Phase 12 Ada tools first. The driver requires
+`launcher_sha` to match `root4/tools/phase12/bin/phase12_run`. The live audit
+worker uses the same launcher and pin. For managed coverage, pin
+`root4/tools/phase12/bin/coverage_refresh` as `coverage_refresh_sha`.
+The launcher executes this file directly with the project number, source
+fingerprint, toolchain fingerprint and Ada Quality executable path. The
+collector includes the cache comparison code. Do not create or run scripts for assessment,
+coverage or deployment. Use the compiled Ada programs directly. Keep the project and report pins in force.
+
+Rebuild the driver and audit worker and review their profiles together.
+Existing script digests will fail validation. Keep the old deployment and
+its lock file intact until outstanding jobs finish. Switch the profile
+digests together with the new executables before starting the next cycle.
 
 Build tools/automatic_assessment.gpr using Alire with the sibling Ada
 Quality project available. Run qm_automatic_assessment --self-test. Install
@@ -118,6 +134,29 @@ portfolio. The assessment driver allows 450 seconds for request export,
 including the other probes. The ten-minute request lifetime starts after
 export inspection and includes both worker inspections. The worker still
 enforces the deployment policy and the resource observation freshness limit.
+When the capacity probe explicitly defers for CPU utilization, the driver
+discards the entire observation set. Each retry samples the full interval
+and reruns the model and store probes under the same worker identity and
+original deadline. Partial output, timeouts and other refusals do not
+qualify for this retry. No observation timestamp is carried forward.
+
+### Diagnosing CPU retries
+
+Inspect the user service journal with
+`journalctl --user -u quality-manager-automatic.service -n 40`.
+
+- `CPU utilization high, discarding the observation set` means the capacity
+  probe exited with status 1, empty standard output and exactly
+  `defer for CPU utilization` followed by a newline on standard error.
+- `collecting a new observation set for` marks another sampling attempt.
+  The driver checks that the same worker is still present and that more
+  than 12 seconds remain on the grant. Stale observations can also cause
+  this message.
+- `grant too short to refresh observations` ends the attempt. The driver
+  cannot extend the grant or publish the discarded measurements.
+- `submitted` confirms publication of the request. Check the worker result
+  separately before treating the assessment as complete.
+
 Only archived evidence checks accept expired five-minute requests. A timeout
 produces no approval or usable plan.
 

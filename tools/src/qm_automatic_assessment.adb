@@ -110,6 +110,8 @@ procedure QM_Automatic_Assessment is
    function Manager return String is (Setting ("release") & "/bin/quality-manager");
    function Tool (Name : String) return String is (Setting ("tools") & "/" & Name);
    function Root (N : Positive) return String is (Setting ("root" & Trim (N'Image)));
+   function Launcher return String is (Root (4) & "/tools/phase12/bin/phase12_run");
+   function Collector return String is (Root (4) & "/tools/phase12/bin/coverage_refresh");
    --  Versioned deployments use the same protected runner for the
    --  capacity probe as for the supervised worker, even during local builds.
    function Runner return String is
@@ -204,7 +206,7 @@ procedure QM_Automatic_Assessment is
       Data : U;
    begin
       Log ("Coverage failure project=" & Root (N) & " source=" & Source
-           & " collector=phase12-coverage-refresh " & Obs.Diagnostic (Output, Sample)
+           & " collector=coverage_refresh " & Obs.Diagnostic (Output, Sample)
            & " detail=" & Collector_Detail (T (Output.Error_Output)));
       Frames.Put (Data, Obs.Diagnostic (Output, Sample));
       Frames.Put (Data, Hash (T (Output.Standard_Output)));
@@ -245,7 +247,7 @@ procedure QM_Automatic_Assessment is
          P.Execute (Input, Output);
          --  The launcher refuses the lock before starting any model. Never
          --  replay a started model, an ambiguous error or a timed-out probe.
-         exit when Exe /= Root (4) & "/tools/phase12-run" or else Attempt = 9 or else not Lock_Busy (Output);
+         exit when Exe /= Launcher or else Attempt = 9 or else not Lock_Busy (Output);
          delay 5.0;
       end loop;
       declare
@@ -264,6 +266,8 @@ procedure QM_Automatic_Assessment is
       return T (Output.Standard_Output);
    end Run;
    function Workspace_Busy return Boolean is
+      Shared : constant String := Root (4) & "/tools/phase12-run";
+      Lock_Path : constant String := (if F.Exists (Shared) then Shared else Launcher);
       Input : P.Request;
       Output : P.Execution_Result;
    begin
@@ -272,7 +276,7 @@ procedure QM_Automatic_Assessment is
       Input.Executable := B ("/usr/bin/flock");
       Input.Working_Directory := B (Root (4));
       Input.Timeout_Seconds := 10;
-      for Arg of Args'[B ("-n"), B ("-E"), B ("75"), B (Root (4) & "/tools/phase12-run"), B ("/usr/bin/true")] loop
+      for Arg of Args'[B ("-n"), B ("-E"), B ("75"), B (Lock_Path), B ("/usr/bin/true")] loop
          Input.Arguments.Append (Arg);
       end loop;
       P.Execute (Input, Output);
@@ -364,7 +368,7 @@ procedure QM_Automatic_Assessment is
    procedure Check_Collector is
       Dir : constant String := Root (4) & "/tools/";
    begin
-      Pin (Dir & "phase12-coverage-refresh", Setting ("coverage_refresh_sha"));
+      Pin (Collector, Setting ("coverage_refresh_sha"));
       Pin (Dir & "automatic_integration/coverage_report.gpr", Setting ("coverage_project_sha"));
       Pin (Dir & "automatic_integration/qm_coverage_report.adb", Setting ("coverage_report_sha"));
    end Check_Collector;
@@ -406,7 +410,6 @@ procedure QM_Automatic_Assessment is
    procedure Refresh (N : Positive; Source, Path, Prior : String) is
       Id : constant String := Trim (N'Image);
       Dir : constant String := Root (N) & "/coverage";
-      Tools : constant String := Root (4) & "/tools/";
       Enabled : constant String := Spool & "coverage-enabled";
       Stability : constant String := Dir & "/gcov-stability.txt";
       Inherited : Boolean := False;
@@ -434,7 +437,7 @@ procedure QM_Automatic_Assessment is
          Check_Collector;
          Log ("refreshing coverage for project " & Id & " " & Source);
          return Run
-           (Tools & "phase12-run", [B ("/bin/bash"), B (Tools & "phase12-coverage-refresh"),
+           (Launcher, [B (Collector),
             B (Id), B (Source), B (Setting ("toolchain")), B (Setting ("quality"))], (if N = 4 then 7_200 else 3_600),
             Preparation => (if C.Argument (1) = "--prepare" then N else 0), Source => Source);
       end Collect;
@@ -495,7 +498,7 @@ procedure QM_Automatic_Assessment is
                "runner differs from deployment");
       end;
       Pin (Runner, Setting ("runner_sha"));
-      Pin (Root (4) & "/tools/phase12-run", Setting ("launcher_sha"));
+      Pin (Launcher, Setting ("launcher_sha"));
       if Managed (3) then Check_Collector; end if;
       Pin (Key ("pub"), Setting ("operator"));
       Need (Show ("User") = Setting ("user") and then Show ("KillMode") = "control-group"
@@ -614,7 +617,7 @@ procedure QM_Automatic_Assessment is
          --  A warm model can finish in one second. Start it midway through
          --  capacity sampling so it stays fresh until the sample is available.
          delay Offset;
-         Model := B (Run (Root (4) & "/tools/phase12-run",
+         Model := B (Run (Launcher,
                          [B (Runner), B ("run"), B (Setting ("model")),
                           B ("--backend"), B ("cpu"), B ("--threads"), B ("6"), B ("--raw"),
                           B ("--prompt"), B ("1 + 1 ="), B ("--temperature"), B ("0"),
@@ -2111,7 +2114,7 @@ procedure QM_Automatic_Assessment is
          Pin (Planner, Digest);
          declare
             Data : constant String := Run
-              (Root (4) & "/tools/phase12-run", [B (Planner), B (Root (N)), B (Source), B (Event)], 600);
+              (Launcher, [B (Planner), B (Root (N)), B (Source), B (Event)], 600);
             Split : constant Natural := Ada.Strings.Fixed.Index (Data, "" & ASCII.LF);
          begin
             Need (Data'Length <= 4_096 and then Split = 81

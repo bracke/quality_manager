@@ -47,7 +47,13 @@ cryptolib = { url = "https://github.com/bracke/cryptolib.git", commit = "2e5c415
 
 [[actions]]
 type = "test"
-command = ["sh", "-c", "cd tests && alr -n build && ./bin/quality_manager_tests"]
+directory = "tests"
+command = ["alr", "-n", "build"]
+
+[[actions]]
+type = "test"
+directory = "tests"
+command = ["./bin/quality_manager_tests"]
 
 [build-profiles]
 "*" = "development"

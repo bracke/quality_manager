@@ -237,8 +237,8 @@ begin
       Native_Check ("initialize native project");
       Ada.Directories.Create_Path (Project & "/src");
       Put (Project & "/src/shared.ads", "package Shared is end Shared;");
-      Put (Project & "/src/run.sh", "#!/bin/sh" & LF & "exit 0" & LF);
-      pragma Assert (Hostkit.Metadata.Set_Permissions (Project & "/src/run.sh", 8#750#));
+      Put (Project & "/src/run.dat", "mode fixture" & LF);
+      pragma Assert (Hostkit.Metadata.Set_Permissions (Project & "/src/run.dat", 8#750#));
       Rp.Keep (Store, Change, Rp.Scan (Project), Status);
       S.Commit (Store, Change, Status);
       Native_Check ("freeze native baseline");
@@ -364,7 +364,7 @@ begin
      (QM, Quality_Manager.Integration_Contexts.Encode (Bound), Now, Result);
    QM_Check ("retain exact v2 context before first native authorization");
    if Drift then
-      pragma Assert (Hostkit.Metadata.Set_Permissions (Project & "/src/run.sh", 8#751#));
+      pragma Assert (Hostkit.Metadata.Set_Permissions (Project & "/src/run.dat", 8#751#));
    end if;
    Quality_Manager.Dispatch.Integrate_Qualified (QM, Runner, Bound, Now, Outcome, Result);
    if Drift then
@@ -374,7 +374,7 @@ begin
          Native_Receipt : Rs.Result;
          Authorized : Natural := 0;
       begin
-         pragma Assert (Hostkit.Metadata.Set_Permissions (Project & "/src/run.sh", 8#750#));
+         pragma Assert (Hostkit.Metadata.Set_Permissions (Project & "/src/run.dat", 8#750#));
          pragma Assert (Refused, "original executable-bit drift before first authorization was accepted");
          QStore.Read
            (QM, "integration-authorization:" & To_String (Bound.Native (C.Integration_Operation)),

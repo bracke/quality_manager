@@ -1,5 +1,16 @@
 # Quality Manager
 
+Use compiled Ada tools for automation. Do not create or run scripts.
+See [agent instructions](AGENTS.md) and [assessment requirements](docs/phase12/automatic-assessments.md).
+
+For interactive Bash completion, build the Ada helper with
+`alr exec -- gprbuild -P completion.gpr`. From the checkout root, register
+it in the current Bash session with `complete -C "$PWD/bin/qm_complete" quality-manager`.
+The helper receives the command name, current word and preceding word.
+Check it directly with `bin/qm_complete quality-manager m --format` (prints
+`markdown`) and `bin/qm_complete quality-manager READ --config` (lists matching files).
+The helper replaces the previously sourced completion file.
+
 Quality Manager coordinates Ada Quality measurement, Ada Quality Summary
 portfolio reporting, Improve remediation plans, and model_runner native task
 execution. It owns durable scheduling and workflow state; it does not replace

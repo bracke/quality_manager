@@ -21,6 +21,23 @@ Phase 0 contract validation precedes crate creation. After Phase 1 establishes t
 
 Invoke all GNAT tools through `alr exec --`. Linux is the only initially supported platform.
 
+## Ada automation
+
+Do not create, generate, or run scripts. This applies to builds, tests,
+fixtures, coverage, benchmarks, releases, service setup and one-off work.
+It includes temporary files, inline interpreter commands, generated wrappers
+and scripts supplied by other projects. Do not copy or restore retired scripts.
+
+Run compiled tools directly with explicit arguments. Use Alire and GPRbuild
+for builds. Implement missing automation in Ada 2022 and document the new
+executable and its tests. Keep service commands and examples script-free.
+If an enrolled job still depends on a legacy script, preserve its lock and
+evidence and report the migration dependency. Do not start a legacy job,
+change a running deployment or bypass digest checks.
+
+Use Model Runner’s `tools/phase12/bin/phase12_run` for Phase 12 scratch work.
+See [automatic assessments](docs/phase12/automatic-assessments.md) for profile requirements.
+
 ## Coding and Integrity Rules
 
 Use Ada 2022, three-space indentation, no tabs, 120-character lines, `Title_Case` identifiers, and lowercase GNAT filenames. Use Ada tasks and protected objects; do not add Python, shell orchestration, or replacement process frameworks.

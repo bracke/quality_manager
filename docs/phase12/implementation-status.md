@@ -68,7 +68,7 @@ need separate integrity checks. All holds must overlap for the full collection
 interval. A failed acquisition unwinds earlier holds.
 
 The [inventory controller](inventory-receipts.md) at `1af0078` was built
-with GNAT 15.2.1 at `-O1` inside Model Runner's `tools/phase12-run`.
+with GNAT 15.2.1 at `-O1` inside Model Runner's `tools/phase12/bin/phase12_run`.
 The installed binary matched the disposable admission test binary at
 SHA-256 `2b368fa487645a2d234f73cb97415a6051c8b9bf2edbcbef8fab79a47d19bcf4`.
 The fixture admitted both tasks and refused completion without captured
@@ -1682,9 +1682,9 @@ the required output digest and resource envelope, then the unchanged quiet-host 
 owner work remains possible. P12-B015 therefore stays open for one genuinely uninterrupted quiet window.
 
 Validation now has a shared host-admission contract at `/tmp/phase12-shared-host-validation-contract.md`.
-`/tmp/phase12-with-host-lock.pl shared COMMAND...` holds a shared lock for builds, tests, audits and source mutations;
-`exclusive` holds it for quiet admission plus an entire frozen measurement. Existing launchers must be invoked through
-the wrapper to participate; it does not automatically alter them or relax their host-load guard. This addresses the
+Use `flock --shared` for builds, tests, audits and source mutations. Use
+`flock --exclusive` for quiet admission and the entire frozen measurement.
+Keep the host-load guard enabled. This addresses the
 observed collision between a concurrent measurement and a private compiler. All interrupted samples remain failed.
 
 A newly reproduced CLI defect remains private pending validation: `/task context TASK-001 profile=absent` silently
@@ -1711,8 +1711,9 @@ actual audit header and retains all primary-record, source, invocation and verif
 
 Shared host admission is documented in `/tmp/phase12-shared-host-validation-contract.md`: builds/tests/audits and
 source changes take a shared `/tmp/phase12-baseline-host.lock`; quiet admission plus a complete frozen timing run
-requires exclusive ownership. `/tmp/phase12-with-host-lock.pl` wraps an argument vector in that cooperative lock.
-Existing launchers must be invoked through it; the quiet-host guard, resources, sample design and gates stay unchanged.
+requires exclusive ownership. Use the compiled `flock` command with
+`--shared` or `--exclusive` and the lock path followed by the executable
+and its arguments. Preserve the quiet-host guard, resources, sample design and gates.
 
 The context-profile repair is now applied to the owner as the only production change after binding `45e2...`.
 GNAT 15 incrementally compiled only `model_runner-cli-tasks.adb`, and the exact task-refusal/context regression passes

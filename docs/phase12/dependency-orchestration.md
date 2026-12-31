@@ -2,7 +2,7 @@
 
 TASK-12C-09 combines the eight dependency contracts. Run the tests on
 disposable registries and project copies inside Model Runner's
-`tools/phase12-run`. Build the CLI and its adjacent `qm_dependencies`
+`tools/phase12/bin/phase12_run`. Build the CLI and its adjacent `qm_dependencies`
 helper before running the state snapshot contracts.
 
 ## Graph and restart

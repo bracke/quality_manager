@@ -115,7 +115,7 @@ procedure QM_Native_Candidate_Checks_Tests is
       pragma Assert (Ada.Directories.Exists (Prompt_Path));
       Ada.Directories.Create_Path (Project & "/src");
       Put (Project & "/src/hello.adb", "procedure Hello is begin null; end;");
-      pragma Assert (Hostkit.Metadata.Set_Permissions (Project & "/tool.sh", 8#750#));
+      pragma Assert (Hostkit.Metadata.Set_Permissions (Project & "/tool.dat", 8#750#));
       Answer := To_Unbounded_String ("status: done" & LF & "summary: explicitly scripted SDK component fixture");
       Status := E.Success;
    end Run;
@@ -178,13 +178,13 @@ procedure QM_Native_Candidate_Checks_Tests is
                pragma Assert (Files.Files (Index).SHA256 = File_Data.SHA256);
                pragma Assert (Files.Files (Index).Size = Interfaces.Unsigned_64 (File_Data.Bytes));
                pragma Assert (Files.Files (Index).Executable_Bits = File_Data.Executable);
-               if File_Data.Path = "tool.sh" then
+               if File_Data.Path = "tool.dat" then
                   Proposed_Mode := File_Data.Executable = 8#110#;
                end if;
             end loop;
          end;
          for File_Value of SI.Original (Value).Files loop
-            if File_Value.Path = "tool.sh" then Original_Mode := File_Value.Executable_Bits = 8#111#; end if;
+            if File_Value.Path = "tool.dat" then Original_Mode := File_Value.Executable_Bits = 8#111#; end if;
          end loop;
          pragma Assert (Original_Mode and then Proposed_Mode, "actual source capture lost the 0751 -> 0750 change");
          Cn.Inspect_Source (Project, Expected, Status);
@@ -226,8 +226,8 @@ begin
       Must ("initialize component project");
       Ada.Directories.Create_Path (Project & "/src");
       Put (Project & "/src/registered.adb", "procedure Registered is begin null; end Registered;");
-      Put (Project & "/tool.sh", "#!/bin/sh" & LF & "exit 0" & LF);
-      pragma Assert (Hostkit.Metadata.Set_Permissions (Project & "/tool.sh", 8#751#));
+      Put (Project & "/tool.dat", "mode fixture" & LF);
+      pragma Assert (Hostkit.Metadata.Set_Permissions (Project & "/tool.dat", 8#751#));
       Rp.Keep (Store, Change, Rp.Scan (Project), Status);
       S.Commit (Store, Change, Status);
       Must ("retain registered component source");
