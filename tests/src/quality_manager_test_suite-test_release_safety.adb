@@ -103,6 +103,9 @@ procedure Test_Release_Safety (Item : in out Fixture) is
       Log_Path : constant String := To_String (Workspace) & "/lease-build.log";
       Owner : constant String := (if Lose_Ownership then "release-lease-loss" else "release-lease-live");
       Rival_Result : Quality_Manager.Results.Operation_Result;
+      --  Shorter than the two builds of four seconds, so that only a renewal
+      --  keeps it, and long enough that a busy machine renews it in time.
+      Lease_Seconds : constant := 5;
       Value : Quality_Manager.Storage.Stored_Entity;
 
       function Now return Interfaces.Unsigned_64 is
@@ -126,7 +129,7 @@ procedure Test_Release_Safety (Item : in out Fixture) is
             delay 0.05;
          end loop;
          if Ada.Directories.Exists (Log_Path) then
-            delay (if Lose_Ownership then 0.25 else 3.0);
+            delay (if Lose_Ownership then 0.25 else Duration (Lease_Seconds + 1));
             if Lose_Ownership then
                Quality_Manager.Storage.Acquire_Lease
                  (Store, "active-coordinator", "competing-owner", Generation, Generation + 1, Now + 30, Status);
@@ -159,12 +162,12 @@ procedure Test_Release_Safety (Item : in out Fixture) is
          To_String (Candidate), "candidate-source", "policy", "toolchain", Owner, Identity, Result);
       Assert (Result.Kind = Quality_Manager.Results.Success, "slow release candidate persisted");
       Quality_Manager.Storage.Acquire_Exclusive_Lease
-        (Store, "active-coordinator", Owner, Now, Now + 2, Generation, Result);
+        (Store, "active-coordinator", Owner, Now, Now + Lease_Seconds, Generation, Result);
       Assert (Result.Kind = Quality_Manager.Results.Success, "short release lease acquired");
       Rival.Start;
       Quality_Manager.Releases.Qualify_With_Remediation
         (Context, Maintenance_Item, Quality, To_String (Identity), Tool, "/usr/bin/git", 1, Decision, Result,
-         Lease_Owner => Owner, Lease_Generation => Generation, Lease_Seconds => 2);
+         Lease_Owner => Owner, Lease_Generation => Generation, Lease_Seconds => Lease_Seconds);
       Rival.Finish (Rival_Result);
       if Lose_Ownership then
          Assert (Rival_Result.Kind = Quality_Manager.Results.Success, "fault injection replaces fencing generation: "

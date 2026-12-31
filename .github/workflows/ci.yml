@@ -74,6 +74,12 @@ jobs:
           QUALITY_MANAGER_WARNINGS_AS_ERRORS: "true"
         run: alr test
 
+      - name: Show the failed suite's output
+        # alr test only names the log that says which test failed.
+        if: failure()
+        working-directory: quality_manager
+        run: cat alire/alr_test_local.log || true
+
       - name: Applicable SPARK proof
         working-directory: quality_manager
         run: alr exec -- gnatprove
