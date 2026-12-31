@@ -82,7 +82,7 @@ jobs:
 
       - name: Applicable SPARK proof
         working-directory: quality_manager
-        run: alr exec -- gnatprove
+        run: alr exec -- gnatprove -P quality_manager.gpr
 
       - name: Generate API documentation
         working-directory: quality_manager
